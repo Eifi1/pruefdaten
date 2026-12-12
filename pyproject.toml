@@ -18,6 +18,7 @@ members = ["fachlogik", "plattform", "agent", "datenbank", "simulation"]
 dev = [
     "boto3>=1.40",
     "boto3-stubs[s3]>=1.40",
+    "httpx2>=1.0",
     "import-linter>=2.3",
     "mypy>=1.18",
     "pytest>=9.0",
@@ -33,7 +34,7 @@ target-version = "py314"
 # Damit die eigenen Pakete überall als eigene erkannt und gleich einsortiert werden
 src = [
     "fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src",
-    "fachlogik/tests/hilfen", "agent/tests/hilfen",
+    "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
 ]
 
 [tool.ruff.lint]
@@ -52,7 +53,7 @@ python_version = "3.14"
 explicit_package_bases = true
 mypy_path = [
     "fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src",
-    "fachlogik/tests/hilfen", "agent/tests/hilfen",
+    "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
 ]
 files = [
     "fachlogik/src", "fachlogik/tests",
@@ -73,7 +74,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers"
 # Hilfen der Tests, je Paket ein Ordner mit eigenem Modulnamen
-pythonpath = ["fachlogik/tests/hilfen", "agent/tests/hilfen", "."]
+pythonpath = ["fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen", "."]
 testpaths = ["fachlogik/tests", "plattform/tests", "agent/tests", "simulation/tests", "tests"]
 
 # Welches Paket welches kennen darf. Die Pipeline bricht ab, wenn eine Regel verletzt ist.
@@ -97,6 +98,12 @@ name = "Der Übergabedienst steht für sich"
 type = "forbidden"
 source_modules = ["pruefdaten_agent"]
 forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_datenbank", "pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Die Plattform kennt den Übergabedienst nicht"
+type = "forbidden"
+source_modules = ["pruefdaten_plattform"]
+forbidden_modules = ["pruefdaten_agent"]
 
 [[tool.importlinter.contracts]]
 name = "Die Datenbank kennt keine Verarbeitung"

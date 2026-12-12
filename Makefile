@@ -20,9 +20,11 @@ format:
 	uv run ruff format .
 	uv run ruff check --fix .
 
-# Lokale Umgebung: Datenbank, Objektspeicher und Empfänger für dessen Meldungen
+# Lokale Umgebung: Datenbank, Objektspeicher, Eingang der Plattform und der Empfänger der
+# Tests. Das Schema kommt auf den neuesten Stand, der Bucket wird eingerichtet.
 umgebung: einrichten
-	docker compose -f infra/compose.yaml up -d --wait
+	docker compose -f infra/compose.yaml up -d --wait --build
+	uv run datenbank-migrieren
 	uv run python infra/einrichten.py
 
 umgebung-aus:
@@ -45,6 +47,8 @@ migrieren: einrichten
 datenbanktests: einrichten
 	uv run pytest datenbank/tests -v --junitxml=junit-datenbank.xml
 
-# Übergabedienst gegen den echten Speicher, beschickt vom simulierten Prüfstand. Braucht make umgebung.
+# Übergabedienst und Plattform gegen Speicher und Datenbank, beschickt vom simulierten
+# Prüfstand: der ganze Weg einer Messdatei. Braucht make umgebung.
 umgebungstests: einrichten
-	uv run pytest umgebungstests -v --junitxml=junit-umgebung.xml
+	uv run pytest umgebungstests -v --junitxml=junit-umgebung.xml \
+		--cov=pruefdaten_plattform --cov=pruefdaten_agent --cov-report=term-missing:skip-covered

@@ -32,7 +32,7 @@ Grundsätze:
 | 3 | Datenbank: Buchführung und Kennwerte als Migrationen | fertig |
 | 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | fertig |
 | 5 | Übergabedienst für den Messrechner | fertig |
-| 6 | Plattform: Verbuchen, Klassifizieren, Auswerten | offen |
+| 6 | Plattform: Verbuchen, Klassifizieren, Auswerten, Freigabe | fertig |
 | 7 | Steuerung der Schritte | offen |
 | 8 | Schnittstelle | offen |
 | 9 | Oberfläche | offen |
@@ -59,11 +59,10 @@ Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
 
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
-make umgebung           # Datenbank, Objektspeicher und Empfänger für dessen Meldungen
+make umgebung           # Datenbank mit Schema, Objektspeicher, Eingang der Plattform
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
-make migrieren          # Schema der lokalen Datenbank auf den neuesten Stand
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
-make umgebungstests     # Übergabedienst gegen den Speicher, beschickt vom simulierten Prüfstand
+make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
 make umgebung-aus
 uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
@@ -122,9 +121,8 @@ der Dienst eine doppelte Lieferung (gleiche Prüfsumme, wird übergangen) und ei
 Nachlieferung (anderer Inhalt, geht unter demselben Schlüssel als neue Fassung hoch).
 
 ```bash
-export SPEICHER_ZUGANG=pruefdaten SPEICHER_GEHEIMNIS=nur-lokal-nur-lokal
-uv run uebergabe agent/uebergabe.beispiel.toml --einmal   # ein Durchlauf
-uv run uebergabe agent/uebergabe.beispiel.toml            # läuft dauernd
+uv run --env-file infra/lokal.env uebergabe agent/uebergabe.beispiel.toml --einmal   # ein Durchlauf
+uv run --env-file infra/lokal.env uebergabe agent/uebergabe.beispiel.toml            # läuft dauernd
 ```
 
 Für ein Messprogramm, das nicht unter `.tmp` schreibt, gibt es einen Ausweichweg: Eine
@@ -132,6 +130,97 @@ Datei gilt erst als fertig, wenn sie sich eine Wartefrist lang nicht geändert h
 
 Nicht im Beispiel: die Einrichtung als Windows-Dienst, Dateien über 4 GB und das Ausführen
 des Entscheids zu einer liegen gebliebenen Datei (übergeben oder verwerfen).
+
+## Plattform
+
+Die Plattform (`plattform/`) macht aus einem Objekt im Speicher einen Eintrag in der
+Buchführung und Kennwerte in der Datenbank.
+
+**Verbuchen.** Der Speicher meldet jede neue Messdatei an den Eingang, einen kleinen
+Webdienst. Die Meldung ist nur der Anstoss: Verbucht wird, was der Speicher zu dem
+Schlüssel tatsächlich hat. Eine doppelte, vertauschte oder erfundene Meldung richtet
+deshalb nichts an. Jede Fassung im Speicher wird zu einer Fassung in der Buchführung, in
+der Reihenfolge des Speichers. Danach geht die Quittung in den Speicher.
+
+**Abgleich.** Er vergleicht alle Schlüssel im Speicher mit der Buchführung. Was dort fehlt,
+wird nachverbucht, eine fehlende Quittung nachgeschrieben. Fehlt eine verbuchte Datei im
+Speicher, bekommt sie einen Löschvermerk mit Zeit und einem Ereignis. Taucht sie wieder
+auf, wird der Vermerk zurückgenommen.
+
+**Verarbeiten.** Die gültige Fassung wird geholt und untersucht, ohne Datenbank:
+
+1. Messprogramm an der Struktur der Datei erkennen (`regeln.py`)
+2. Stammdaten aus dem Dateikopf lesen
+3. Kanäle einheitlich benennen und in die Einheiten des Verzeichnisses umrechnen
+4. Kennwerte mit der Fachlogik rechnen, Vorschau bilden
+
+Das Ergebnis wird in einer Transaktion geschrieben: Versuch, Dimensionen, Kennwerte mit
+Fassung und Version, Status «geprüft». Oder die Datei geht mit Grund in die Quarantäne:
+
+| Grund | Beispiel |
+|-------|----------|
+| Keine Regel passt | fremdes Messprogramm |
+| Prüfstand im Schlüssel und im Dateikopf verschieden | Datei im falschen Ordner abgelegt |
+| Versuch fehlt im Dateikopf | |
+| Einheit nicht bekannt | Kraft in `lbf` |
+| Datei nicht lesbar oder Kanäle verschieden lang | beschädigte Datei |
+
+Ein technischer Fehler (Speicher oder Datenbank nicht erreichbar) ist kein Grund für die
+Quarantäne. Die Datei bleibt «eingegangen» und wird beim nächsten Lauf wieder versucht.
+Trifft während der Auswertung eine Nachlieferung ein, wird das Ergebnis verworfen.
+
+**Vorschau.** Je Kanal eine Hüllkurve aus Minimum und Maximum über höchstens 2000
+Abschnitte, als JSON im Speicher unter `vorschau/…`. Spitzen gehen dabei nicht verloren.
+
+**Freigabe.** Die Plattform rechnet mit der installierten Version der Fachlogik. Das Labor
+sieht deren Kennwerte erst nach der Freigabe. Die Neuberechnung rechnet danach die älteren
+Dateien nach, deren Werte der alten Version bleiben in der Tabelle. Eine Datei, die
+zwischen dem Ausrollen einer neuen Version und ihrer Freigabe eingeht, erscheint erst mit
+der Freigabe.
+
+```bash
+alias plattform="uv run --env-file infra/lokal.env plattform"
+plattform stand                          # Dateien je Status, Versionen der Rechenvorschrift
+plattform abgleich                       # Speicher und Buchführung ausgleichen
+plattform verarbeiten                    # eingegangene Dateien klassifizieren und auswerten
+plattform verarbeiten --auch-quarantaene # nach einer neuen Regel noch einmal versuchen
+plattform freigeben 1.0.0 --wer "Name"   # Version der Rechenvorschrift freigeben
+plattform neuberechnen                   # geprüfte Dateien mit der neuen Version nachrechnen
+```
+
+Der Eingang läuft in der lokalen Umgebung als Container. Verarbeiten, Abgleich und
+Neuberechnung werden hier von Hand aufgerufen, ab Schritt 7 stösst die Steuerung sie an.
+
+Nicht enthalten: Zeitangaben ohne Zeitzone gelten als UTC, und der Tag einer Messung ist
+der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
+
+### Den Weg von Hand nachvollziehen
+
+```bash
+make umgebung
+uv run daten-erzeugen --bis 2 --stoerfall unbekannt --stoerfall abbruch
+for p in P1 P2 P3 P4; do   # je Messrechner ein Übergabedienst
+  sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
+  uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
+done
+plattform stand            # nach einigen Sekunden 7 eingegangen: Der Eingang hat verbucht
+plattform verarbeiten      # 6 geprüft, 1 in Quarantäne
+plattform freigeben 1.0.0 --wer "Name"
+```
+
+Was dabei entstanden ist:
+
+| Wo | Was zu sehen ist |
+|----|------------------|
+| http://localhost:9001 (Zugang in `infra/lokal.env`) | Messdateien mit Fassungen, Quittungen, Vorschauen, Lebenszeichen |
+| `buch.datei`, `buch.fassung` | jede Datei mit Status, Grund der Quarantäne, Prüfsumme je Fassung |
+| `buch.ereignis` | jede Statusänderung mit Zeit, Grund und Auslöser |
+| `kennwerte.sicht_kennwerte`, `sicht_regelguete`, `sicht_kollektiv` | was das Labor sieht |
+
+```bash
+docker exec -it pruefdaten-datenbank-1 psql -U pruefdaten -c \
+  "SELECT pruefstand, lastzyklus, signal, kennwert, wert, einheit FROM kennwerte.sicht_kennwerte"
+```
 
 ## Fachlogik
 

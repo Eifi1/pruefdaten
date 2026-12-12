@@ -1,0 +1,209 @@
+"""Verarbeiten: eine verbuchte Datei klassifizieren und auswerten.
+
+  1. Lesen, was zu tun ist: Datei, Prüfstand, gültige Fassung
+  2. Die Fassung aus dem Speicher holen und untersuchen, ohne Datenbank
+  3. Das Ergebnis in einer Transaktion schreiben: Versuch, Dimensionen, Kennwerte und
+     Status «geprüft», oder Quarantäne mit Grund
+
+Kommt während Schritt 2 eine Nachlieferung, wird das Ergebnis verworfen. Die Datei steht
+dann wieder auf «eingegangen» und wird mit der neuen Fassung verarbeitet.
+
+Technische Fehler (Speicher oder Datenbank nicht erreichbar) ändern nichts: Die Datei
+bleibt «eingegangen» und wird beim nächsten Lauf wieder versucht.
+"""
+
+import tempfile
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from pruefdaten_datenbank.modelle import (
+    Datei,
+    DimMessdatei,
+    Ereignis,
+    FaktKennwertDatei,
+    Fassung,
+    Pruefstand,
+    Versuch,
+)
+from pruefdaten_fachlogik import VERSION
+from pruefdaten_plattform import kennwerte, schluessel_vorschau
+from pruefdaten_plattform.speicher import Speicher
+from pruefdaten_plattform.untersuchen import Quarantaene, Stammdaten, Untersuchung, untersuche
+from pruefdaten_plattform.verbuchen import Sitzungen
+
+WER = "auswertung"
+UEBERHOLT = "ueberholt"
+
+
+@dataclass
+class Lauf:
+    """Was ein Lauf über mehrere Dateien ergeben hat."""
+
+    geprueft: list[int] = field(default_factory=list)
+    quarantaene: dict[int, str] = field(default_factory=dict)  # Datei -> Grund
+    ueberholt: list[int] = field(default_factory=list)
+    fehler: dict[int, str] = field(default_factory=dict)
+
+
+def _gueltige_fassung(sitzung: Session, datei_id: int) -> Fassung | None:
+    return sitzung.scalars(
+        select(Fassung).where(Fassung.datei_id == datei_id).order_by(Fassung.nummer.desc()).limit(1)
+    ).one_or_none()
+
+
+def _versuch(sitzung: Session, pruefstand_id: int, s: Stammdaten) -> Versuch:
+    """Legt den Versuch an. Besteht er schon, bleiben Auftrag, Projekt und Prüfling stehen:
+
+    Sie werden in der Datenbank gepflegt und nicht von der nächsten Datei überschrieben.
+    """
+    gesucht = select(Versuch).where(
+        Versuch.pruefstand_id == pruefstand_id, Versuch.name == s.versuch
+    )
+    versuch = sitzung.scalars(gesucht).one_or_none()
+    if versuch is None:
+        sitzung.execute(
+            insert(Versuch)
+            .values(
+                pruefstand_id=pruefstand_id,
+                name=s.versuch,
+                auftrag=s.auftrag,
+                projekt=s.projekt,
+                pruefling=s.pruefling,
+            )
+            .on_conflict_do_nothing()
+        )
+        versuch = sitzung.scalars(gesucht).one()
+    return versuch
+
+
+def _ordne_zu(sitzung: Session, datei: Datei, s: Stammdaten) -> Versuch:
+    sitzung.get_one(Pruefstand, datei.pruefstand_id).messprogramm = s.messprogramm
+    versuch = _versuch(sitzung, datei.pruefstand_id, s)
+    datei.versuch_id = versuch.id
+    datei.lastzyklus = s.lastzyklus
+    datei.startzeit = s.startzeit
+    return versuch
+
+
+def _setze_status(sitzung: Session, datei: Datei, status: str, grund: str, jetzt: datetime) -> None:
+    sitzung.add(
+        Ereignis(
+            datei_id=datei.id,
+            zeit=jetzt,
+            status_alt=datei.status,
+            status_neu=status,
+            grund=grund,
+            wer=WER,
+        )
+    )
+    datei.status = status
+    datei.quarantaene_grund = grund if status == "quarantaene" else None
+
+
+def verarbeite(
+    sitzungen: Sitzungen,
+    speicher: Speicher,
+    datei_id: int,
+    *,
+    version: str = VERSION,
+    jetzt: datetime | None = None,
+) -> str:
+    """Verarbeitet die gültige Fassung der Datei. Gibt den neuen Status zurück."""
+    jetzt = jetzt or datetime.now(UTC)
+    with sitzungen() as sitzung:
+        datei = sitzung.get_one(Datei, datei_id)
+        fassung = _gueltige_fassung(sitzung, datei_id)
+        if fassung is None or datei.deleted:
+            raise LookupError(f"Zur Datei {datei_id} liegt keine Fassung im Speicher")
+        schluessel, nummer, kennung = datei.schluessel, fassung.nummer, fassung.speicher_fassung
+        pruefstand = sitzung.get_one(Pruefstand, datei.pruefstand_id).name
+
+    with tempfile.TemporaryDirectory(prefix="pruefdaten-") as ordner:
+        pfad = Path(ordner) / "messdatei.tdms"
+        speicher.hole(schluessel, kennung, pfad)
+        befund = untersuche(pfad, pruefstand)
+    if isinstance(befund, Untersuchung):
+        # Vor der Transaktion: Scheitert sie, bleibt nur eine Vorschau liegen, die der
+        # nächste Versuch überschreibt.
+        speicher.schreibe(schluessel_vorschau(schluessel, nummer), befund.vorschau)
+
+    with sitzungen.begin() as sitzung:
+        datei = sitzung.scalars(select(Datei).where(Datei.id == datei_id).with_for_update()).one()
+        aktuell = _gueltige_fassung(sitzung, datei_id)
+        if aktuell is None or aktuell.nummer != nummer:
+            return UEBERHOLT
+        if isinstance(befund, Untersuchung):
+            versuch = _ordne_zu(sitzung, datei, befund.stammdaten)
+            try:
+                kennwerte.schreibe(sitzung, datei, versuch, nummer, version, befund.kennwerte)
+            except ValueError as fehler:
+                befund = Quarantaene(str(fehler))
+        elif befund.stammdaten is not None:
+            _ordne_zu(sitzung, datei, befund.stammdaten)
+        if isinstance(befund, Quarantaene):
+            _setze_status(sitzung, datei, "quarantaene", befund.grund, jetzt)
+        elif datei.status != "geprueft":
+            _setze_status(sitzung, datei, "geprueft", f"Kennwerte mit Version {version}", jetzt)
+        return datei.status
+
+
+def offene(sitzungen: Sitzungen, *, auch_quarantaene: bool = False) -> list[int]:
+    """Dateien, die auf die Verarbeitung warten, die älteste zuerst."""
+    status = ["eingegangen", "quarantaene"] if auch_quarantaene else ["eingegangen"]
+    with sitzungen() as sitzung:
+        return list(
+            sitzung.scalars(
+                select(Datei.id)
+                .where(Datei.status.in_(status), ~Datei.deleted)
+                .order_by(Datei.eingegangen_am, Datei.id)
+            )
+        )
+
+
+def veraltete(sitzungen: Sitzungen, version: str = VERSION) -> list[int]:
+    """Geprüfte Dateien, deren gültige Fassung noch keine Kennwerte dieser Version hat."""
+    gerechnet = (
+        select(FaktKennwertDatei.messdatei_key)
+        .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
+        .where(
+            DimMessdatei.buch_id == Datei.id,
+            FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung,
+            FaktKennwertDatei.version == version,
+        )
+        .exists()
+    )
+    with sitzungen() as sitzung:
+        return list(
+            sitzung.scalars(
+                select(Datei.id)
+                .where(Datei.status == "geprueft", ~Datei.deleted, ~gerechnet)
+                .order_by(Datei.id)
+            )
+        )
+
+
+def verarbeite_alle(
+    sitzungen: Sitzungen, speicher: Speicher, dateien: list[int], *, version: str = VERSION
+) -> Lauf:
+    """Verarbeitet die Dateien nacheinander. Ein Fehler bei einer hält die anderen nicht auf."""
+    lauf = Lauf()
+    for datei_id in dateien:
+        try:
+            status = verarbeite(sitzungen, speicher, datei_id, version=version)
+        except Exception as fehler:
+            lauf.fehler[datei_id] = f"{type(fehler).__name__}: {fehler}"
+            continue
+        if status == "geprueft":
+            lauf.geprueft.append(datei_id)
+        elif status == UEBERHOLT:
+            lauf.ueberholt.append(datei_id)
+        else:
+            with sitzungen() as sitzung:
+                grund = sitzung.get_one(Datei, datei_id).quarantaene_grund
+            lauf.quarantaene[datei_id] = grund or ""
+    return lauf

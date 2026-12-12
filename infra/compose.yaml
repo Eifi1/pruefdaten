@@ -29,12 +29,18 @@ services:
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
       RUSTFS_CONSOLE_ENABLE: "true"
-      # Jedes neue Objekt wird an den Empfänger gemeldet.
+      # Zwei Ziele für Meldungen über neue Objekte. Welcher Bucket an welches meldet, legt
+      # infra/einrichten.py fest.
+      #   plattform  der Eingang der Plattform, für den Bucket pruefdaten
+      #   primary    der Empfänger der Tests, für deren eigene Buckets
       RUSTFS_NOTIFY_ENABLE: "true"
+      RUSTFS_NOTIFY_WEBHOOK_ENABLE_PLATTFORM: "on"
+      RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PLATTFORM: "http://eingang:9020/ereignis"
+      RUSTFS_NOTIFY_WEBHOOK_QUEUE_DIR_PLATTFORM: "/data/.meldungen-plattform"
       RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
       RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: "http://ereignisse:9010/ereignis"
       RUSTFS_NOTIFY_WEBHOOK_QUEUE_DIR_PRIMARY: "/data/.meldungen"
-      RUSTFS_OUTBOUND_ALLOW_ORIGINS: "http://ereignisse:9010"
+      RUSTFS_OUTBOUND_ALLOW_ORIGINS: "http://ereignisse:9010,http://eingang:9020"
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -43,13 +49,38 @@ services:
     depends_on:
       ereignisse:
         condition: service_healthy
+      eingang:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://localhost:9000/health || exit 1"]
       interval: 2s
       timeout: 2s
       retries: 30
 
-  # Nimmt die Meldungen des Speichers entgegen. Ab Schritt 6 übernimmt das die Plattform.
+  # Eingang der Plattform: verbucht, was der Speicher zum Bucket pruefdaten meldet.
+  eingang:
+    build:
+      context: ..
+      dockerfile: infra/plattform.Dockerfile
+    command: ["plattform", "eingang", "--adresse", "0.0.0.0", "--port", "9020"]
+    environment:
+      PRUEFDATEN_DB: "postgresql+psycopg://pruefdaten:nur-lokal@datenbank:5432/pruefdaten"
+      SPEICHER_ENDPUNKT: "http://speicher:9000"
+      SPEICHER_BUCKET: pruefdaten
+      SPEICHER_ZUGANG: pruefdaten
+      SPEICHER_GEHEIMNIS: nur-lokal-nur-lokal
+    ports:
+      - "9020:9020"
+    depends_on:
+      datenbank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9020/')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # Empfänger der Tests: merkt sich die Meldungen des Speichers und gibt sie wieder heraus.
   ereignisse:
     image: python:3.14-slim
     command: ["python", "/app/empfaenger.py"]

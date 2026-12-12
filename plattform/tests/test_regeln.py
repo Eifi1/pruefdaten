@@ -1,3 +1,5 @@
+import pytest
+
 from pruefdaten_plattform import regeln
 from pruefdaten_plattform.regeln import Kanal, Wert
 
@@ -67,3 +69,34 @@ def test_unbekannte_datei_hat_keine_stammdaten() -> None:
     b = regeln.beschreibe({"bench": "P4"}, kanaele("Log", "load"))
     assert b["software"] == regeln.UNBEKANNT
     assert b["pruefstand"] is None
+
+
+def test_startzeit_aus_dem_dateikopf_oder_vom_kraftkanal() -> None:
+    aus_dem_kopf = regeln.beschreibe(
+        {"Pruefstand": "P1", "Startzeit": "2026-03-04T08:00:00"},
+        kanaele("Messung", "Zeit_s", "Kraft_Ist_N"),
+    )
+    vom_kanal = regeln.beschreibe(
+        {"rig": "P2"},
+        kanaele("Data", "Force", wf_increment=0.002, wf_start_time="2026-03-04T08:00:30+00:00"),
+    )
+
+    assert aus_dem_kopf["startzeit"] == "2026-03-04T08:00:00"
+    assert vom_kanal["startzeit"] == "2026-03-04T08:00:30+00:00"
+
+
+def test_ohne_zeitachse_laesst_sich_die_datei_nicht_beschreiben() -> None:
+    with pytest.raises(ValueError, match="Zeitachse fehlt"):
+        regeln.beschreibe({"rig": "P2"}, kanaele("Data", "Force"))
+
+
+def test_einheiten_stehen_am_kanal() -> None:
+    k = [
+        *kanaele("Messung", "Zeit_s"),
+        *kanaele("Messung", "Kraft_Ist_N", Einheit="kN"),
+        *kanaele("Messung", "Weg_mm", Einheit="mm"),
+        *kanaele("Andere", "Temp_C", Einheit="K"),
+    ]
+
+    assert regeln.einheiten("RigControl", k) == {"kraft_ist": "kN", "weg": "mm"}
+    assert regeln.einheiten("DuraLab", kanaele("raw", "F", Einheit="kN")) == {}

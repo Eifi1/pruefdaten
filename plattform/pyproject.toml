@@ -3,7 +3,23 @@ name = "pruefdaten-plattform"
 version = "0.1.0"
 description = "Verbuchen, Klassifizieren und Auswerten von Messdateien"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "boto3>=1.40",
+    "fastapi>=0.120",
+    "nptdms>=1.10",
+    "numpy>=2.3",
+    "pruefdaten-datenbank",
+    "pruefdaten-fachlogik",
+    "sqlalchemy>=2.0.40",
+    "uvicorn>=0.38",
+]
+
+[project.scripts]
+plattform = "pruefdaten_plattform.aufruf:main"
+
+[tool.uv.sources]
+pruefdaten-datenbank = { workspace = true }
+pruefdaten-fachlogik = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]

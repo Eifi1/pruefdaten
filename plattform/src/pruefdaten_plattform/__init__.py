@@ -1,1 +1,41 @@
-"""Verbuchen, Klassifizieren und Auswerten von Messdateien."""
+"""Verbuchen, Klassifizieren und Auswerten von Messdateien.
+
+Der Weg einer Datei durch die Plattform:
+
+  verbuchen     Was im Objektspeicher liegt, steht in der Buchführung. Danach geht die
+                Quittung an den Messrechner.
+  untersuchen   Datei öffnen, Messprogramm erkennen, Signale vereinheitlichen, Kennwerte
+                und Vorschau rechnen. Ohne Datenbank.
+  verarbeiten   Das Ergebnis in einem Schritt in die Datenbank schreiben: Status «geprüft»
+                mit Kennwerten oder Quarantäne mit Grund.
+
+Ablage im Speicher. Die ersten beiden Zeilen sind die Abmachung mit dem Übergabedienst,
+der auf dem Messrechner läuft und dieses Paket nicht kennt.
+
+  rohdaten/<Prüfstand>/<Jahr>/<Monat>/<Tag>/<Datei>   die Messdateien
+  quittung/<Schlüssel der Messdatei>/<SHA-256>.json    nach dem Verbuchen
+  vorschau/<Schlüssel der Messdatei>/<Fassung>.json    Hüllkurven je Kanal
+"""
+
+import re
+
+ROHDATEN = "rohdaten"
+QUITTUNG = "quittung"
+VORSCHAU = "vorschau"
+PRUEFSTAND_UNBEKANNT = "unbekannt"
+
+_AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}/[^/]+")
+
+
+def schluessel_quittung(schluessel: str, sha256: str) -> str:
+    return f"{QUITTUNG}/{schluessel}/{sha256}.json"
+
+
+def schluessel_vorschau(schluessel: str, fassung: int) -> str:
+    return f"{VORSCHAU}/{schluessel}/{fassung}.json"
+
+
+def pruefstand_aus(schluessel: str) -> str | None:
+    """Der Prüfstand aus dem Schlüssel oder None, wenn der Schlüssel anders aufgebaut ist."""
+    treffer = _AUFBAU.fullmatch(schluessel)
+    return treffer["pruefstand"] if treffer else None

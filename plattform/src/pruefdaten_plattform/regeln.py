@@ -40,6 +40,9 @@ class Programm:
     kanaele: dict[str, str]  # Kanalname in der Datei -> einheitliches Signal
     pflicht: frozenset[str]  # diese Kanäle müssen vorhanden sein
     stammdaten: dict[str, str]  # einheitlicher Name -> Eigenschaft im Dateikopf
+    # Eigenschaft des Kanals, in der seine Einheit steht. Ohne Angabe schreibt das Programm
+    # in den Einheiten des Verzeichnisses.
+    einheit: str | None = None
 
 
 PROGRAMME = [
@@ -62,7 +65,9 @@ PROGRAMME = [
             "versuch_id": "Versuch",
             "pruefling": "Pruefling",
             "lastzyklus": "Lastzyklus",
+            "startzeit": "Startzeit",
         },
+        einheit="Einheit",
     ),
     Programm(
         name="TestSuite",
@@ -83,6 +88,7 @@ PROGRAMME = [
             "pruefling": "specimen",
             "lastzyklus": "block",
         },
+        einheit="unit_string",
     ),
     Programm(
         name="DuraLab",
@@ -103,6 +109,7 @@ PROGRAMME = [
             "versuch_id": "Run",
             "pruefling": "Part",
             "lastzyklus": "Seq",
+            "startzeit": "Started",
         },
     ),
 ]
@@ -130,6 +137,7 @@ def beschreibe(eigenschaften: dict[str, Wert], kanaele: list[Kanal]) -> dict[str
         "versuch_id": None,
         "pruefling": None,
         "lastzyklus": None,
+        "startzeit": None,
         "wf_start": None,
         "wf_schritt": None,
     }
@@ -147,14 +155,29 @@ def beschreibe(eigenschaften: dict[str, Wert], kanaele: list[Kanal]) -> dict[str
             if k["gruppe"] == p.gruppe and k["kanal"] == kraftkanal
         )
         ergebnis["wf_start"] = _zahl(eig.get("wf_start_offset", 0.0))
-        ergebnis["wf_schritt"] = _zahl(eig["wf_increment"])
+        ergebnis["wf_schritt"] = _zahl(eig.get("wf_increment"))
+        ergebnis["startzeit"] = eig.get("wf_start_time")
     return ergebnis
 
 
 def _zahl(wert: Wert) -> float:
     if wert is None:
-        raise ValueError("Die Zeitachse fehlt in den Eigenschaften des Kanals")
+        raise ValueError("Die Zeitachse fehlt in den Eigenschaften des Kraftkanals")
     return float(wert)
+
+
+def einheiten(programm: str, kanaele: list[Kanal]) -> dict[str, str]:
+    """Je Signal die Einheit, die in der Datei steht. Signale ohne Angabe fehlen."""
+    p = NACH_NAME[programm]
+    if p.einheit is None:
+        return {}
+    gefunden: dict[str, str] = {}
+    for k in kanaele:
+        signal = p.kanaele.get(k["kanal"]) if k["gruppe"] == p.gruppe else None
+        einheit = k.get("eigenschaften", {}).get(p.einheit)
+        if signal is not None and einheit is not None:
+            gefunden[signal] = str(einheit)
+    return gefunden
 
 
 def zuordnung() -> list[tuple[str, str, str, str]]:

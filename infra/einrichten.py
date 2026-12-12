@@ -3,8 +3,11 @@
   uv run python infra/einrichten.py
 
 Der Bucket führt Fassungen und kann einzelne Fassungen vor dem Löschen schützen. Jede neue
-Messdatei unter rohdaten/ wird gemeldet. Quittungen, Meldungen und Lebenszeichen lösen
-keine Meldung aus.
+Messdatei unter rohdaten/ wird gemeldet. Quittungen, Vorschauen, Meldungen und
+Lebenszeichen lösen keine Meldung aus.
+
+Der Bucket pruefdaten meldet an den Eingang der Plattform. Die Buckets der Tests melden an
+den Empfänger der Tests.
 """
 
 import os
@@ -18,7 +21,9 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 BUCKET = "pruefdaten"
-EREIGNIS_ZIEL = os.environ.get("EREIGNIS_ZIEL", "arn:rustfs:sqs:us-east-1:primary:webhook")
+# Die Ziele sind in infra/compose.yaml beim Speicher eingetragen
+ZIEL_PLATTFORM = os.environ.get("EREIGNIS_ZIEL", "arn:rustfs:sqs:us-east-1:plattform:webhook")
+ZIEL_TESTS = "arn:rustfs:sqs:us-east-1:primary:webhook"
 
 
 def verbinde() -> S3Client:
@@ -33,7 +38,7 @@ def verbinde() -> S3Client:
     )
 
 
-def richte_ein(s3: S3Client, bucket: str = BUCKET) -> None:
+def richte_ein(s3: S3Client, bucket: str, ziel: str = ZIEL_TESTS) -> None:
     try:
         s3.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True)
     except ClientError as fehler:
@@ -48,7 +53,7 @@ def richte_ein(s3: S3Client, bucket: str = BUCKET) -> None:
         NotificationConfiguration={
             "QueueConfigurations": [
                 {
-                    "QueueArn": EREIGNIS_ZIEL,
+                    "QueueArn": ziel,
                     "Events": ["s3:ObjectCreated:*"],
                     "Filter": {"Key": {"FilterRules": [{"Name": "prefix", "Value": "rohdaten/"}]}},
                 }
@@ -71,5 +76,5 @@ def raeume_ab(s3: S3Client, bucket: str) -> None:
 
 
 if __name__ == "__main__":
-    richte_ein(verbinde())
-    print(f"Bucket {BUCKET} ist eingerichtet")
+    richte_ein(verbinde(), BUCKET, ZIEL_PLATTFORM)
+    print(f"Bucket {BUCKET} ist eingerichtet und meldet an die Plattform")

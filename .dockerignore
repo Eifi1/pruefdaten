@@ -1,0 +1,15 @@
+# Was nicht in ein Abbild gehört
+.git
+.github
+.venv
+.werkzeuge
+data
+daten
+src
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.import_linter_cache
+.coverage
+junit*.xml

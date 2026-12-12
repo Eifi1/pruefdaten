@@ -30,7 +30,7 @@ jobs:
         run: make abhaengigkeiten
 
   umgebung:
-    name: Speicherprüfung, Datenbanktests und Übergabe in der lokalen Umgebung
+    name: Speicherprüfung, Datenbanktests und der ganze Weg in der lokalen Umgebung
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +56,7 @@ jobs:
           prefix: datenbank.tests.
       - name: make umgebungstests
         run: make umgebungstests
-      - name: Die Tests der Übergabe sind wirklich gelaufen
+      - name: Die Tests der Umgebung sind wirklich gelaufen
         uses: Eifi1/shared-workflows/actions/tests-ran@edbfeb7629cd6db1ef79be5a278aca52a153f29c # v1.3.2
         with:
           report: junit-umgebung.xml
