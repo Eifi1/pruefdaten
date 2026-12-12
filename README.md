@@ -1,81 +1,93 @@
-# pruefstand-lakehouse
+# pruefdaten
 
-Übungsprojekt: Messdaten von Prüfständen in einem kleinen Data Lakehouse.
+Übungsprojekt: Messdateien von Prüfständen sicher ablegen und zu jeder Datei Kennwerte
+berechnen, die sich über Prüfstände, Versuche und Zeit vergleichen lassen.
 Alle Daten sind synthetisch und werden vom Projekt selbst erzeugt.
 
-## Idee
+Dieser Zweig baut das frühere Lakehouse-Beispiel um. Der alte Stand mit Spark und Iceberg
+liegt unter dem Tag `lakehouse-uebung`.
 
-Drei erfundene Prüfstandsprogramme schreiben dieselbe Messung (Kraft, Weg, Temperatur
-eines Dauerlaufs) in drei verschiedenen Formen als TDMS-Datei: andere Gruppen- und
-Kanalnamen, andere Abtastraten, einmal mit Zeitkanal und einmal mit der Zeit als
-Eigenschaft des Kanals. Die Pipeline führt sie in Stufen zusammen.
+## Weg einer Messdatei
 
 ```
-TDMS-Dateien ──► Bronze ──────► Silber ───────────► Gold
-data/landing     roh, wie       erkannt nach        Kennwerte
-je Prüfstand     geschrieben    Regeln, einheit-    je Versuch
-                                liche Signale
-     ▲
-  Wächter: startet die Kette, sobald neue Dateien eintreffen
+Messrechner ──► Objektspeicher ──► Verbuchen ──► Klassifizieren ──► Auswerten ──► Kennwerte
+schreibt .tmp,  mit Prüfsumme,     Buchführung   Regeln oder       mit Version    in der
+benennt um      Fassungen          in der        Quarantäne        der Rechen-    Datenbank
+                                   Datenbank                       vorschrift
 ```
 
-| Stufe  | Tabellen | Inhalt |
-|--------|----------|--------|
-| Bronze | `lake.bronze.dateien`, `lake.bronze.messwerte` | Rohdaten unverändert. Lädt nur neue Dateien nach, jeder Lauf ist ein Snapshot. |
-| Silber | `lake.silber.versuche`, `lake.silber.messwerte` | Programm nach Regeln erkannt, Kanäle auf einheitliche Signale abgebildet, Zeitachse hergestellt, Datentypen verkleinert. Nicht erkannte Dateien bleiben als `unbekannt` sichtbar. |
-| Gold   | `lake.gold.kennwerte` | Je Versuch: Dauer, Abtastrate, Lastamplitude, Zyklenzahl (mit Hysterese gezählt), Temperatur am Ende. |
+Grundsätze:
+
+- Eine Datei ist entweder ganz da oder gar nicht sichtbar.
+- Gelöscht wird erst nach bestätigter Übergabe, und jede Löschung ist nachvollziehbar.
+- Rohdaten werden nie verändert. Kennwerte werden neu berechnet, nicht korrigiert.
+- Die Rechenvorschriften sind ein eigenes Paket mit eigener Version.
+
+## Stand
+
+| Nr. | Schritt | Stand |
+|-----|---------|-------|
+| 1 | Gerüst: Pakete, Prüfbefehl, Pipeline, lokale Umgebung, Speicherprüfung | fertig |
+| 2 | Simulierter Prüfstand | offen |
+| 3 | Datenbank: Buchführung und Kennwerte als Migrationen | offen |
+| 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | offen |
+| 5 | Übergabedienst für den Messrechner | offen |
+| 6 | Plattform: Verbuchen, Klassifizieren, Auswerten | offen |
+| 7 | Steuerung der Schritte | offen |
+| 8 | Schnittstelle | offen |
+| 9 | Oberfläche | offen |
+| 10 | Betrieb: Meldungen, Sicherung, Handbuch | offen |
+| 11 | Dokumentation | offen |
 
 ## Aufbau
 
-| Datei | Aufgabe |
-|-------|---------|
-| `generator.py` | erzeugt die synthetischen TDMS-Dateien |
-| `spark.py` | Spark-Sitzung mit lokalem Iceberg-Katalog |
-| `bronze.py`, `silber.py`, `gold.py` | die drei Stufen |
-| `regeln.py` | Erkennungsregeln und Kanalzuordnung als Daten, ohne Spark |
-| `auswertung.py` | Kennwerte und Zyklenzählung mit numpy, ohne Spark |
-| `pipeline.py` | alle Stufen in einer Spark-Sitzung |
-| `waechter.py` | beobachtet den Landing-Ordner und löst die Pipeline aus |
-| `definitions.py` | dieselbe Kette als Dagster-Assets |
-| `abfragen.py` | Beispielabfragen inklusive Snapshots und Zeitreise |
-| `infra/main.tf` | Entwurf der Ablage in Azure (Data Lake Storage Gen2), noch nicht geprüft |
+| Ordner | Aufgabe | Darf kennen |
+|--------|---------|-------------|
+| `fachlogik/` | Rechenvorschriften für Kennwerte | nur numpy |
+| `plattform/` | Verbuchen, Klassifizieren, Auswerten | Fachlogik, Datenbank |
+| `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
+| `datenbank/` | Schema als Migrationen | kein anderes Paket |
+| `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | kein anderes Paket |
+| `infra/` | Lokale Umgebung und Speicherprüfung | |
 
-## Werkzeuge
-
-Python 3.11 (uv), npTDMS, PySpark 3.5, Apache Iceberg 1.6 mit lokalem Katalog unter
-`data/warehouse`, Dagster, watchdog, pytest. Spark braucht Java 17.
+Jeder Ordner ist ein eigenes Python-Paket und lässt sich einzeln bauen. Die Grenzen
+zwischen den Paketen prüft die Pipeline.
 
 ## Ausführen
 
-```bash
-uv sync
-uv run daten-erzeugen --fremd   # 18 TDMS-Dateien plus eine eines unbekannten Programms
-uv run pipeline                 # Bronze, Silber, Gold
-uv run abfragen                 # Kennwerte, unbekannte Dateien, Snapshots
-uv run pytest                   # Tests für Regeln und Auswertung
-```
-
-Nachladen zeigen:
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
 
 ```bash
-uv run waechter                              # in einem Terminal
-uv run daten-erzeugen --ab 4 --laeufe 1      # in einem zweiten: sechs neue Dateien
+make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
+make umgebung           # Datenbank, Objektspeicher und Empfänger für dessen Meldungen
+make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
+make umgebung-aus
 ```
 
-Mit Dagster:
+Die Pipeline in GitHub Actions ruft dieselben Befehle auf.
+
+## Speicherprüfung
+
+`infra/speicherpruefung` prüft einen Speicher mit S3-Schnittstelle auf das, was der Weg
+einer Messdatei braucht. Die Prüfung kennt kein bestimmtes Produkt.
+
+| Anforderung | Wozu |
+|-------------|------|
+| Eine Nachlieferung ergibt eine neue Fassung, die alte bleibt | Rohdaten werden nie überschrieben |
+| Löschen setzt nur einen Vermerk | Eine versehentliche Löschung ist umkehrbar |
+| Die Prüfsumme wird gespeichert | Der Inhalt ist später nachprüfbar |
+| Eine falsche Prüfsumme wird abgelehnt | Unterwegs veränderte Dateien kommen nicht an |
+| Unvollständiges Hochladen ist nicht sichtbar | Eine Datei ist ganz da oder gar nicht |
+| Der Löschschutz hält eine Fassung | Rohdaten sind für eine Frist nicht löschbar |
+| Ein neues Objekt wird gemeldet | Das Verbuchen startet ohne Abfragen |
+
+Gegen einen anderen Speicher:
 
 ```bash
-uv run dagster dev -m pruefstand_lakehouse.definitions
+SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make speicherpruefung
 ```
 
-## Bewusste Vereinfachungen
+## Werkzeuge
 
-- Der Katalog ist ein Ordner auf der Platte. In einer echten Umgebung wären es ein
-  Speicherkonto und ein Katalogdienst. Die Änderung beschränkt sich auf `spark.py`.
-- Silber und Gold werden bei jedem Lauf vollständig neu berechnet. Bei grossen Beständen
-  würde man nur neue Versuche nachführen (`MERGE INTO`).
-- Die Messwerte liegen in Bronze im Langformat (eine Zeile je Messpunkt und Kanal). Das ist
-  einfach und für jedes Programm gleich, kostet aber Platz.
-- Icebergs beschleunigter Parquet-Leser ist abgeschaltet, weil er mit OpenJDK 17.0.21 unter
-  WSL abstürzte.
-- `infra/main.tf` ist ein Entwurf und wurde noch nie angewendet.
+Python 3.14 (uv), ruff, mypy, vulture, import-linter, pytest. Lokal in Docker:
+PostgreSQL 17 und RustFS als Objektspeicher.

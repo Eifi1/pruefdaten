@@ -1,14 +1,27 @@
-"""Kennwerte eines Versuchs aus den vereinheitlichten Signalen.
+"""Kennwerte eines Versuchs aus den vereinheitlichten Signalen. Reine Numerik mit numpy."""
 
-Reine Numerik mit numpy, ohne Spark. Gold ruft diese Funktionen je Versuch auf.
-"""
-
-from __future__ import annotations
+from typing import TypedDict
 
 import numpy as np
+import numpy.typing as npt
+
+type Feld = npt.NDArray[np.floating]
 
 
-def zyklen_zaehlen(kraft: np.ndarray, anteil: float = 0.5) -> int:
+class Kennwerte(TypedDict):
+    punkte: int
+    dauer_s: float
+    abtastrate_hz: float
+    kraft_max_n: float
+    kraft_min_n: float
+    lastamplitude_n: float
+    zyklen: int
+    frequenz_hz: float
+    weg_spanne_mm: float
+    temperatur_ende_c: float
+
+
+def zyklen_zaehlen(kraft: Feld, anteil: float = 0.5) -> int:
     """Lastzyklen mit Hysterese zählen.
 
     Ein Zyklus zählt, wenn die Kraft die obere Schwelle erreicht, nachdem sie zuvor unter
@@ -34,14 +47,14 @@ def zyklen_zaehlen(kraft: np.ndarray, anteil: float = 0.5) -> int:
     return int(wechsel_nach_oben.sum()) + int(gesetzt[0] == 1)
 
 
-def kennwerte(zeit: np.ndarray, kraft: np.ndarray, weg: np.ndarray, temperatur: np.ndarray) -> dict:
+def kennwerte(zeit: Feld, kraft: Feld, weg: Feld, temperatur: Feld) -> Kennwerte:
     """Kennwerte eines Versuchs. Die Felder müssen nach der Zeit sortiert sein."""
     dauer = float(zeit[-1] - zeit[0])
     schritt = float(np.median(np.diff(zeit)))
     zyklen = zyklen_zaehlen(kraft)
     ende = max(1, len(temperatur) // 20)  # letzte 5 % der Laufzeit
     return {
-        "punkte": int(len(zeit)),
+        "punkte": len(zeit),
         "dauer_s": dauer,
         "abtastrate_hz": round(1 / schritt, 3),
         "kraft_max_n": float(kraft.max()),

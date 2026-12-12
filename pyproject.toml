@@ -1,34 +1,93 @@
+# Wurzel des Arbeitsbereichs. Sie ist selbst kein Paket: Die Pakete liegen in den Ordnern
+# darunter und lassen sich einzeln bauen und ausrollen.
 [project]
-name = "pruefstand-lakehouse"
-version = "0.1.0"
-description = "Übungsprojekt: synthetische Prüfstandsdaten (TDMS) in einem Data Lakehouse mit Spark und Iceberg"
+name = "pruefdaten"
+version = "0.0.0"
+description = "Übungsprojekt: Ablage und Auswertung von Prüfstandsdaten, alle Daten synthetisch"
 readme = "README.md"
-requires-python = ">=3.11"
-dependencies = [
-    "dagster>=1.13.29",
-    "dagster-webserver>=1.13.29",
-    "nptdms>=1.14.0",
-    "numpy==1.26.*",
-    "pandas==2.2.*",
-    "pyarrow==15.*",
-    "pyspark==3.5.*",
-    "watchdog>=6.0.0",
-]
+requires-python = ">=3.14"
+dependencies = []
 
-[project.scripts]
-daten-erzeugen = "pruefstand_lakehouse.generator:main"
-bronze = "pruefstand_lakehouse.bronze:main"
-silber = "pruefstand_lakehouse.silber:main"
-gold = "pruefstand_lakehouse.gold:main"
-pipeline = "pruefstand_lakehouse.pipeline:main"
-waechter = "pruefstand_lakehouse.waechter:main"
-abfragen = "pruefstand_lakehouse.abfragen:main"
+[tool.uv]
+package = false
 
-[build-system]
-requires = ["uv_build>=0.12.22,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv.workspace]
+members = ["fachlogik", "plattform", "agent", "datenbank", "simulation"]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
+    "boto3>=1.40",
+    "boto3-stubs[s3]>=1.40",
+    "import-linter>=2.3",
+    "mypy>=1.18",
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+    "ruff>=0.14",
+    "vulture>=2.14",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = [
+    "fachlogik/src", "fachlogik/tests",
+    "plattform/src", "plattform/tests",
+    "agent/src", "agent/tests",
+    "datenbank/src",
+    "simulation/src",
+    "infra/speicherpruefung",
+]
+
+# npTDMS liefert keine Typangaben mit.
+[[tool.mypy.overrides]]
+module = ["nptdms"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib --strict-markers"
+testpaths = ["fachlogik/tests", "plattform/tests", "agent/tests"]
+
+# Welches Paket welches kennen darf. Die Pipeline bricht ab, wenn eine Regel verletzt ist.
+[tool.importlinter]
+root_packages = [
+    "pruefdaten_fachlogik",
+    "pruefdaten_plattform",
+    "pruefdaten_agent",
+    "pruefdaten_datenbank",
+    "pruefdaten_simulation",
+]
+
+[[tool.importlinter.contracts]]
+name = "Die Fachlogik kennt weder Plattform noch Datenbank"
+type = "forbidden"
+source_modules = ["pruefdaten_fachlogik"]
+forbidden_modules = ["pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_datenbank", "pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Der Übergabedienst steht für sich"
+type = "forbidden"
+source_modules = ["pruefdaten_agent"]
+forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_datenbank", "pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Die Datenbank kennt keine Verarbeitung"
+type = "forbidden"
+source_modules = ["pruefdaten_datenbank"]
+forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Nichts hängt am simulierten Prüfstand"
+type = "forbidden"
+source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_datenbank"]
+forbidden_modules = ["pruefdaten_simulation"]
+
+[tool.coverage.run]
+source = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent"]
+branch = true

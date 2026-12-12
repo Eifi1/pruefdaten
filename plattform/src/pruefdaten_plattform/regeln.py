@@ -4,12 +4,22 @@ Die Regeln sind Daten, kein Code. Ein neues Programm ist ein neuer Eintrag in PR
 Erkannt wird an der Struktur der Datei (Gruppe und Pflichtkanäle), nicht an einem Namen
 im Dateikopf: Auf den darf man sich bei echten Prüfständen nicht verlassen.
 
-Diese Datei kennt weder Spark noch TDMS. Sie lässt sich deshalb ohne beides testen.
+Diese Datei kennt kein Dateiformat. Sie lässt sich deshalb ohne Messdateien testen.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
+from typing import NotRequired, TypedDict
+
+type Wert = str | float | None
+
+
+class Kanal(TypedDict):
+    """Ein Kanal, wie er in der Messdatei steht."""
+
+    gruppe: str
+    kanal: str
+    eigenschaften: NotRequired[dict[str, Wert]]
+
 
 UNBEKANNT = "unbekannt"
 SIGNALE = ["zeit", "kraft", "weg", "temperatur", "zyklus"]
@@ -19,8 +29,8 @@ SIGNALE = ["zeit", "kraft", "weg", "temperatur", "zyklus"]
 class Programm:
     name: str
     gruppe: str
-    kanaele: dict[str, str]     # Kanalname in der Datei -> einheitliches Signal
-    pflicht: frozenset[str]     # diese Kanäle müssen vorhanden sein
+    kanaele: dict[str, str]  # Kanalname in der Datei -> einheitliches Signal
+    pflicht: frozenset[str]  # diese Kanäle müssen vorhanden sein
     stammdaten: dict[str, str]  # einheitlicher Name -> Eigenschaft im Dateikopf
 
 
@@ -51,11 +61,8 @@ PROGRAMME = [
 NACH_NAME = {p.name: p for p in PROGRAMME}
 
 
-def klassifiziere(kanaele: list[dict]) -> str:
-    """Name des Programms oder "unbekannt".
-
-    kanaele ist die Kanalliste aus bronze.dateien: je Kanal ein Dict mit "gruppe" und "kanal".
-    """
+def klassifiziere(kanaele: list[Kanal]) -> str:
+    """Name des Programms oder "unbekannt"."""
     for p in PROGRAMME:
         vorhanden = {k["kanal"] for k in kanaele if k["gruppe"] == p.gruppe}
         if p.pflicht <= vorhanden:
@@ -63,11 +70,17 @@ def klassifiziere(kanaele: list[dict]) -> str:
     return UNBEKANNT
 
 
-def beschreibe(eigenschaften: dict, kanaele: list[dict]) -> dict:
+def beschreibe(eigenschaften: dict[str, Wert], kanaele: list[Kanal]) -> dict[str, Wert]:
     """Programm, Stammdaten und Zeitachse einer Datei in einheitlicher Form."""
     name = klassifiziere(kanaele)
-    ergebnis = {"software": name, "pruefstand": None, "versuch_id": None, "pruefling": None,
-                "wf_start": None, "wf_schritt": None}
+    ergebnis: dict[str, Wert] = {
+        "software": name,
+        "pruefstand": None,
+        "versuch_id": None,
+        "pruefling": None,
+        "wf_start": None,
+        "wf_schritt": None,
+    }
     if name == UNBEKANNT:
         return ergebnis
     p = NACH_NAME[name]
@@ -76,12 +89,24 @@ def beschreibe(eigenschaften: dict, kanaele: list[dict]) -> dict:
     # Ohne Zeitkanal steht die Zeitachse als Eigenschaft am Kraftkanal (Waveform)
     if "zeit" not in p.kanaele.values():
         kraftkanal = next(k for k, s in p.kanaele.items() if s == "kraft")
-        eig = next(k["eigenschaften"] for k in kanaele if k["gruppe"] == p.gruppe and k["kanal"] == kraftkanal)
-        ergebnis["wf_start"] = float(eig.get("wf_start_offset", 0.0))
-        ergebnis["wf_schritt"] = float(eig["wf_increment"])
+        eig = next(
+            k.get("eigenschaften", {})
+            for k in kanaele
+            if k["gruppe"] == p.gruppe and k["kanal"] == kraftkanal
+        )
+        ergebnis["wf_start"] = _zahl(eig.get("wf_start_offset", 0.0))
+        ergebnis["wf_schritt"] = _zahl(eig["wf_increment"])
     return ergebnis
+
+
+def _zahl(wert: Wert) -> float:
+    if wert is None:
+        raise ValueError("Die Zeitachse fehlt in den Eigenschaften des Kanals")
+    return float(wert)
 
 
 def zuordnung() -> list[tuple[str, str, str, str]]:
     """Alle Regeln als Tabelle: (software, gruppe, kanal, signal)."""
-    return [(p.name, p.gruppe, kanal, signal) for p in PROGRAMME for kanal, signal in p.kanaele.items()]
+    return [
+        (p.name, p.gruppe, kanal, signal) for p in PROGRAMME for kanal, signal in p.kanaele.items()
+    ]

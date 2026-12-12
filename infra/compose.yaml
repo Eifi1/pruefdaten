@@ -1,0 +1,68 @@
+# Lokale Umgebung für Entwicklung und Pipeline. Die Zugangsdaten gelten nur hier.
+#   docker compose -f infra/compose.yaml up -d --wait
+name: pruefdaten
+
+services:
+  datenbank:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: pruefdaten
+      POSTGRES_PASSWORD: nur-lokal
+      POSTGRES_DB: pruefdaten
+    ports:
+      - "5433:5432" # 5432 ist oft von einem lokalen PostgreSQL belegt
+    volumes:
+      - datenbank:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pruefdaten -d pruefdaten"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # Objektspeicher mit S3-Schnittstelle. Was er können muss, prüft infra/speicherpruefung.
+  speicher:
+    image: rustfs/rustfs:1.0.7
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: pruefdaten
+      RUSTFS_SECRET_KEY: nur-lokal-nur-lokal
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      # Jedes neue Objekt wird an den Empfänger gemeldet.
+      RUSTFS_NOTIFY_ENABLE: "true"
+      RUSTFS_NOTIFY_WEBHOOK_ENABLE_PRIMARY: "on"
+      RUSTFS_NOTIFY_WEBHOOK_ENDPOINT_PRIMARY: "http://ereignisse:9010/ereignis"
+      RUSTFS_NOTIFY_WEBHOOK_QUEUE_DIR_PRIMARY: "/data/.meldungen"
+      RUSTFS_OUTBOUND_ALLOW_ORIGINS: "http://ereignisse:9010"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - speicher:/data
+    depends_on:
+      ereignisse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://localhost:9000/health || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # Nimmt die Meldungen des Speichers entgegen. Ab Schritt 6 übernimmt das die Plattform.
+  ereignisse:
+    image: python:3.14-slim
+    command: ["python", "/app/empfaenger.py"]
+    volumes:
+      - ./speicherpruefung/empfaenger.py:/app/empfaenger.py:ro
+    ports:
+      - "9010:9010"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9010/')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  datenbank:
+  speicher:

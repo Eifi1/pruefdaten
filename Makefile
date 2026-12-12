@@ -1,0 +1,37 @@
+# Derselbe Befehl läuft lokal und in der Pipeline: make pruefen
+
+.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung
+
+einrichten:
+	uv sync --all-packages
+
+pruefen: einrichten
+	uv run ruff format --check .
+	uv run ruff check .
+	uv run mypy
+	uv run vulture fachlogik/src plattform/src agent/src datenbank/src simulation/src --min-confidence 80
+	uv run lint-imports
+	uv run pytest --cov --cov-report=term-missing:skip-covered --junitxml=junit.xml
+
+abhaengigkeiten:
+	uv run --with pip-audit pip-audit --skip-editable
+
+format:
+	uv run ruff format .
+	uv run ruff check --fix .
+
+# Lokale Umgebung: Datenbank, Objektspeicher und Empfänger für dessen Meldungen
+umgebung:
+	docker compose -f infra/compose.yaml up -d --wait
+
+umgebung-aus:
+	docker compose -f infra/compose.yaml down
+
+# Prüft, ob der Objektspeicher kann, was der Weg einer Messdatei braucht.
+# Gegen einen anderen Speicher: dieselben vier Variablen beim Aufruf setzen.
+speicherpruefung: export SPEICHER_ENDPUNKT ?= http://localhost:9000
+speicherpruefung: export SPEICHER_ZUGANG ?= pruefdaten
+speicherpruefung: export SPEICHER_GEHEIMNIS ?= nur-lokal-nur-lokal
+speicherpruefung: export EREIGNIS_EMPFAENGER ?= http://localhost:9010
+speicherpruefung: einrichten
+	uv run pytest infra/speicherpruefung -v --junitxml=junit-speicher.xml

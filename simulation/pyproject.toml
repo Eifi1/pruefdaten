@@ -1,0 +1,13 @@
+[project]
+name = "pruefdaten-simulation"
+version = "0.1.0"
+description = "Simulierter Prüfstand: schreibt synthetische Messdateien"
+requires-python = ">=3.14"
+dependencies = ["nptdms>=1.10", "numpy>=2.3"]
+
+[project.scripts]
+daten-erzeugen = "pruefdaten_simulation.generator:main"
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"
