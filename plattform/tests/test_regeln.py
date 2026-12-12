@@ -8,7 +8,7 @@ def kanaele(gruppe: str, *namen: str, **eigenschaften: Wert) -> list[Kanal]:
 
 def test_erkennt_die_drei_programme() -> None:
     assert (
-        regeln.klassifiziere(kanaele("Messung", "Zeit_s", "Kraft_N", "Weg_mm", "Temp_C"))
+        regeln.klassifiziere(kanaele("Messung", "Zeit_s", "Kraft_Soll_N", "Kraft_Ist_N", "Weg_mm"))
         == "RigControl"
     )
     assert (
@@ -23,7 +23,7 @@ def test_fremde_struktur_ist_unbekannt() -> None:
 
 
 def test_richtige_kanaele_in_falscher_gruppe_reichen_nicht() -> None:
-    assert regeln.klassifiziere(kanaele("Data", "Zeit_s", "Kraft_N")) == regeln.UNBEKANNT
+    assert regeln.klassifiziere(kanaele("Data", "Zeit_s", "Kraft_Ist_N")) == regeln.UNBEKANNT
 
 
 def test_stammdaten_werden_einheitlich_benannt() -> None:
@@ -53,13 +53,17 @@ def test_jede_regel_bildet_auf_ein_bekanntes_signal_ab() -> None:
 
 def test_zeitachse_aus_den_eigenschaften_des_kraftkanals() -> None:
     k = kanaele("Data", "Force", "Displacement", wf_start_offset=0.0, wf_increment=0.002)
-    b = regeln.beschreibe({"rig": "PS03", "test_id": "PS03-V001", "specimen": "LG-1"}, k)
+    kopf: dict[str, Wert] = {"rig": "P2", "order": "A-2026-018", "test_id": "P2-V001", "block": 3}
+    b = regeln.beschreibe(kopf, k)
     assert b["software"] == "TestSuite"
-    assert b["pruefstand"] == "PS03"
+    assert b["pruefstand"] == "P2"
+    assert b["auftrag"] == "A-2026-018"
+    assert b["lastzyklus"] == 3
+    assert b["pruefling"] is None  # steht nicht im Dateikopf
     assert b["wf_schritt"] == 0.002
 
 
 def test_unbekannte_datei_hat_keine_stammdaten() -> None:
-    b = regeln.beschreibe({"bench": "PS07"}, kanaele("Log", "load"))
+    b = regeln.beschreibe({"bench": "P4"}, kanaele("Log", "load"))
     assert b["software"] == regeln.UNBEKANNT
     assert b["pruefstand"] is None

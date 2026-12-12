@@ -28,7 +28,7 @@ Grundsätze:
 | Nr. | Schritt | Stand |
 |-----|---------|-------|
 | 1 | Gerüst: Pakete, Prüfbefehl, Pipeline, lokale Umgebung, Speicherprüfung | fertig |
-| 2 | Simulierter Prüfstand | offen |
+| 2 | Simulierter Prüfstand: Lastzyklen als Messdateien, Störfälle | fertig |
 | 3 | Datenbank: Buchführung und Kennwerte als Migrationen | offen |
 | 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | offen |
 | 5 | Übergabedienst für den Messrechner | offen |
@@ -62,9 +62,42 @@ make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Test
 make umgebung           # Datenbank, Objektspeicher und Empfänger für dessen Meldungen
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make umgebung-aus
+uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
 
 Die Pipeline in GitHub Actions ruft dieselben Befehle auf.
+
+## Simulierter Prüfstand
+
+Drei Prüfstände fahren je einen Dauerlauf. Ein Dauerlauf besteht aus Lastzyklen, jeder
+Lastzyklus ist eine Messdatei, und in jedem liegen viele Schwingspiele. Über den Dauerlauf
+altert der Prüfling: Die Steifigkeit sinkt, das Spiel wächst, die Temperatur steigt.
+
+Geschrieben wird wie an einem Messrechner. Die Datei wächst unter einem vorläufigen Namen
+(`.tmp`) und wird am Ende umbenannt. Jeder Prüfstand hat ein anderes erfundenes
+Messprogramm, das dieselbe Messung in anderer Form schreibt:
+
+| Prüfstand | Messprogramm | Form |
+|-----------|--------------|------|
+| P1 | RigControl | deutsche Kanalnamen, eigener Zeitkanal, 1000 Hz |
+| P2 | TestSuite | englische Kanalnamen, Zeit als Eigenschaft des Kanals, float32, 500 Hz |
+| P3 | DuraLab | Kurznamen, Zähler der Schwingspiele, keine Geschwindigkeit, 2000 Hz |
+
+Kanäle: Kraft als Soll und Ist, Weg, Geschwindigkeit, Temperatur. Im Dateikopf stehen
+Prüfstand, Auftrag, Projekt, Versuch, Prüfling, Nummer des Lastzyklus und Startzeit.
+
+Störfälle auf Abruf, mit denen Übergabedienst und Plattform umgehen müssen:
+
+```bash
+uv run daten-erzeugen --stoerfall abbruch         # .tmp-Datei bleibt liegen
+uv run daten-erzeugen --stoerfall nachlieferung   # gleicher Name, anderer Inhalt
+uv run daten-erzeugen --stoerfall doppelt         # gleicher Name, gleicher Inhalt
+uv run daten-erzeugen --stoerfall unbekannt       # Messprogramm ohne Regel
+uv run daten-erzeugen --stoerfall kanal-fehlt     # Lastzyklus ohne Temperatur
+uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsam schreiben
+```
+
+Gleiche Eingabe ergibt dieselben Dateien, Byte für Byte.
 
 ## Speicherprüfung
 

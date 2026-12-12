@@ -29,6 +29,8 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+# Damit die eigenen Pakete überall als eigene erkannt und gleich einsortiert werden
+src = ["fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
@@ -41,8 +43,9 @@ files = [
     "plattform/src", "plattform/tests",
     "agent/src", "agent/tests",
     "datenbank/src",
-    "simulation/src",
+    "simulation/src", "simulation/tests",
     "infra/speicherpruefung",
+    "tests",
 ]
 
 # npTDMS liefert keine Typangaben mit.
@@ -52,7 +55,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers"
-testpaths = ["fachlogik/tests", "plattform/tests", "agent/tests"]
+testpaths = ["fachlogik/tests", "plattform/tests", "agent/tests", "simulation/tests", "tests"]
 
 # Welches Paket welches kennen darf. Die Pipeline bricht ab, wenn eine Regel verletzt ist.
 [tool.importlinter]
@@ -89,5 +92,5 @@ source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_ag
 forbidden_modules = ["pruefdaten_simulation"]
 
 [tool.coverage.run]
-source = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent"]
+source = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_simulation"]
 branch = true

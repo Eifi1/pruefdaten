@@ -22,7 +22,15 @@ class Kanal(TypedDict):
 
 
 UNBEKANNT = "unbekannt"
-SIGNALE = ["zeit", "kraft", "weg", "temperatur", "zyklus"]
+SIGNALE = [
+    "zeit",
+    "kraft_soll",
+    "kraft_ist",
+    "weg",
+    "geschwindigkeit",
+    "temperatur",
+    "schwingspiel",
+]
 
 
 @dataclass(frozen=True)
@@ -38,23 +46,64 @@ PROGRAMME = [
     Programm(
         name="RigControl",
         gruppe="Messung",
-        kanaele={"Zeit_s": "zeit", "Kraft_N": "kraft", "Weg_mm": "weg", "Temp_C": "temperatur"},
-        pflicht=frozenset({"Zeit_s", "Kraft_N"}),
-        stammdaten={"pruefstand": "Pruefstand", "versuch_id": "Versuch", "pruefling": "Pruefling"},
+        kanaele={
+            "Zeit_s": "zeit",
+            "Kraft_Soll_N": "kraft_soll",
+            "Kraft_Ist_N": "kraft_ist",
+            "Weg_mm": "weg",
+            "Geschw_mm_s": "geschwindigkeit",
+            "Temp_C": "temperatur",
+        },
+        pflicht=frozenset({"Zeit_s", "Kraft_Ist_N"}),
+        stammdaten={
+            "pruefstand": "Pruefstand",
+            "auftrag": "Auftrag",
+            "projekt": "Projekt",
+            "versuch_id": "Versuch",
+            "pruefling": "Pruefling",
+            "lastzyklus": "Lastzyklus",
+        },
     ),
     Programm(
         name="TestSuite",
         gruppe="Data",
-        kanaele={"Force": "kraft", "Displacement": "weg", "Temperature": "temperatur"},
+        kanaele={
+            "Force_Cmd": "kraft_soll",
+            "Force": "kraft_ist",
+            "Displacement": "weg",
+            "Velocity": "geschwindigkeit",
+            "Temperature": "temperatur",
+        },
         pflicht=frozenset({"Force"}),
-        stammdaten={"pruefstand": "rig", "versuch_id": "test_id", "pruefling": "specimen"},
+        stammdaten={
+            "pruefstand": "rig",
+            "auftrag": "order",
+            "projekt": "project",
+            "versuch_id": "test_id",
+            "pruefling": "specimen",
+            "lastzyklus": "block",
+        },
     ),
     Programm(
         name="DuraLab",
         gruppe="raw",
-        kanaele={"t": "zeit", "F": "kraft", "s": "weg", "T": "temperatur", "cycle": "zyklus"},
+        kanaele={
+            "t": "zeit",
+            "F_set": "kraft_soll",
+            "F": "kraft_ist",
+            "s": "weg",
+            "T": "temperatur",
+            "cycle": "schwingspiel",
+        },
         pflicht=frozenset({"t", "F"}),
-        stammdaten={"pruefstand": "Station", "versuch_id": "Run", "pruefling": "Part"},
+        stammdaten={
+            "pruefstand": "Station",
+            "auftrag": "Job",
+            "projekt": "Project",
+            "versuch_id": "Run",
+            "pruefling": "Part",
+            "lastzyklus": "Seq",
+        },
     ),
 ]
 
@@ -76,8 +125,11 @@ def beschreibe(eigenschaften: dict[str, Wert], kanaele: list[Kanal]) -> dict[str
     ergebnis: dict[str, Wert] = {
         "software": name,
         "pruefstand": None,
+        "auftrag": None,
+        "projekt": None,
         "versuch_id": None,
         "pruefling": None,
+        "lastzyklus": None,
         "wf_start": None,
         "wf_schritt": None,
     }
@@ -88,7 +140,7 @@ def beschreibe(eigenschaften: dict[str, Wert], kanaele: list[Kanal]) -> dict[str
         ergebnis[ziel] = eigenschaften.get(quelle)
     # Ohne Zeitkanal steht die Zeitachse als Eigenschaft am Kraftkanal (Waveform)
     if "zeit" not in p.kanaele.values():
-        kraftkanal = next(k for k, s in p.kanaele.items() if s == "kraft")
+        kraftkanal = next(k for k, s in p.kanaele.items() if s == "kraft_ist")
         eig = next(
             k.get("eigenschaften", {})
             for k in kanaele
