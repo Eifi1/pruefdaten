@@ -159,50 +159,56 @@ def test_kennwerte_brauchen_eine_eingetragene_rechenvorschrift(datenbank: Engine
             stand.grundkennwerte(fassung=1, version="9.9.9", maximum=1.0)
 
 
-def test_kollektiv_zeigt_schwingbreite_und_mittelwert(datenbank: Engine) -> None:
+def test_kollektiv_zeigt_von_und_nach_mit_schwingbreite_mittelwert_und_richtung(
+    datenbank: Engine,
+) -> None:
     with Session(datenbank) as sitzung:
         stand = Stand(sitzung, gueltige_fassung=1)
-        breite = DimKlasse(
+        unten = DimKlasse(
             messgroesse="Kraft",
-            art="schwingbreite",
             grenzen_fassung=1,
-            nummer=11,
-            untergrenze=11_500.0,
-            obergrenze=12_500.0,
+            nummer=6,
+            untergrenze=-4500.0,
+            obergrenze=-3500.0,
             einheit="N",
         )
-        mittel = DimKlasse(
+        oben = DimKlasse(
             messgroesse="Kraft",
-            art="mittelwert",
             grenzen_fassung=1,
-            nummer=10,
-            untergrenze=-500.0,
-            obergrenze=500.0,
+            nummer=16,
+            untergrenze=5500.0,
+            obergrenze=6500.0,
             einheit="N",
         )
-        sitzung.add_all([breite, mittel])
+        sitzung.add_all([unten, oben])
         sitzung.flush()
-        for version, anzahl in [("1.0.0", 39), ("1.1.0", 40)]:
+        zeilen = [
+            ("1.0.0", unten, oben, 39),
+            ("1.1.0", unten, oben, 25),
+            ("1.1.0", oben, unten, 15),
+        ]
+        for version, von, nach, anzahl in zeilen:
             sitzung.add(
                 FaktKollektiv(
                     **stand.schluessel(1, version),
-                    klasse_breite_key=breite.klasse_key,
-                    klasse_mittel_key=mittel.klasse_key,
+                    klasse_von_key=von.klasse_key,
+                    klasse_nach_key=nach.klasse_key,
                     anzahl_schwingspiele=anzahl,
                 )
             )
         sitzung.flush()
 
-        zeilen = sitzung.execute(
+        sicht = sitzung.execute(
             text(
-                "SELECT signal, schwingbreite_von, schwingbreite_bis, mittelwert_von, "
-                "mittelwert_bis, einheit, anzahl_schwingspiele, version "
-                "FROM kennwerte.sicht_kollektiv"
+                "SELECT von, nach, schwingbreite, mittelwert, richtung, einheit, "
+                "anzahl_schwingspiele, version "
+                "FROM kennwerte.sicht_kollektiv ORDER BY richtung DESC"
             )
         ).all()
 
-    assert [tuple(z) for z in zeilen] == [
-        ("kraft_ist", 11_500.0, 12_500.0, -500.0, 500.0, "N", 40, "1.1.0")
+    assert [tuple(z) for z in sicht] == [
+        (-4000.0, 6000.0, 10_000.0, 1000.0, "steigend", "N", 25, "1.1.0"),
+        (6000.0, -4000.0, 10_000.0, 1000.0, "fallend", "N", 15, "1.1.0"),
     ]
 
 
@@ -210,13 +216,22 @@ def test_migration_des_kollektivs_weigert_sich_bei_vorhandenen_daten(leere_daten
     auf_stand(leere_datenbank, "0003")
     motor = create_engine(leere_datenbank)
     with motor.begin() as verbindung:
-        verbindung.execute(
-            text(
-                "INSERT INTO kennwerte.dim_klasse "
-                "(messgroesse, grenzen_fassung, nummer, untergrenze, obergrenze, einheit) "
-                "VALUES ('Kraft', 1, 1, 0, 1000, 'N')"
-            )
-        )
+        for anweisung in [
+            "INSERT INTO kennwerte.rechenvorschrift (version) VALUES ('1.0.0')",
+            "INSERT INTO kennwerte.dim_pruefstand (buch_id, name) VALUES (1, 'P1')",
+            "INSERT INTO kennwerte.dim_versuch (buch_id, name) VALUES (1, 'P1-V001')",
+            "INSERT INTO kennwerte.dim_messdatei (buch_id, schluessel, gueltige_fassung) "
+            "VALUES (1, 'rohdaten/P1/x.tdms', 1)",
+            "INSERT INTO kennwerte.dim_kanal (signal, messgroesse, einheit) "
+            "VALUES ('kraft_ist', 'Kraft', 'N')",
+            "INSERT INTO kennwerte.dim_klasse "
+            "(messgroesse, grenzen_fassung, nummer, untergrenze, obergrenze, einheit) "
+            "VALUES ('Kraft', 1, 1, 0, 1000, 'N')",
+            "INSERT INTO kennwerte.fakt_kollektiv (messdatei_key, kanal_key, klasse_key, fassung, "
+            "version, pruefstand_key, versuch_key, datum_key, anzahl_schwingspiele) "
+            "VALUES (1, 1, 1, 1, '1.0.0', 1, 1, 20260304, 40)",
+        ]:
+            verbindung.execute(text(anweisung))
     motor.dispose()
 
     with pytest.raises(RuntimeError, match="enthält Daten"):

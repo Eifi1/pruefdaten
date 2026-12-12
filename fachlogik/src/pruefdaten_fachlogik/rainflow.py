@@ -1,7 +1,8 @@
 """Schwingspiele zählen: Rainflow nach dem Vier-Punkt-Verfahren.
 
-Ein Schwingspiel ist eine geschlossene Schleife im Signal. Es hat eine Schwingbreite und
-einen Mittelwert. Nicht zu verwechseln mit dem Lastzyklus: Das ist die ganze Messdatei.
+Ein Schwingspiel ist eine geschlossene Schleife im Signal: Es läuft von einem Wert zu
+einem anderen und wieder zurück. Aus «von» und «nach» folgen Schwingbreite, Mittelwert
+und Richtung. Nicht zu verwechseln mit dem Lastzyklus: Das ist die ganze Messdatei.
 
 Ablauf:
   1. Umkehrpunkte suchen. Eine Umkehr zählt erst, wenn das Signal um mehr als die
@@ -58,21 +59,36 @@ def vier_punkt(punkte: list[float]) -> tuple[list[tuple[float, float]], list[flo
 
 
 def schwingspiele(werte: Feld, hysterese: float) -> Feld:
-    """Alle Schwingspiele des Signals als Tabelle mit den Spalten Schwingbreite und Mittelwert."""
+    """Alle Schwingspiele des Signals als Tabelle mit den Spalten von und nach."""
     geschlossen, residuum = vier_punkt(umkehrpunkte(werte, hysterese))
     # Residuum verdoppeln. An der Nahtstelle neu nach Umkehrpunkten suchen, weil der
     # letzte Punkt dort keine Umkehr mehr sein muss.
     wiederholt = umkehrpunkte(np.array(residuum + residuum), 0.0)
     aus_residuum, _ = vier_punkt(wiederholt)
     alle = np.array(geschlossen + aus_residuum, dtype=np.float64).reshape(-1, 2)
-    breite = np.abs(alle[:, 1] - alle[:, 0])
-    mittel = (alle[:, 0] + alle[:, 1]) / 2
-    return np.column_stack([breite, mittel])[breite > hysterese]
+    return alle[schwingbreite(alle) > hysterese]
+
+
+def schwingbreite(spiele: Feld) -> Feld:
+    return np.abs(spiele[:, 1] - spiele[:, 0])
+
+
+def mittelwert(spiele: Feld) -> Feld:
+    return (spiele[:, 0] + spiele[:, 1]) / 2
 
 
 @dataclass(frozen=True)
 class Kollektiv:
-    """Anzahl Schwingspiele je Klasse der Schwingbreite (Zeile) und des Mittelwerts (Spalte)."""
+    """Anzahl Schwingspiele je Klasse von (Zeile) und Klasse nach (Spalte).
+
+    Oberhalb der Diagonale stehen die Schwingspiele, die steigend beginnen, unterhalb die
+    fallenden. Auf der Diagonale steht nichts, weil die Hysterese eine Klassenbreite ist.
+
+    Die Richtung ist nur bei einer Schleife bestimmt, die in einer grösseren liegt. Bei
+    einer Folge gleich grosser Schwingspiele entscheiden kleinste Unterschiede zwischen
+    den Spitzen, also das Rauschen. Wer die Richtung nicht braucht, zählt beide Hälften
+    zusammen: gefaltet().
+    """
 
     anzahl: npt.NDArray[np.int64]
     ausserhalb: int  # Schwingspiele jenseits der Klassengrenzen, sie fehlen in anzahl
@@ -81,11 +97,13 @@ class Kollektiv:
     def summe(self) -> int:
         return int(self.anzahl.sum()) + self.ausserhalb
 
+    def gefaltet(self) -> npt.NDArray[np.int64]:
+        """Ohne Richtung: Zeile ist der untere Wert, Spalte der obere."""
+        return np.triu(self.anzahl + self.anzahl.T)
 
-def kollektiv(spiele: Feld, grenzen_schwingbreite: Feld, grenzen_mittelwert: Feld) -> Kollektiv:
-    """Klassiert die Schwingspiele in die festen Klassen."""
-    anzahl, _, _ = np.histogram2d(
-        spiele[:, 0], spiele[:, 1], bins=(grenzen_schwingbreite, grenzen_mittelwert)
-    )
+
+def kollektiv(spiele: Feld, grenzen: Feld) -> Kollektiv:
+    """Klassiert von und nach in dieselben festen Klassen."""
+    anzahl, _, _ = np.histogram2d(spiele[:, 0], spiele[:, 1], bins=(grenzen, grenzen))
     gezaehlt = anzahl.astype(np.int64)
     return Kollektiv(anzahl=gezaehlt, ausserhalb=len(spiele) - int(gezaehlt.sum()))

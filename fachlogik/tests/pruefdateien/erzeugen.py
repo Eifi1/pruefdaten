@@ -37,7 +37,7 @@ def main() -> None:
     gestuft = Feder(perioden=20)
     s = gestuft.signale()
     zusatz = np.where(
-        gestuft.zeit >= 5.0, 2000.0 + 1500.0 * np.sin(4 * gestuft.w * gestuft.zeit), 0.0
+        gestuft.zeit >= 5.0, 2000.0 + 2000.0 * np.sin(4 * gestuft.w * gestuft.zeit), 0.0
     )
     for name in ("kraft_soll", "kraft_ist"):
         s[name] = np.where(gestuft.zeit >= 5.0, zusatz, s[name])

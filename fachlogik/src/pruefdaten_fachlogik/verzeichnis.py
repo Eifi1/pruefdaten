@@ -39,17 +39,18 @@ class Regelkreis:
 
 @dataclass(frozen=True)
 class Klassierung:
-    """Feste Klassengrenzen für das Kollektiv einer Messgrösse.
+    """Feste Klassen für das Kollektiv einer Messgrösse.
 
-    Kollektive lassen sich nur addieren, wenn alle mit denselben Grenzen gezählt wurden.
-    Neue Grenzen sind deshalb eine neue Fassung und nie eine Änderung der alten.
+    Klassiert werden die Werte, zwischen denen ein Schwingspiel läuft. Kollektive lassen
+    sich nur addieren, wenn alle mit denselben Grenzen gezählt wurden. Neue Grenzen sind
+    deshalb eine neue Fassung und nie eine Änderung der alten.
     """
 
     messgroesse: str
     einheit: str
     fassung: int
     klassenbreite: float
-    groesste_schwingbreite: float
+    groesster_betrag: float
 
     @property
     def hysterese(self) -> float:
@@ -57,20 +58,14 @@ class Klassierung:
         return self.klassenbreite
 
     @property
-    def grenzen_schwingbreite(self) -> Feld:
-        """Die Klassen liegen mittig auf Vielfachen der Klassenbreite.
+    def grenzen(self) -> Feld:
+        """Symmetrisch um null, die Klassen liegen mittig auf Vielfachen der Klassenbreite.
 
-        So fällt eine Schwingbreite von 12 000 N in die Mitte einer Klasse und nicht auf
-        eine Grenze, wo Rauschen sie auf zwei Klassen verteilen würde.
+        So fällt ein Wert von 6000 N in die Mitte einer Klasse und nicht auf eine Grenze,
+        wo Rauschen ihn auf zwei Klassen verteilen würde.
         """
-        anzahl = round(self.groesste_schwingbreite / self.klassenbreite)
-        return (np.arange(anzahl + 1) + 0.5) * self.klassenbreite
-
-    @property
-    def grenzen_mittelwert(self) -> Feld:
-        """Symmetrisch um null, der Mittelwert null liegt in der Mitte einer Klasse."""
-        anzahl = round(self.groesste_schwingbreite / self.klassenbreite)
-        return (np.arange(anzahl + 2) - (anzahl + 1) / 2) * self.klassenbreite
+        je_seite = round(self.groesster_betrag / self.klassenbreite)
+        return (np.arange(2 * je_seite + 2) - je_seite - 0.5) * self.klassenbreite
 
 
 KANAELE = [
@@ -92,6 +87,6 @@ REGELKREISE = [
 ]
 
 KLASSIERUNGEN = [
-    Klassierung("Kraft", "N", fassung=1, klassenbreite=1000.0, groesste_schwingbreite=20_000.0),
+    Klassierung("Kraft", "N", fassung=1, klassenbreite=1000.0, groesster_betrag=10_000.0),
 ]
 KLASSIERUNG_NACH_MESSGROESSE = {k.messgroesse: k for k in KLASSIERUNGEN}

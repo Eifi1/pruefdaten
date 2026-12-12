@@ -114,7 +114,7 @@ Rechenvorschrift und wird mit jedem Kennwert gespeichert.
 | Leistung | berechneter Kanal aus Kraft und Geschwindigkeit, mit Grundkennwerten |
 | Arbeit | Summe der Leistung über die Messdatei |
 | Hauptfrequenz | stärkste Frequenz der Kraft |
-| Kollektiv | Anzahl Schwingspiele je Klasse der Schwingbreite und des Mittelwerts, für Soll und Ist |
+| Kollektiv | Anzahl Schwingspiele je Klasse von und Klasse nach, für Soll und Ist |
 | Je Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit |
 
 Einige Festlegungen:
@@ -124,6 +124,12 @@ Einige Festlegungen:
   noch einmal gezählt: Der Lastzyklus gilt als Block, der sich wiederholt. So lassen sich
   die Kollektive der Lastzyklen eines Dauerlaufs addieren. Ein Test vergleicht das Ergebnis
   mit dem Paket `rainflow`, das nach ASTM E1049-85 zählt.
+- **Das Kollektiv ist eine Matrix.** Ein Schwingspiel läuft von einem Wert zu einem anderen
+  und zurück. Klassiert werden beide Werte. Schwingbreite, Mittelwert und Richtung folgen
+  daraus und stehen in der Sicht `sicht_kollektiv`.
+- **Die Richtung ist nur bei verschachtelten Schleifen bestimmt.** Bei einer Folge gleich
+  grosser Schwingspiele entscheidet das Rauschen, ob eines als steigend oder fallend
+  gezählt wird. Wer die Richtung nicht braucht, zählt beide Hälften der Matrix zusammen.
 - **Klassen** liegen mittig auf Vielfachen der Klassenbreite. Die Grenzen sind fest, neue
   Grenzen sind eine neue Fassung.
 - **MAE und RMSE** statt der rohen Summen, weil diese mit der Länge der Messdatei wachsen.
@@ -170,7 +176,7 @@ flache Dimensionen. Die Tabellen sind nach Körnung getrennt, nicht nach Kennwer
 | `fakt_kennwert_zusatz` (schmal) | Messdatei, Kanal und Kennwertart | neue und besondere Kennwerte |
 | `fakt_kennwert_datei` | Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit, Arbeit |
 | `fakt_regelguete` (breit) | Messdatei und Regelkreis | Abweichung zwischen Soll und Ist |
-| `fakt_kollektiv` | Messdatei, Kanal, Klasse der Schwingbreite und des Mittelwerts | Anzahl Schwingspiele |
+| `fakt_kollektiv` | Messdatei, Kanal, Klasse von und Klasse nach | Anzahl Schwingspiele |
 
 Dimensionen: Prüfstand, Versuch, Messdatei, Kanal, Kennwertart, Regelkreis, Klasse, Datum.
 Sie werden ohne Historisierung geführt. Die Fakten zeigen auf künstliche Schlüssel, damit

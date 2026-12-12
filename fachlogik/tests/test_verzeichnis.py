@@ -31,14 +31,14 @@ def test_regelkreise_verbinden_soll_und_ist_derselben_messgroesse() -> None:
 
 def test_klassen_liegen_mittig_auf_runden_werten() -> None:
     for k in KLASSIERUNGEN:
-        breite, mittel = k.grenzen_schwingbreite, k.grenzen_mittelwert
+        grenzen = k.grenzen
+        mitten = (grenzen[:-1] + grenzen[1:]) / 2
 
-        assert np.allclose(np.diff(breite), k.klassenbreite)
-        assert np.allclose(np.diff(mittel), k.klassenbreite)
-        assert breite[0] == k.klassenbreite / 2  # die erste Klasse liegt um eine Klassenbreite
-        assert breite[-1] >= k.groesste_schwingbreite
-        assert np.allclose(mittel, -mittel[::-1])  # symmetrisch um null
-        assert len(mittel) % 2 == 0  # null liegt in der Mitte einer Klasse
+        assert np.allclose(np.diff(grenzen), k.klassenbreite)
+        assert np.allclose(grenzen, -grenzen[::-1])  # symmetrisch um null
+        assert np.allclose(mitten / k.klassenbreite, np.round(mitten / k.klassenbreite))
+        assert 0.0 in mitten  # null liegt in der Mitte einer Klasse
+        assert grenzen[-1] > k.groesster_betrag
         assert k.hysterese == k.klassenbreite
         assert k.einheit in {
             kanal.einheit for kanal in KANAELE if kanal.messgroesse == k.messgroesse

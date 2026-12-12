@@ -73,9 +73,7 @@ def auswerten(signale: Mapping[str, Feld], abtastrate_hz: float) -> Ergebnis:
         klassierung = KLASSIERUNG_NACH_MESSGROESSE.get(NACH_SIGNAL[signal].messgroesse)
         if klassierung is not None:
             kollektive[signal] = kollektiv(
-                schwingspiele(werte, klassierung.hysterese),
-                klassierung.grenzen_schwingbreite,
-                klassierung.grenzen_mittelwert,
+                schwingspiele(werte, klassierung.hysterese), klassierung.grenzen
             )
 
     return Ergebnis(

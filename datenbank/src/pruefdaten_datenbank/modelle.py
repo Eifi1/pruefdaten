@@ -239,7 +239,7 @@ class DimRegelkreis(Basis):
 
 
 class DimKlasse(Basis):
-    """Klassen für das Kollektiv: Schwingbreite oder Mittelwert eines Schwingspiels.
+    """Klassen einer Messgrösse für das Kollektiv.
 
     Die Grenzen sind fest. Neue Grenzen sind eine neue Fassung mit neuen Zeilen, sonst
     liessen sich Kollektive nicht addieren.
@@ -247,9 +247,8 @@ class DimKlasse(Basis):
 
     __tablename__ = "dim_klasse"
     __table_args__ = (
-        UniqueConstraint("messgroesse", "art", "grenzen_fassung", "nummer"),
+        UniqueConstraint("messgroesse", "grenzen_fassung", "nummer"),
         CheckConstraint("obergrenze > untergrenze", name="grenzen"),
-        CheckConstraint("art IN ('schwingbreite', 'mittelwert')", name="art"),
         {"schema": KENNWERTE},
     )
 
@@ -260,7 +259,6 @@ class DimKlasse(Basis):
     untergrenze: Mapped[float]
     obergrenze: Mapped[float]
     einheit: Mapped[str] = mapped_column(String(20))
-    art: Mapped[str] = mapped_column(String(20))
 
 
 class Rechenvorschrift(Basis):
@@ -378,9 +376,10 @@ class FaktRegelguete(Basis):
 
 
 class FaktKollektiv(Basis):
-    """Anzahl Schwingspiele je Messdatei, Kanal, Klasse der Schwingbreite und des Mittelwerts.
+    """Anzahl Schwingspiele je Messdatei, Kanal, Klasse von und Klasse nach.
 
-    Additiv: Die Kollektive der Lastzyklen eines Dauerlaufs lassen sich zusammenzählen.
+    Ein Schwingspiel läuft von einem Wert zu einem anderen und zurück. Additiv: Die
+    Kollektive der Lastzyklen eines Dauerlaufs lassen sich zusammenzählen.
     """
 
     __tablename__ = "fakt_kollektiv"
@@ -388,8 +387,8 @@ class FaktKollektiv(Basis):
 
     messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
     kanal_key: Mapped[int] = _dim("dim_kanal", "kanal_key", teil_des_schluessels=True)
-    klasse_breite_key: Mapped[int] = _dim("dim_klasse", "klasse_key", teil_des_schluessels=True)
-    klasse_mittel_key: Mapped[int] = _dim("dim_klasse", "klasse_key", teil_des_schluessels=True)
+    klasse_von_key: Mapped[int] = _dim("dim_klasse", "klasse_key", teil_des_schluessels=True)
+    klasse_nach_key: Mapped[int] = _dim("dim_klasse", "klasse_key", teil_des_schluessels=True)
     fassung: Mapped[int] = _fassung()
     version: Mapped[str] = _version()
     pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")

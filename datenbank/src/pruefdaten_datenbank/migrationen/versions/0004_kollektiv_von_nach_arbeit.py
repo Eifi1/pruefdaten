@@ -1,8 +1,9 @@
-"""Kollektiv nach Schwingbreite und Mittelwert, Arbeit je Messdatei
+"""Kollektiv als Matrix von und nach, Arbeit je Messdatei
 
 Das Kollektiv klassierte bisher nur die Schwingbreite. Damit ging die Lage des
-Schwingspiels verloren. Jetzt zeigt jede Zeile auf zwei Klassen: Schwingbreite und
-Mittelwert. Die Dimension Klasse sagt über die Spalte art, wofür eine Klasse gilt.
+Schwingspiels verloren. Jetzt zeigt jede Zeile auf zwei Klassen: den Wert, von dem das
+Schwingspiel ausgeht, und den Wert, zu dem es läuft. Schwingbreite, Mittelwert und
+Richtung folgen daraus und stehen in der Sicht.
 
 Die Arbeit ist eine Zahl je Messdatei aus Kraft und Geschwindigkeit und steht deshalb bei
 den Kennwerten der Messdatei.
@@ -53,17 +54,18 @@ JOIN kennwerte.dim_kanal k ON k.kanal_key = f.kanal_key
 """
 
 SICHT_NEU = SICHT.format(
-    koernung="f.klasse_breite_key, f.klasse_mittel_key",
-    spalten="""b.grenzen_fassung,
-       b.nummer AS klasse_schwingbreite,
-       b.untergrenze AS schwingbreite_von,
-       b.obergrenze AS schwingbreite_bis,
-       w.nummer AS klasse_mittelwert,
-       w.untergrenze AS mittelwert_von,
-       w.obergrenze AS mittelwert_bis,
-       b.einheit""",
-    klassen="""JOIN kennwerte.dim_klasse b ON b.klasse_key = f.klasse_breite_key
-JOIN kennwerte.dim_klasse w ON w.klasse_key = f.klasse_mittel_key""",
+    koernung="f.klasse_von_key, f.klasse_nach_key",
+    spalten="""a.grenzen_fassung,
+       a.nummer AS klasse_von,
+       b.nummer AS klasse_nach,
+       (a.untergrenze + a.obergrenze) / 2 AS von,
+       (b.untergrenze + b.obergrenze) / 2 AS nach,
+       abs((b.untergrenze + b.obergrenze) - (a.untergrenze + a.obergrenze)) / 2 AS schwingbreite,
+       (a.untergrenze + a.obergrenze + b.untergrenze + b.obergrenze) / 4 AS mittelwert,
+       CASE WHEN b.untergrenze > a.untergrenze THEN 'steigend' ELSE 'fallend' END AS richtung,
+       a.einheit""",
+    klassen="""JOIN kennwerte.dim_klasse a ON a.klasse_key = f.klasse_von_key
+JOIN kennwerte.dim_klasse b ON b.klasse_key = f.klasse_nach_key""",
 )
 
 SICHT_ALT = SICHT.format(
@@ -78,13 +80,12 @@ SICHT_ALT = SICHT.format(
 
 
 def _nur_wenn_leer() -> None:
-    for tabelle in ("fakt_kollektiv", "dim_klasse"):
-        zeilen = op.get_bind().execute(sa.text(f"SELECT count(*) FROM kennwerte.{tabelle}"))
-        if zeilen.scalar_one() > 0:
-            raise RuntimeError(
-                f"kennwerte.{tabelle} enthält Daten. Diese Migration legt das Kollektiv neu an "
-                "und darf nur auf eine leere Tabelle angewendet werden."
-            )
+    zeilen = op.get_bind().execute(sa.text("SELECT count(*) FROM kennwerte.fakt_kollektiv"))
+    if zeilen.scalar_one() > 0:
+        raise RuntimeError(
+            "kennwerte.fakt_kollektiv enthält Daten. Diese Migration legt das Kollektiv neu an "
+            "und darf nur auf eine leere Tabelle angewendet werden."
+        )
 
 
 def _fakt_kollektiv(klassen: list[str]) -> None:
@@ -149,25 +150,7 @@ def _kollektiv_abbauen() -> None:
 def upgrade() -> None:
     _nur_wenn_leer()
     _kollektiv_abbauen()
-
-    op.add_column("dim_klasse", sa.Column("art", sa.String(20), nullable=False), schema="kennwerte")
-    op.create_check_constraint(
-        op.f("ck_dim_klasse_art"),
-        "dim_klasse",
-        "art IN ('schwingbreite', 'mittelwert')",
-        schema="kennwerte",
-    )
-    op.drop_constraint(
-        op.f("uq_dim_klasse_messgroesse_grenzen_fassung_nummer"), "dim_klasse", schema="kennwerte"
-    )
-    op.create_unique_constraint(
-        op.f("uq_dim_klasse_messgroesse_art_grenzen_fassung_nummer"),
-        "dim_klasse",
-        ["messgroesse", "art", "grenzen_fassung", "nummer"],
-        schema="kennwerte",
-    )
-
-    _fakt_kollektiv(["klasse_breite_key", "klasse_mittel_key"])
+    _fakt_kollektiv(["klasse_von_key", "klasse_nach_key"])
     op.execute(SICHT_NEU)
 
     op.add_column(
@@ -179,20 +162,5 @@ def downgrade() -> None:
     _nur_wenn_leer()
     op.drop_column("fakt_kennwert_datei", "arbeit_j", schema="kennwerte")
     _kollektiv_abbauen()
-
-    op.drop_constraint(
-        op.f("uq_dim_klasse_messgroesse_art_grenzen_fassung_nummer"),
-        "dim_klasse",
-        schema="kennwerte",
-    )
-    op.create_unique_constraint(
-        op.f("uq_dim_klasse_messgroesse_grenzen_fassung_nummer"),
-        "dim_klasse",
-        ["messgroesse", "grenzen_fassung", "nummer"],
-        schema="kennwerte",
-    )
-    op.drop_constraint(op.f("ck_dim_klasse_art"), "dim_klasse", schema="kennwerte")
-    op.drop_column("dim_klasse", "art", schema="kennwerte")
-
     _fakt_kollektiv(["klasse_key"])
     op.execute(SICHT_ALT)

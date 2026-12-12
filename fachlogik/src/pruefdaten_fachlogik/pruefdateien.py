@@ -41,7 +41,7 @@ def als_tabelle(ergebnis: Ergebnis) -> dict[str, Any]:
         "kollektiv": {
             signal: {
                 "ausserhalb": k.ausserhalb,
-                # je belegter Klasse: Nummer der Schwingbreite, Nummer des Mittelwerts, Anzahl
+                # je belegtem Feld: Nummer der Klasse von, Nummer der Klasse nach, Anzahl
                 "klassen": [
                     [int(i), int(j), int(k.anzahl[i, j])] for i, j in np.argwhere(k.anzahl)
                 ],
