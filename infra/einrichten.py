@@ -1,0 +1,75 @@
+"""Richtet den Bucket im Objektspeicher ein. Mehrfach ausführbar.
+
+  uv run python infra/einrichten.py
+
+Der Bucket führt Fassungen und kann einzelne Fassungen vor dem Löschen schützen. Jede neue
+Messdatei unter rohdaten/ wird gemeldet. Quittungen, Meldungen und Lebenszeichen lösen
+keine Meldung aus.
+"""
+
+import os
+from typing import TYPE_CHECKING
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+
+BUCKET = "pruefdaten"
+EREIGNIS_ZIEL = os.environ.get("EREIGNIS_ZIEL", "arn:rustfs:sqs:us-east-1:primary:webhook")
+
+
+def verbinde() -> S3Client:
+    """Zugang aus der Umgebung, sonst gilt die lokale Umgebung aus infra/compose.yaml."""
+    return boto3.client(
+        "s3",
+        endpoint_url=os.environ.get("SPEICHER_ENDPUNKT", "http://localhost:9000"),
+        aws_access_key_id=os.environ.get("SPEICHER_ZUGANG", "pruefdaten"),
+        aws_secret_access_key=os.environ.get("SPEICHER_GEHEIMNIS", "nur-lokal-nur-lokal"),
+        region_name="us-east-1",
+        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 2}),
+    )
+
+
+def richte_ein(s3: S3Client, bucket: str = BUCKET) -> None:
+    try:
+        s3.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True)
+    except ClientError as fehler:
+        if fehler.response["Error"]["Code"] not in {
+            "BucketAlreadyOwnedByYou",
+            "BucketAlreadyExists",
+        }:
+            raise
+    s3.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
+    s3.put_bucket_notification_configuration(
+        Bucket=bucket,
+        NotificationConfiguration={
+            "QueueConfigurations": [
+                {
+                    "QueueArn": EREIGNIS_ZIEL,
+                    "Events": ["s3:ObjectCreated:*"],
+                    "Filter": {"Key": {"FilterRules": [{"Name": "prefix", "Value": "rohdaten/"}]}},
+                }
+            ]
+        },
+    )
+
+
+def raeume_ab(s3: S3Client, bucket: str) -> None:
+    """Entfernt einen Bucket mit allen Fassungen. Nur für Tests."""
+    for seite in s3.get_paginator("list_object_versions").paginate(Bucket=bucket):
+        for eintrag in [*seite.get("Versions", []), *seite.get("DeleteMarkers", [])]:
+            s3.delete_object(
+                Bucket=bucket,
+                Key=eintrag["Key"],
+                VersionId=eintrag["VersionId"],
+                BypassGovernanceRetention=True,
+            )
+    s3.delete_bucket(Bucket=bucket)
+
+
+if __name__ == "__main__":
+    richte_ein(verbinde())
+    print(f"Bucket {BUCKET} ist eingerichtet")

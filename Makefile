@@ -1,6 +1,6 @@
 # Derselbe Befehl läuft lokal und in der Pipeline: make pruefen
 
-.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests
+.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests
 
 einrichten:
 	uv sync --all-packages
@@ -21,8 +21,9 @@ format:
 	uv run ruff check --fix .
 
 # Lokale Umgebung: Datenbank, Objektspeicher und Empfänger für dessen Meldungen
-umgebung:
+umgebung: einrichten
 	docker compose -f infra/compose.yaml up -d --wait
+	uv run python infra/einrichten.py
 
 umgebung-aus:
 	docker compose -f infra/compose.yaml down
@@ -43,3 +44,7 @@ migrieren: einrichten
 # Migrationen hin und zurück, Bedingungen der Buchführung, Sichten. Braucht make umgebung.
 datenbanktests: einrichten
 	uv run pytest datenbank/tests -v --junitxml=junit-datenbank.xml
+
+# Übergabedienst gegen den echten Speicher, beschickt vom simulierten Prüfstand. Braucht make umgebung.
+umgebungstests: einrichten
+	uv run pytest umgebungstests -v --junitxml=junit-umgebung.xml

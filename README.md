@@ -31,7 +31,7 @@ Grundsätze:
 | 2 | Simulierter Prüfstand: Lastzyklen als Messdateien, Störfälle | fertig |
 | 3 | Datenbank: Buchführung und Kennwerte als Migrationen | fertig |
 | 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | fertig |
-| 5 | Übergabedienst für den Messrechner | offen |
+| 5 | Übergabedienst für den Messrechner | fertig |
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten | offen |
 | 7 | Steuerung der Schritte | offen |
 | 8 | Schnittstelle | offen |
@@ -63,6 +63,7 @@ make umgebung           # Datenbank, Objektspeicher und Empfänger für dessen M
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make migrieren          # Schema der lokalen Datenbank auf den neuesten Stand
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
+make umgebungstests     # Übergabedienst gegen den Speicher, beschickt vom simulierten Prüfstand
 make umgebung-aus
 uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
@@ -100,6 +101,37 @@ uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsa
 ```
 
 Gleiche Eingabe ergibt dieselben Dateien, Byte für Byte.
+
+## Übergabedienst
+
+Der Dienst läuft auf dem Messrechner (`agent/`). Er hängt von keinem anderen Paket ab und
+spricht nur mit dem Objektspeicher. Ein Durchlauf:
+
+1. **Hochladen.** Nur Dateien mit endgültigem Namen, mit SHA-256. Der Speicher lehnt ab,
+   wenn der Inhalt nicht zur Prüfsumme passt. Der Schlüssel folgt Prüfstand und Datum:
+   `rohdaten/P1/2026/03/04/P1-V001_0002.tdms`.
+2. **Quittungen abholen.** Die Plattform legt nach dem Verbuchen eine Quittung in den
+   Speicher. Der Messrechner braucht so keinen Zugang zur Datenbank.
+3. **Lokal löschen.** Nur was quittiert ist und noch denselben Inhalt hat, nach einer
+   Frist von 14 Tagen. Bei Platzmangel weichen die ältesten quittierten Dateien früher.
+4. **Liegen gebliebene `.tmp`-Dateien melden,** nach 24 Stunden ohne Änderung.
+5. **Lebenszeichen** hinterlassen.
+
+Ein Journal (SQLite) auf dem Messrechner merkt sich, was übergeben wurde. Daran erkennt
+der Dienst eine doppelte Lieferung (gleiche Prüfsumme, wird übergangen) und eine
+Nachlieferung (anderer Inhalt, geht unter demselben Schlüssel als neue Fassung hoch).
+
+```bash
+export SPEICHER_ZUGANG=pruefdaten SPEICHER_GEHEIMNIS=nur-lokal-nur-lokal
+uv run uebergabe agent/uebergabe.beispiel.toml --einmal   # ein Durchlauf
+uv run uebergabe agent/uebergabe.beispiel.toml            # läuft dauernd
+```
+
+Für ein Messprogramm, das nicht unter `.tmp` schreibt, gibt es einen Ausweichweg: Eine
+Datei gilt erst als fertig, wenn sie sich eine Wartefrist lang nicht geändert hat.
+
+Nicht im Beispiel: die Einrichtung als Windows-Dienst, Dateien über 4 GB und das Ausführen
+des Entscheids zu einer liegen gebliebenen Datei (übergeben oder verwerfen).
 
 ## Fachlogik
 

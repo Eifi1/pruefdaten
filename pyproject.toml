@@ -31,7 +31,10 @@ dev = [
 line-length = 100
 target-version = "py314"
 # Damit die eigenen Pakete überall als eigene erkannt und gleich einsortiert werden
-src = ["fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src"]
+src = [
+    "fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src",
+    "fachlogik/tests/hilfen", "agent/tests/hilfen",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
@@ -49,7 +52,7 @@ python_version = "3.14"
 explicit_package_bases = true
 mypy_path = [
     "fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src",
-    "fachlogik/tests",
+    "fachlogik/tests/hilfen", "agent/tests/hilfen",
 ]
 files = [
     "fachlogik/src", "fachlogik/tests",
@@ -57,7 +60,8 @@ files = [
     "agent/src", "agent/tests",
     "datenbank/src", "datenbank/tests",
     "simulation/src", "simulation/tests",
-    "infra/speicherpruefung",
+    "infra",
+    "umgebungstests",
     "tests",
 ]
 
@@ -68,6 +72,8 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers"
+# Hilfen der Tests, je Paket ein Ordner mit eigenem Modulnamen
+pythonpath = ["fachlogik/tests/hilfen", "agent/tests/hilfen", "."]
 testpaths = ["fachlogik/tests", "plattform/tests", "agent/tests", "simulation/tests", "tests"]
 
 # Welches Paket welches kennen darf. Die Pipeline bricht ab, wenn eine Regel verletzt ist.

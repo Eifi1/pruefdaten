@@ -1,0 +1,19 @@
+# Einstellungen des Übergabedienstes auf einem Messrechner.
+# Zugang und Geheimnis für den Speicher kommen aus der Umgebung:
+#   SPEICHER_ZUGANG, SPEICHER_GEHEIMNIS
+
+pruefstand = "P1"
+ordner = "daten/messrechner/P1"        # hier schreibt das Messprogramm
+journal = "daten/journal/P1.sqlite"    # gehört dem Dienst, nicht anfassen
+endpunkt = "http://localhost:9000"
+bucket = "pruefdaten"
+
+muster = "*.tdms"
+aufbewahrung_tage = 14       # quittierte Dateien bleiben so lange lokal
+mindestens_frei_gb = 0       # darunter weichen die ältesten quittierten Dateien früher
+frist_vorlaeufig_h = 24      # danach wird eine liegen gebliebene .tmp-Datei gemeldet
+pause_s = 30                 # zwischen zwei Durchläufen
+
+# Ausweichweg für ein Messprogramm, das nicht unter .tmp schreibt und umbenennt:
+# Eine Datei gilt erst als fertig, wenn sie sich so viele Sekunden nicht geändert hat.
+# wartefrist_s = 120

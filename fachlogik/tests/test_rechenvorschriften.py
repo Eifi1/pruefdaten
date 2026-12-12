@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-from hilfen import Feder
 
+from feder import Feder
 from pruefdaten_fachlogik.auswertung import auswerten, steifigkeit
 from pruefdaten_fachlogik.grundkennwerte import grundkennwerte
 from pruefdaten_fachlogik.leistung import arbeit, leistung

@@ -701,6 +701,12 @@ dev = [
 name = "pruefdaten-agent"
 version = "0.1.0"
 source = { editable = "agent" }
+dependencies = [
+    { name = "boto3" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "boto3", specifier = ">=1.40" }]
 
 [[package]]
 name = "pruefdaten-datenbank"
