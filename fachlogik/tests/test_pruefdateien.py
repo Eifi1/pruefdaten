@@ -1,0 +1,81 @@
+"""Die bestätigten Kennwerte der Prüfdateien.
+
+Schlägt dieser Test fehl, hat sich ein Ergebnis geändert. Dann braucht es eine neue
+Version der Fachlogik und eine neue Bestätigung, nicht einen angepassten Test.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pruefdaten_fachlogik import VERSION
+from pruefdaten_fachlogik.pruefdateien import ERWARTET, bestaetige, main, pruefe
+
+ORDNER = Path(__file__).parent / "pruefdateien"
+
+
+def kopie(ziel: Path) -> Path:
+    for pfad in ORDNER.iterdir():
+        if pfad.suffix in {".npz", ".json"}:
+            (ziel / pfad.name).write_bytes(pfad.read_bytes())
+    return ziel
+
+
+def test_pruefdateien_stimmen_mit_den_bestaetigten_kennwerten_ueberein() -> None:
+    assert pruefe(ORDNER) == []
+
+
+def test_es_gibt_pruefdateien_mit_und_ohne_geschwindigkeit() -> None:
+    dateien = json.loads((ORDNER / ERWARTET).read_text(encoding="utf-8"))["dateien"]
+
+    assert sorted(dateien) == ["feder_mit_daempfer", "ohne_geschwindigkeit", "zwei_laststufen"]
+    assert dateien["feder_mit_daempfer"]["datei"]["arbeit_j"] is not None
+    assert dateien["ohne_geschwindigkeit"]["datei"]["arbeit_j"] is None
+    assert "leistung" not in dateien["ohne_geschwindigkeit"]["grund"]
+
+
+def test_ein_geaendertes_ergebnis_faellt_auf(tmp_path: Path) -> None:
+    ordner = kopie(tmp_path)
+    erwartet = json.loads((ordner / ERWARTET).read_text(encoding="utf-8"))
+    erwartet["dateien"]["feder_mit_daempfer"]["grund"]["kraft_ist"]["maximum"] += 0.001
+    del erwartet["dateien"]["zwei_laststufen"]["zusatz"]["kraft_ist/hauptfrequenz"]
+    (ordner / ERWARTET).write_text(json.dumps(erwartet), encoding="utf-8")
+
+    meldungen = pruefe(ordner)
+
+    assert len(meldungen) == 2
+    assert "/feder_mit_daempfer/grund/kraft_ist/maximum" in meldungen[0]
+    assert "/zwei_laststufen/zusatz" in meldungen[1]
+
+
+def test_eine_neue_version_braucht_eine_neue_bestaetigung(tmp_path: Path) -> None:
+    ordner = kopie(tmp_path)
+    erwartet = json.loads((ordner / ERWARTET).read_text(encoding="utf-8"))
+    erwartet["version"] = "0.9.0"
+    (ordner / ERWARTET).write_text(json.dumps(erwartet), encoding="utf-8")
+
+    (meldung,) = pruefe(ordner)
+    assert "für Version 0.9.0 bestätigt" in meldung
+    assert f"hat Version {VERSION}" in meldung
+
+    bestaetige(ordner, "Test")
+    assert pruefe(ordner) == []
+
+
+def test_aufruf_von_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ordner = kopie(tmp_path)
+    monkeypatch.setattr("sys.argv", ["pruefdateien", str(ordner)])
+    main()
+    assert "stimmen" in capsys.readouterr().out
+
+    (ordner / "zwei_laststufen.npz").unlink()
+    with pytest.raises(SystemExit):
+        main()
+    assert "neue Version" in capsys.readouterr().out
+
+    monkeypatch.setattr("sys.argv", ["pruefdateien", str(ordner), "--bestaetigen", "Test"])
+    main()
+    assert pruefe(ordner) == []

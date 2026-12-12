@@ -30,7 +30,7 @@ Grundsätze:
 | 1 | Gerüst: Pakete, Prüfbefehl, Pipeline, lokale Umgebung, Speicherprüfung | fertig |
 | 2 | Simulierter Prüfstand: Lastzyklen als Messdateien, Störfälle | fertig |
 | 3 | Datenbank: Buchführung und Kennwerte als Migrationen | fertig |
-| 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | offen |
+| 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | fertig |
 | 5 | Übergabedienst für den Messrechner | offen |
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten | offen |
 | 7 | Steuerung der Schritte | offen |
@@ -101,6 +101,50 @@ uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsa
 
 Gleiche Eingabe ergibt dieselben Dateien, Byte für Byte.
 
+## Fachlogik
+
+Das Paket `fachlogik` rechnet nur. Es bekommt Zahlenreihen und gibt Kennwerte zurück, es
+liest keine Dateien und kennt keine Datenbank. Seine Versionsnummer ist die Version der
+Rechenvorschrift und wird mit jedem Kennwert gespeichert.
+
+| Rechenvorschrift | Ergebnis |
+|------------------|----------|
+| Grundkennwerte je Kanal | Minimum, Maximum, Mittelwert, Anzahl Werte |
+| Regelgüte je Regelkreis | mittlere Abweichung (MAE), RMSE, grösste Abweichung, R² |
+| Leistung | berechneter Kanal aus Kraft und Geschwindigkeit, mit Grundkennwerten |
+| Arbeit | Summe der Leistung über die Messdatei |
+| Hauptfrequenz | stärkste Frequenz der Kraft |
+| Kollektiv | Anzahl Schwingspiele je Klasse der Schwingbreite und des Mittelwerts, für Soll und Ist |
+| Je Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit |
+
+Einige Festlegungen:
+
+- **Schwingspiele** werden mit Rainflow nach dem Vier-Punkt-Verfahren gezählt. Eine
+  Hysterese von einer Klassenbreite hält Rauschen fern. Das Residuum wird verdoppelt und
+  noch einmal gezählt: Der Lastzyklus gilt als Block, der sich wiederholt. So lassen sich
+  die Kollektive der Lastzyklen eines Dauerlaufs addieren. Ein Test vergleicht das Ergebnis
+  mit dem Paket `rainflow`, das nach ASTM E1049-85 zählt.
+- **Klassen** liegen mittig auf Vielfachen der Klassenbreite. Die Grenzen sind fest, neue
+  Grenzen sind eine neue Fassung.
+- **MAE und RMSE** statt der rohen Summen, weil diese mit der Länge der Messdatei wachsen.
+  R² bleibt bei konstantem Sollwert leer.
+- **Fehlt ein Kanal, fehlt der Kennwert.** Ohne Geschwindigkeit gibt es keine Leistung und
+  keine Arbeit. Es wird nichts ersatzweise abgeleitet.
+- **Das Verzeichnis** (`verzeichnis.py`) nennt Kanäle, Kennwertarten, Regelkreise und
+  Klassen mit ihren Einheiten. Je Messgrösse gilt eine Einheit.
+
+**Prüfdateien.** In `fachlogik/tests/pruefdateien` liegen gespeicherte Signale und
+`erwartet.json` mit den Kennwerten, die für eine Version bestätigt wurden. Weicht ein
+Ergebnis ab oder ändert sich die Version, schlägt die Prüfung fehl, bis neu bestätigt ist.
+In einem Labor wären es Ausschnitte echter Messungen, bestätigt von der Fachverantwortung.
+Hier sind es Signale, deren Kennwerte sich von Hand nachrechnen lassen: eine Feder mit
+Dämpfer, sinusförmig bewegt.
+
+```bash
+uv run pruefdateien fachlogik/tests/pruefdateien                      # vergleichen
+uv run pruefdateien fachlogik/tests/pruefdateien --bestaetigen "Wer"  # neu festschreiben
+```
+
 ## Datenbank
 
 Das Schema entsteht nur aus Migrationen (Alembic). Angewendete Migrationen werden nie
@@ -124,9 +168,9 @@ flache Dimensionen. Die Tabellen sind nach Körnung getrennt, nicht nach Kennwer
 |---------------|----------------|--------|
 | `fakt_kennwert_kanal` (breit) | Messdatei und Kanal | Minimum, Maximum, Mittelwert |
 | `fakt_kennwert_zusatz` (schmal) | Messdatei, Kanal und Kennwertart | neue und besondere Kennwerte |
-| `fakt_kennwert_datei` | Messdatei | Kennwerte aus mehreren Kanälen |
+| `fakt_kennwert_datei` | Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit, Arbeit |
 | `fakt_regelguete` (breit) | Messdatei und Regelkreis | Abweichung zwischen Soll und Ist |
-| `fakt_kollektiv` | Messdatei, Kanal und Klasse | Anzahl Schwingspiele je Klasse |
+| `fakt_kollektiv` | Messdatei, Kanal, Klasse der Schwingbreite und des Mittelwerts | Anzahl Schwingspiele |
 
 Dimensionen: Prüfstand, Versuch, Messdatei, Kanal, Kennwertart, Regelkreis, Klasse, Datum.
 Sie werden ohne Historisierung geführt. Die Fakten zeigen auf künstliche Schlüssel, damit

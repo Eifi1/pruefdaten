@@ -1,0 +1,257 @@
+{
+ "version": "1.0.0",
+ "bestaetigt_durch": "Nachrechnen von Hand, siehe fachlogik/tests",
+ "dateien": {
+  "feder_mit_daempfer": {
+   "grund": {
+    "geschwindigkeit": {
+     "minimum": -3.015928947446201,
+     "maximum": 3.015928947446201,
+     "mittelwert": -1.0302869668521453e-16,
+     "anzahl_werte": 1000
+    },
+    "kraft_ist": {
+     "minimum": -6006.997526428424,
+     "maximum": 6006.997526428423,
+     "mittelwert": 5.820766091346741e-14,
+     "anzahl_werte": 1000
+    },
+    "kraft_soll": {
+     "minimum": -6000.0,
+     "maximum": 6000.0,
+     "mittelwert": 2.9103830456733704e-14,
+     "anzahl_werte": 1000
+    },
+    "leistung": {
+     "minimum": -8.605949521479674,
+     "maximum": 9.510728205713535,
+     "mittelwert": 0.45238934211693016,
+     "anzahl_werte": 1000
+    },
+    "temperatur": {
+     "minimum": 23.0,
+     "maximum": 25.0,
+     "mittelwert": 24.0,
+     "anzahl_werte": 1000
+    },
+    "weg": {
+     "minimum": -0.24,
+     "maximum": 0.24,
+     "mittelwert": 0.0,
+     "anzahl_werte": 1000
+    }
+   },
+   "zusatz": {
+    "kraft_ist/hauptfrequenz": 2.0
+   },
+   "regelguete": {
+    "kraft": {
+     "mae": 190.92309572264372,
+     "rmse": 212.13203435596427,
+     "groesste_abweichung": 300.0,
+     "r2": 0.9975,
+     "anzahl_werte": 1000
+    }
+   },
+   "kollektiv": {
+    "kraft_ist": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    },
+    "kraft_soll": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    }
+   },
+   "datei": {
+    "dauer_s": 5.0,
+    "abtastrate_hz": 200.0,
+    "anzahl_schwingspiele": 10,
+    "steifigkeit_n_je_mm": 24999.99999999999,
+    "arbeit_j": 2.2619467105846507
+   }
+  },
+  "ohne_geschwindigkeit": {
+   "grund": {
+    "kraft_ist": {
+     "minimum": -6006.99755859375,
+     "maximum": 6006.99755859375,
+     "mittelwert": 1.5625000742147677e-05,
+     "anzahl_werte": 1000
+    },
+    "kraft_soll": {
+     "minimum": -6000.0,
+     "maximum": 6000.0,
+     "mittelwert": 0.0,
+     "anzahl_werte": 1000
+    },
+    "temperatur": {
+     "minimum": 23.0,
+     "maximum": 25.0,
+     "mittelwert": 24.0,
+     "anzahl_werte": 1000
+    },
+    "weg": {
+     "minimum": -0.23999999463558197,
+     "maximum": 0.23999999463558197,
+     "mittelwert": 0.0,
+     "anzahl_werte": 1000
+    }
+   },
+   "zusatz": {
+    "kraft_ist/hauptfrequenz": 2.0
+   },
+   "regelguete": {
+    "kraft": {
+     "mae": 190.9230905151369,
+     "rmse": 212.13203032619882,
+     "groesste_abweichung": 300.0000000000353,
+     "r2": 0.9974999999527603,
+     "anzahl_werte": 1000
+    }
+   },
+   "kollektiv": {
+    "kraft_ist": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    },
+    "kraft_soll": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    }
+   },
+   "datei": {
+    "dauer_s": 5.0,
+    "abtastrate_hz": 200.0,
+    "anzahl_schwingspiele": 10,
+    "steifigkeit_n_je_mm": 25000.00000959202,
+    "arbeit_j": null
+   }
+  },
+  "zwei_laststufen": {
+   "grund": {
+    "geschwindigkeit": {
+     "minimum": -3.015928947446201,
+     "maximum": 3.015928947446201,
+     "mittelwert": -1.794120407794253e-16,
+     "anzahl_werte": 2000
+    },
+    "kraft_ist": {
+     "minimum": -6091.5889638788385,
+     "maximum": 6048.516887903234,
+     "mittelwert": 998.4018585848546,
+     "anzahl_werte": 2000
+    },
+    "kraft_soll": {
+     "minimum": -6000.0,
+     "maximum": 6000.0,
+     "mittelwert": 999.9999999999999,
+     "anzahl_werte": 2000
+    },
+    "leistung": {
+     "minimum": -10.103518455269418,
+     "maximum": 10.032409747118336,
+     "mittelwert": 0.22743775858744303,
+     "anzahl_werte": 2000
+    },
+    "temperatur": {
+     "minimum": 23.0,
+     "maximum": 25.0,
+     "mittelwert": 24.0,
+     "anzahl_werte": 2000
+    },
+    "weg": {
+     "minimum": -0.24,
+     "maximum": 0.24,
+     "mittelwert": -8.881784197001253e-19,
+     "anzahl_werte": 2000
+    }
+   },
+   "zusatz": {
+    "kraft_ist/hauptfrequenz": 2.0
+   },
+   "regelguete": {
+    "kraft": {
+     "mae": 113.23076199180709,
+     "rmse": 155.56852957897024,
+     "groesste_abweichung": 430.05753661986154,
+     "r2": 0.9977087273471845,
+     "anzahl_werte": 2000
+    }
+   },
+   "kollektiv": {
+    "kraft_ist": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       0,
+       11,
+       1
+      ],
+      [
+       2,
+       12,
+       40
+      ],
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    },
+    "kraft_soll": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       0,
+       11,
+       1
+      ],
+      [
+       2,
+       12,
+       40
+      ],
+      [
+       11,
+       10,
+       10
+      ]
+     ]
+    }
+   },
+   "datei": {
+    "dauer_s": 10.0,
+    "abtastrate_hz": 200.0,
+    "anzahl_schwingspiele": 51,
+    "steifigkeit_n_je_mm": 12495.624862707431,
+    "arbeit_j": 2.27437758587443
+   }
+  }
+ }
+}

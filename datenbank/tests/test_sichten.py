@@ -3,18 +3,21 @@
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from pruefdaten_datenbank.migrieren import auf_stand
 from pruefdaten_datenbank.modelle import (
     DimKanal,
     DimKennwertart,
+    DimKlasse,
     DimMessdatei,
     DimPruefstand,
     DimVersuch,
     FaktKennwertKanal,
     FaktKennwertZusatz,
+    FaktKollektiv,
     Rechenvorschrift,
 )
 
@@ -50,7 +53,7 @@ class Stand:
         )
         sitzung.flush()
 
-    def _schluessel(self, fassung: int, version: str) -> dict[str, int | str]:
+    def schluessel(self, fassung: int, version: str) -> dict[str, int | str]:
         return {
             "messdatei_key": self.messdatei.messdatei_key,
             "kanal_key": self.kanal.kanal_key,
@@ -64,7 +67,7 @@ class Stand:
     def grundkennwerte(self, fassung: int, version: str, maximum: float) -> None:
         self.sitzung.add(
             FaktKennwertKanal(
-                **self._schluessel(fassung, version),
+                **self.schluessel(fassung, version),
                 minimum=-maximum,
                 maximum=maximum,
                 mittelwert=0.0,
@@ -76,7 +79,7 @@ class Stand:
     def zusatz(self, fassung: int, version: str, art: DimKennwertart, wert: float) -> None:
         self.sitzung.add(
             FaktKennwertZusatz(
-                **self._schluessel(fassung, version),
+                **self.schluessel(fassung, version),
                 kennwertart_key=art.kennwertart_key,
                 wert=wert,
             )
@@ -154,3 +157,67 @@ def test_kennwerte_brauchen_eine_eingetragene_rechenvorschrift(datenbank: Engine
         stand = Stand(sitzung, gueltige_fassung=1)
         with pytest.raises(IntegrityError, match="rechenvorschrift"):
             stand.grundkennwerte(fassung=1, version="9.9.9", maximum=1.0)
+
+
+def test_kollektiv_zeigt_schwingbreite_und_mittelwert(datenbank: Engine) -> None:
+    with Session(datenbank) as sitzung:
+        stand = Stand(sitzung, gueltige_fassung=1)
+        breite = DimKlasse(
+            messgroesse="Kraft",
+            art="schwingbreite",
+            grenzen_fassung=1,
+            nummer=11,
+            untergrenze=11_500.0,
+            obergrenze=12_500.0,
+            einheit="N",
+        )
+        mittel = DimKlasse(
+            messgroesse="Kraft",
+            art="mittelwert",
+            grenzen_fassung=1,
+            nummer=10,
+            untergrenze=-500.0,
+            obergrenze=500.0,
+            einheit="N",
+        )
+        sitzung.add_all([breite, mittel])
+        sitzung.flush()
+        for version, anzahl in [("1.0.0", 39), ("1.1.0", 40)]:
+            sitzung.add(
+                FaktKollektiv(
+                    **stand.schluessel(1, version),
+                    klasse_breite_key=breite.klasse_key,
+                    klasse_mittel_key=mittel.klasse_key,
+                    anzahl_schwingspiele=anzahl,
+                )
+            )
+        sitzung.flush()
+
+        zeilen = sitzung.execute(
+            text(
+                "SELECT signal, schwingbreite_von, schwingbreite_bis, mittelwert_von, "
+                "mittelwert_bis, einheit, anzahl_schwingspiele, version "
+                "FROM kennwerte.sicht_kollektiv"
+            )
+        ).all()
+
+    assert [tuple(z) for z in zeilen] == [
+        ("kraft_ist", 11_500.0, 12_500.0, -500.0, 500.0, "N", 40, "1.1.0")
+    ]
+
+
+def test_migration_des_kollektivs_weigert_sich_bei_vorhandenen_daten(leere_datenbank: str) -> None:
+    auf_stand(leere_datenbank, "0003")
+    motor = create_engine(leere_datenbank)
+    with motor.begin() as verbindung:
+        verbindung.execute(
+            text(
+                "INSERT INTO kennwerte.dim_klasse "
+                "(messgroesse, grenzen_fassung, nummer, untergrenze, obergrenze, einheit) "
+                "VALUES ('Kraft', 1, 1, 0, 1000, 'N')"
+            )
+        )
+    motor.dispose()
+
+    with pytest.raises(RuntimeError, match="enthält Daten"):
+        auf_stand(leere_datenbank, "0004")
