@@ -29,7 +29,7 @@ Grundsätze:
 |-----|---------|-------|
 | 1 | Gerüst: Pakete, Prüfbefehl, Pipeline, lokale Umgebung, Speicherprüfung | fertig |
 | 2 | Simulierter Prüfstand: Lastzyklen als Messdateien, Störfälle | fertig |
-| 3 | Datenbank: Buchführung und Kennwerte als Migrationen | offen |
+| 3 | Datenbank: Buchführung und Kennwerte als Migrationen | fertig |
 | 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | offen |
 | 5 | Übergabedienst für den Messrechner | offen |
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten | offen |
@@ -61,6 +61,8 @@ Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
 make umgebung           # Datenbank, Objektspeicher und Empfänger für dessen Meldungen
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
+make migrieren          # Schema der lokalen Datenbank auf den neuesten Stand
+make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebung-aus
 uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
@@ -99,6 +101,43 @@ uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsa
 
 Gleiche Eingabe ergibt dieselben Dateien, Byte für Byte.
 
+## Datenbank
+
+Das Schema entsteht nur aus Migrationen (Alembic). Angewendete Migrationen werden nie
+geändert, Umbauten laufen in zwei Schritten: erst erweitern, später abbauen.
+
+**Bereich `buch`: Buchführung der Messdateien, normalisiert.** Hier wird laufend
+geschrieben und geändert, jede Tatsache steht an genau einer Stelle.
+
+| Tabelle | Eine Zeile ist |
+|---------|----------------|
+| `pruefstand` | ein Prüfstand |
+| `versuch` | ein Dauerlauf mit Auftrag, Projekt und Prüfling |
+| `datei` | eine Messdatei mit Status und Löschvermerk |
+| `fassung` | eine Lieferung dieser Datei mit Prüfsumme und Grösse |
+| `ereignis` | eine Statusänderung mit Zeit und Grund |
+
+**Bereich `kennwerte`: Sternschema für die Auswertung.** Die Fakten zeigen direkt auf
+flache Dimensionen. Die Tabellen sind nach Körnung getrennt, nicht nach Kennwertart.
+
+| Faktentabelle | Eine Zeile ist | Inhalt |
+|---------------|----------------|--------|
+| `fakt_kennwert_kanal` (breit) | Messdatei und Kanal | Minimum, Maximum, Mittelwert |
+| `fakt_kennwert_zusatz` (schmal) | Messdatei, Kanal und Kennwertart | neue und besondere Kennwerte |
+| `fakt_kennwert_datei` | Messdatei | Kennwerte aus mehreren Kanälen |
+| `fakt_regelguete` (breit) | Messdatei und Regelkreis | Abweichung zwischen Soll und Ist |
+| `fakt_kollektiv` | Messdatei, Kanal und Klasse | Anzahl Schwingspiele je Klasse |
+
+Dimensionen: Prüfstand, Versuch, Messdatei, Kanal, Kennwertart, Regelkreis, Klasse, Datum.
+Sie werden ohne Historisierung geführt. Die Fakten zeigen auf künstliche Schlüssel, damit
+eine Historisierung später ohne Umbau der Fakten dazukommen kann.
+
+Jede Faktenzeile trägt die Fassung der Messdatei und die Version der Rechenvorschrift. Neu
+gerechnete Werte kommen dazu, alte bleiben. Die Sichten `sicht_kennwerte`,
+`sicht_regelguete` und `sicht_kollektiv` zeigen je Messdatei nur die gültige Fassung und
+davon die zuletzt freigegebene Version. Nach einer Nachlieferung zeigen sie nichts, bis die
+neue Fassung ausgewertet ist.
+
 ## Speicherprüfung
 
 `infra/speicherpruefung` prüft einen Speicher mit S3-Schnittstelle auf das, was der Weg
@@ -122,5 +161,6 @@ SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make sp
 
 ## Werkzeuge
 
-Python 3.14 (uv), ruff, mypy, vulture, import-linter, pytest. Lokal in Docker:
+Python 3.14 (uv), SQLAlchemy 2, Alembic, psycopg 3, ruff, mypy, vulture, import-linter,
+pytest. Lokal in Docker:
 PostgreSQL 17 und RustFS als Objektspeicher.

@@ -35,14 +35,21 @@ src = ["fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulati
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+# __table_args__ ist bei SQLAlchemy ein Klassenattribut mit Wörterbuch
+"datenbank/src/pruefdaten_datenbank/modelle.py" = ["RUF012"]
+
 [tool.mypy]
 strict = true
 python_version = "3.14"
+# Jede Datei gehört zu genau einem Paket, auch die gleichnamigen conftest.py der Testordner
+explicit_package_bases = true
+mypy_path = ["fachlogik/src", "plattform/src", "agent/src", "datenbank/src", "simulation/src"]
 files = [
     "fachlogik/src", "fachlogik/tests",
     "plattform/src", "plattform/tests",
     "agent/src", "agent/tests",
-    "datenbank/src",
+    "datenbank/src", "datenbank/tests",
     "simulation/src", "simulation/tests",
     "infra/speicherpruefung",
     "tests",

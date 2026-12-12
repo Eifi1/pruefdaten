@@ -1,0 +1,392 @@
+"""Das Schema als Modell. In die Datenbank kommt es nur über Migrationen.
+
+Zwei Bereiche:
+
+  buch       Buchführung der Messdateien, normalisiert. Hier wird laufend geschrieben
+             und geändert: Jede Tatsache steht an genau einer Stelle.
+  kennwerte  Sternschema für die Auswertung. Die Fakten zeigen direkt auf flache
+             Dimensionen, damit eine Abfrage mit einem Schritt je Dimension auskommt.
+
+Die Fakten zeigen auf künstliche Schlüssel, nie auf Namen. Die Dimensionen werden ohne
+Historisierung geführt: Eine geänderte Eigenschaft wird überschrieben.
+"""
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    MetaData,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+BUCH = "buch"
+KENNWERTE = "kennwerte"
+
+STATUS = ("eingegangen", "geprueft", "quarantaene", "abgebrochen")
+_STATUS_SQL = ", ".join(f"'{s}'" for s in STATUS)
+
+
+class Basis(DeclarativeBase):
+    # Feste Namen für Schlüssel und Bedingungen, damit Migrationen sie ansprechen können
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+
+
+def _zeit(**mehr: object) -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), **mehr)  # type: ignore[arg-type]
+
+
+# --- Buchführung -------------------------------------------------------------------------
+
+
+class Pruefstand(Basis):
+    __tablename__ = "pruefstand"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    messprogramm: Mapped[str | None] = mapped_column(String(50))
+
+
+class Versuch(Basis):
+    """Ein Dauerlauf. Auftrag und Projekt lassen sich hier korrigieren, ohne Dateien anzufassen."""
+
+    __tablename__ = "versuch"
+    __table_args__ = (UniqueConstraint("pruefstand_id", "name"), {"schema": BUCH})
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    pruefstand_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.pruefstand.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    auftrag: Mapped[str | None] = mapped_column(String(50))
+    projekt: Mapped[str | None] = mapped_column(String(50))
+    pruefling: Mapped[str | None] = mapped_column(String(50))
+
+
+class Datei(Basis):
+    """Eine Messdatei. Der Löschvermerk hält fest, dass es sie gab und seit wann sie fehlt.
+
+    Der Prüfstand steht an der Datei und nicht nur am Versuch, weil eine Datei in der
+    Quarantäne noch keinem Versuch zugeordnet ist.
+    """
+
+    __tablename__ = "datei"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_STATUS_SQL})", name="status"),
+        CheckConstraint("deleted = (deleted_at IS NOT NULL)", name="loeschvermerk"),
+        {"schema": BUCH},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    schluessel: Mapped[str] = mapped_column(String(400), unique=True)
+    pruefstand_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.pruefstand.id"))
+    versuch_id: Mapped[int | None] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"), index=True)
+    lastzyklus: Mapped[int | None]
+    startzeit: Mapped[datetime | None] = _zeit()
+    status: Mapped[str] = mapped_column(String(20), server_default="eingegangen", index=True)
+    quarantaene_grund: Mapped[str | None]
+    eingegangen_am: Mapped[datetime] = _zeit(server_default=func.now())
+    deleted: Mapped[bool] = mapped_column(server_default=text("false"))
+    deleted_at: Mapped[datetime | None] = _zeit()
+
+
+class Fassung(Basis):
+    """Eine Lieferung einer Messdatei. Gültig ist die mit der höchsten Nummer."""
+
+    __tablename__ = "fassung"
+    __table_args__ = (
+        UniqueConstraint("datei_id", "nummer"),
+        UniqueConstraint("datei_id", "speicher_fassung"),
+        CheckConstraint("groesse_byte >= 0", name="groesse"),
+        {"schema": BUCH},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    datei_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.datei.id"))
+    nummer: Mapped[int]
+    speicher_fassung: Mapped[str] = mapped_column(String(200))
+    sha256: Mapped[str] = mapped_column(String(64))
+    groesse_byte: Mapped[int] = mapped_column(BigInteger)
+    eingegangen_am: Mapped[datetime] = _zeit(server_default=func.now())
+
+
+class Ereignis(Basis):
+    """Jede Statusänderung einer Datei, damit Löschungen und Quarantäne nachvollziehbar sind."""
+
+    __tablename__ = "ereignis"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    datei_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.datei.id"), index=True)
+    zeit: Mapped[datetime] = _zeit(server_default=func.now())
+    status_alt: Mapped[str | None] = mapped_column(String(20))
+    status_neu: Mapped[str] = mapped_column(String(20))
+    grund: Mapped[str | None]
+    wer: Mapped[str | None] = mapped_column(String(100))
+
+
+# --- Kennwerte: Dimensionen --------------------------------------------------------------
+
+
+class DimDatum(Basis):
+    __tablename__ = "dim_datum"
+    __table_args__ = {"schema": KENNWERTE}
+
+    datum_key: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)  # 20260304
+    datum: Mapped[date] = mapped_column(Date, unique=True)
+    jahr: Mapped[int]
+    quartal: Mapped[int]
+    monat: Mapped[int]
+    kalenderwoche: Mapped[int]
+    kw_jahr: Mapped[int]  # das Jahr, zu dem die Kalenderwoche gehört
+    wochentag: Mapped[int]  # 1 = Montag
+
+
+class DimPruefstand(Basis):
+    __tablename__ = "dim_pruefstand"
+    __table_args__ = {"schema": KENNWERTE}
+
+    pruefstand_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    buch_id: Mapped[int] = mapped_column(BigInteger, unique=True)  # buch.pruefstand.id
+    name: Mapped[str] = mapped_column(String(50))
+    messprogramm: Mapped[str | None] = mapped_column(String(50))
+
+
+class DimVersuch(Basis):
+    __tablename__ = "dim_versuch"
+    __table_args__ = {"schema": KENNWERTE}
+
+    versuch_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    buch_id: Mapped[int] = mapped_column(BigInteger, unique=True)  # buch.versuch.id
+    name: Mapped[str] = mapped_column(String(100))
+    auftrag: Mapped[str | None] = mapped_column(String(50))
+    projekt: Mapped[str | None] = mapped_column(String(50))
+    pruefling: Mapped[str | None] = mapped_column(String(50))
+
+
+class DimMessdatei(Basis):
+    """Eine Messdatei ist ein Lastzyklus."""
+
+    __tablename__ = "dim_messdatei"
+    __table_args__ = {"schema": KENNWERTE}
+
+    messdatei_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    buch_id: Mapped[int] = mapped_column(BigInteger, unique=True)  # buch.datei.id
+    schluessel: Mapped[str] = mapped_column(String(400))
+    lastzyklus: Mapped[int | None]
+    startzeit: Mapped[datetime | None] = _zeit()
+    gueltige_fassung: Mapped[int]
+
+
+class DimKanal(Basis):
+    """Je Messgrösse gilt eine Einheit. Beim Schreiben der Kennwerte wird umgerechnet."""
+
+    __tablename__ = "dim_kanal"
+    __table_args__ = (
+        CheckConstraint("rolle IN ('soll', 'ist')", name="rolle"),
+        CheckConstraint("art IN ('gemessen', 'berechnet')", name="art"),
+        {"schema": KENNWERTE},
+    )
+
+    kanal_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    signal: Mapped[str] = mapped_column(String(50), unique=True)  # z. B. kraft_ist
+    messgroesse: Mapped[str] = mapped_column(String(50))
+    einheit: Mapped[str] = mapped_column(String(20))
+    rolle: Mapped[str | None] = mapped_column(String(10))
+    art: Mapped[str] = mapped_column(String(10), server_default="gemessen")
+
+
+class DimKennwertart(Basis):
+    """Das Verzeichnis der Kennwerte in der schmalen Tabelle.
+
+    einheit leer bedeutet: Der Kennwert hat die Einheit seines Kanals.
+    """
+
+    __tablename__ = "dim_kennwertart"
+    __table_args__ = {"schema": KENNWERTE}
+
+    kennwertart_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    beschreibung: Mapped[str | None]
+    einheit: Mapped[str | None] = mapped_column(String(20))
+
+
+class DimRegelkreis(Basis):
+    __tablename__ = "dim_regelkreis"
+    __table_args__ = {"schema": KENNWERTE}
+
+    regelkreis_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    soll_signal: Mapped[str] = mapped_column(String(50))
+    ist_signal: Mapped[str] = mapped_column(String(50))
+    einheit: Mapped[str] = mapped_column(String(20))
+
+
+class DimKlasse(Basis):
+    """Klassen der Schwingbreite für das Kollektiv.
+
+    Die Grenzen sind fest. Neue Grenzen sind eine neue Fassung mit neuen Zeilen, sonst
+    liessen sich Kollektive nicht addieren.
+    """
+
+    __tablename__ = "dim_klasse"
+    __table_args__ = (
+        UniqueConstraint("messgroesse", "grenzen_fassung", "nummer"),
+        CheckConstraint("obergrenze > untergrenze", name="grenzen"),
+        {"schema": KENNWERTE},
+    )
+
+    klasse_key: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    messgroesse: Mapped[str] = mapped_column(String(50))
+    grenzen_fassung: Mapped[int]
+    nummer: Mapped[int]
+    untergrenze: Mapped[float]
+    obergrenze: Mapped[float]
+    einheit: Mapped[str] = mapped_column(String(20))
+
+
+class Rechenvorschrift(Basis):
+    """Die Versionen der Fachlogik. Das Labor sieht nur Kennwerte freigegebener Versionen."""
+
+    __tablename__ = "rechenvorschrift"
+    __table_args__ = {"schema": KENNWERTE}
+
+    version: Mapped[str] = mapped_column(String(30), primary_key=True)
+    freigegeben_am: Mapped[datetime | None] = _zeit()
+    freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    bemerkung: Mapped[str | None]
+
+
+# --- Kennwerte: Fakten -------------------------------------------------------------------
+# Getrennt nach Körnung, nicht nach Kennwertart. Jede Zeile trägt die Fassung der Messdatei
+# und die Version der Rechenvorschrift: Neu gerechnete Werte kommen dazu, alte bleiben.
+
+
+def _dim(tabelle: str, schluessel: str, *, teil_des_schluessels: bool = False) -> Mapped[int]:
+    return mapped_column(
+        ForeignKey(f"{KENNWERTE}.{tabelle}.{schluessel}"), primary_key=teil_des_schluessels
+    )
+
+
+def _fassung() -> Mapped[int]:
+    return mapped_column(primary_key=True)
+
+
+def _version() -> Mapped[str]:
+    return mapped_column(ForeignKey(f"{KENNWERTE}.rechenvorschrift.version"), primary_key=True)
+
+
+class FaktKennwertKanal(Basis):
+    """Breit: eine Zeile je Messdatei und Kanal mit den Kennwerten, die jeder Kanal hat."""
+
+    __tablename__ = "fakt_kennwert_kanal"
+    __table_args__ = (Index(None, "versuch_key"), {"schema": KENNWERTE})
+
+    messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
+    kanal_key: Mapped[int] = _dim("dim_kanal", "kanal_key", teil_des_schluessels=True)
+    fassung: Mapped[int] = _fassung()
+    version: Mapped[str] = _version()
+    pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")
+    versuch_key: Mapped[int] = _dim("dim_versuch", "versuch_key")
+    datum_key: Mapped[int] = _dim("dim_datum", "datum_key")
+    minimum: Mapped[float]
+    maximum: Mapped[float]
+    mittelwert: Mapped[float]
+    anzahl_werte: Mapped[int] = mapped_column(BigInteger)
+    berechnet_am: Mapped[datetime] = _zeit(server_default=func.now())
+
+
+class FaktKennwertZusatz(Basis):
+    """Schmal: eine Zeile je Messdatei, Kanal und Kennwertart, für neue und besondere Kennwerte."""
+
+    __tablename__ = "fakt_kennwert_zusatz"
+    __table_args__ = (Index(None, "versuch_key"), {"schema": KENNWERTE})
+
+    messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
+    kanal_key: Mapped[int] = _dim("dim_kanal", "kanal_key", teil_des_schluessels=True)
+    kennwertart_key: Mapped[int] = _dim(
+        "dim_kennwertart", "kennwertart_key", teil_des_schluessels=True
+    )
+    fassung: Mapped[int] = _fassung()
+    version: Mapped[str] = _version()
+    pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")
+    versuch_key: Mapped[int] = _dim("dim_versuch", "versuch_key")
+    datum_key: Mapped[int] = _dim("dim_datum", "datum_key")
+    wert: Mapped[float]
+    berechnet_am: Mapped[datetime] = _zeit(server_default=func.now())
+
+
+class FaktKennwertDatei(Basis):
+    """Eine Zeile je Messdatei mit Kennwerten aus mehreren Kanälen."""
+
+    __tablename__ = "fakt_kennwert_datei"
+    __table_args__ = (Index(None, "versuch_key"), {"schema": KENNWERTE})
+
+    messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
+    fassung: Mapped[int] = _fassung()
+    version: Mapped[str] = _version()
+    pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")
+    versuch_key: Mapped[int] = _dim("dim_versuch", "versuch_key")
+    datum_key: Mapped[int] = _dim("dim_datum", "datum_key")
+    dauer_s: Mapped[float]
+    abtastrate_hz: Mapped[float]
+    anzahl_schwingspiele: Mapped[int | None]
+    steifigkeit_n_je_mm: Mapped[float | None]
+    berechnet_am: Mapped[datetime] = _zeit(server_default=func.now())
+
+
+class FaktRegelguete(Basis):
+    """Breit: eine Zeile je Messdatei und Regelkreis."""
+
+    __tablename__ = "fakt_regelguete"
+    __table_args__ = (Index(None, "versuch_key"), {"schema": KENNWERTE})
+
+    messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
+    regelkreis_key: Mapped[int] = _dim(
+        "dim_regelkreis", "regelkreis_key", teil_des_schluessels=True
+    )
+    fassung: Mapped[int] = _fassung()
+    version: Mapped[str] = _version()
+    pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")
+    versuch_key: Mapped[int] = _dim("dim_versuch", "versuch_key")
+    datum_key: Mapped[int] = _dim("dim_datum", "datum_key")
+    mae: Mapped[float]  # mittlere absolute Abweichung
+    rmse: Mapped[float]  # Wurzel der mittleren quadratischen Abweichung
+    groesste_abweichung: Mapped[float]
+    r2: Mapped[float | None]  # leer bei konstantem Sollwert
+    anzahl_werte: Mapped[int] = mapped_column(BigInteger)
+    berechnet_am: Mapped[datetime] = _zeit(server_default=func.now())
+
+
+class FaktKollektiv(Basis):
+    """Eine Zeile je Messdatei, Kanal und Klasse: Anzahl Schwingspiele. Additiv."""
+
+    __tablename__ = "fakt_kollektiv"
+    __table_args__ = (Index(None, "versuch_key"), {"schema": KENNWERTE})
+
+    messdatei_key: Mapped[int] = _dim("dim_messdatei", "messdatei_key", teil_des_schluessels=True)
+    kanal_key: Mapped[int] = _dim("dim_kanal", "kanal_key", teil_des_schluessels=True)
+    klasse_key: Mapped[int] = _dim("dim_klasse", "klasse_key", teil_des_schluessels=True)
+    fassung: Mapped[int] = _fassung()
+    version: Mapped[str] = _version()
+    pruefstand_key: Mapped[int] = _dim("dim_pruefstand", "pruefstand_key")
+    versuch_key: Mapped[int] = _dim("dim_versuch", "versuch_key")
+    datum_key: Mapped[int] = _dim("dim_datum", "datum_key")
+    anzahl_schwingspiele: Mapped[int] = mapped_column(BigInteger)
+    berechnet_am: Mapped[datetime] = _zeit(server_default=func.now())

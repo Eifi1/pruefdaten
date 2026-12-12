@@ -3,7 +3,10 @@ name = "pruefdaten-datenbank"
 version = "0.1.0"
 description = "Schema der Datenbank als Migrationen"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = ["alembic>=1.16", "psycopg[binary]>=3.2", "sqlalchemy>=2.0.40"]
+
+[project.scripts]
+datenbank-migrieren = "pruefdaten_datenbank.migrieren:main"
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]

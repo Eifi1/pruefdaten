@@ -1,6 +1,6 @@
 # Derselbe Befehl läuft lokal und in der Pipeline: make pruefen
 
-.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung
+.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests
 
 einrichten:
 	uv sync --all-packages
@@ -35,3 +35,11 @@ speicherpruefung: export SPEICHER_GEHEIMNIS ?= nur-lokal-nur-lokal
 speicherpruefung: export EREIGNIS_EMPFAENGER ?= http://localhost:9010
 speicherpruefung: einrichten
 	uv run pytest infra/speicherpruefung -v --junitxml=junit-speicher.xml
+
+# Schema der lokalen Datenbank auf den neuesten Stand bringen
+migrieren: einrichten
+	uv run datenbank-migrieren
+
+# Migrationen hin und zurück, Bedingungen der Buchführung, Sichten. Braucht make umgebung.
+datenbanktests: einrichten
+	uv run pytest datenbank/tests -v --junitxml=junit-datenbank.xml
