@@ -23,21 +23,46 @@ Grundsätze:
 - Rohdaten werden nie verändert. Kennwerte werden neu berechnet, nicht korrigiert.
 - Die Rechenvorschriften sind ein eigenes Paket mit eigener Version.
 
-## Stand
+## Ausprobieren
 
-| Nr. | Schritt | Stand |
-|-----|---------|-------|
-| 1 | Gerüst: Pakete, Prüfbefehl, Pipeline, lokale Umgebung, Speicherprüfung | fertig |
-| 2 | Simulierter Prüfstand: Lastzyklen als Messdateien, Störfälle | fertig |
-| 3 | Datenbank: Buchführung und Kennwerte als Migrationen | fertig |
-| 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | fertig |
-| 5 | Übergabedienst für den Messrechner | fertig |
-| 6 | Plattform: Verbuchen, Klassifizieren, Auswerten, Freigabe | fertig |
-| 7 | Steuerung: Sensor, Wiederholung, Abgleich nach Zeitplan | fertig |
-| 8 | Schnittstelle mit vier Rollen | fertig |
-| 9 | Oberfläche | fertig |
-| 10 | Betrieb: Meldungen, Entscheid über abgebrochene Läufe, Sicherung, Handbuch | fertig |
-| 11 | Dokumentation | offen |
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
+
+```bash
+make umgebung                                           # sechs Container, etwa eine Minute
+uv run daten-erzeugen --stoerfall unbekannt             # drei Prüfstände schreiben je fünf Lastzyklen
+for p in P1 P2 P3 P4; do                                # je Messrechner ein Übergabedienst
+  sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
+  uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
+done
+```
+
+Danach http://localhost:8080 öffnen und mit `fach-nur-lokal-00000` anmelden. Nach einer
+halben Minute sind 15 Dateien geprüft und eine steht in der Quarantäne. Unter
+«Rechenvorschriften» die Version freigeben, dann zeigt «Versuche» den Verlauf der
+Kennwerte über jeden Dauerlauf.
+
+| Adresse | Was |
+|---------|-----|
+| http://localhost:8080 | die Oberfläche. Kennwörter der vier Rollen: `infra/lokal.env` |
+| http://localhost:3000 | Steuerung: jeder Lauf mit Protokoll |
+| http://localhost:9020/docs | Beschreibung der Schnittstelle |
+| http://localhost:9001 | Konsole des Objektspeichers |
+
+## Dokumentation
+
+| Dokument | Inhalt |
+|----------|--------|
+| [docs/aufbau.md](docs/aufbau.md) | wer mit wem spricht, der Weg einer Messdatei, was bei welcher Störung gilt |
+| [docs/datenmodell.md](docs/datenmodell.md) | Buchführung, Sternschema, Sichten und ihre Regel |
+| [docs/entscheide.md](docs/entscheide.md) | was festgelegt wurde und warum, mit den Alternativen |
+| [docs/erweitern.md](docs/erweitern.md) | neues Messprogramm, neuer Kennwert, neue Rechenvorschrift, Schemaänderung |
+| [docs/betriebshandbuch.md](docs/betriebshandbuch.md) | die häufigsten Störungen: woran man sie sieht, was zu tun ist |
+
+Die Abschnitte unten beschreiben jeden Baustein im Einzelnen.
+
+**Einordnung.** Das ist ein Übungsprojekt mit synthetischen Daten. Es zeigt, wie sich ein
+solcher Weg bauen lässt, und prüft das mit Tests. Es ist nicht im Betrieb erprobt. Was
+für einen Betrieb fehlt, steht am Ende des Betriebshandbuchs.
 
 ## Aufbau
 
@@ -56,9 +81,9 @@ Grundsätze:
 Jeder Ordner ist ein eigenes Python-Paket und lässt sich einzeln bauen. Die Grenzen
 zwischen den Paketen prüft die Pipeline.
 
-## Ausführen
+## Befehle
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make. Für die Oberfläche Node.
+Alle Befehle. Für die Oberfläche braucht es zusätzlich Node.
 
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
@@ -67,6 +92,9 @@ make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, S
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
+make sicherung          # Datenbank sichern
+make wiederherstellung-probe   # jüngste Sicherung zur Probe einspielen und vergleichen
+make typen              # nach einer Änderung der Schnittstelle: Typen der Oberfläche neu erzeugen
 make umgebung-aus
 uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
@@ -400,9 +428,10 @@ geschrieben und geändert, jede Tatsache steht an genau einer Stelle.
 |---------|----------------|
 | `pruefstand` | ein Prüfstand |
 | `versuch` | ein Dauerlauf mit Auftrag, Projekt und Prüfling |
-| `datei` | eine Messdatei mit Status und Löschvermerk |
+| `datei` | eine Messdatei mit Status, Löschvermerk und letztem technischem Fehler |
 | `fassung` | eine Lieferung dieser Datei mit Prüfsumme und Grösse |
-| `ereignis` | eine Statusänderung mit Zeit und Grund |
+| `ereignis` | eine Statusänderung mit Zeit, Grund und Auslöser |
+| `abgleich` | ein Lauf des Abgleichs mit dem, was er gefunden hat |
 
 **Bereich `kennwerte`: Sternschema für die Auswertung.** Die Fakten zeigen direkt auf
 flache Dimensionen. Die Tabellen sind nach Körnung getrennt, nicht nach Kennwertart.
@@ -421,9 +450,11 @@ eine Historisierung später ohne Umbau der Fakten dazukommen kann.
 
 Jede Faktenzeile trägt die Fassung der Messdatei und die Version der Rechenvorschrift. Neu
 gerechnete Werte kommen dazu, alte bleiben. Die Sichten `sicht_kennwerte`,
-`sicht_regelguete` und `sicht_kollektiv` zeigen je Messdatei nur die gültige Fassung und
-davon die zuletzt freigegebene Version. Nach einer Nachlieferung zeigen sie nichts, bis die
-neue Fassung ausgewertet ist.
+`sicht_messdatei`, `sicht_regelguete` und `sicht_kollektiv` zeigen je Messdatei nur die
+gültige Fassung und davon die zuletzt freigegebene Version. Nach einer Nachlieferung
+zeigen sie nichts, bis die neue Fassung ausgewertet ist.
+
+Mehr dazu, mit Schaubildern: [docs/datenmodell.md](docs/datenmodell.md).
 
 ## Speicherprüfung
 
@@ -448,6 +479,18 @@ SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make sp
 
 ## Werkzeuge
 
-Python 3.14 (uv), SQLAlchemy 2, Alembic, psycopg 3, ruff, mypy, vulture, import-linter,
-pytest. Lokal in Docker:
-PostgreSQL 17 und RustFS als Objektspeicher.
+| Bereich | Werkzeuge |
+|---------|-----------|
+| Python 3.14 | uv, numpy, npTDMS, SQLAlchemy 2, Alembic, psycopg 3, boto3, FastAPI, Dagster |
+| Prüfen | ruff, mypy (strict), vulture, import-linter, pytest, pip-audit |
+| Oberfläche | React 19, TypeScript, Vite, Tailwind, `@eifi1/ui-kit`, vitest, oxlint |
+| Lokale Umgebung | Docker Compose, PostgreSQL 17, RustFS, nginx |
+| Pipeline | GitHub Actions, ruft dieselben `make`-Befehle auf wie lokal |
+
+| Tests | Anzahl | Brauchen |
+|-------|--------|----------|
+| `make pruefen` | 150 | nichts |
+| `make oberflaeche` | 34 | Node |
+| `make speicherpruefung` | 7 | die lokale Umgebung |
+| `make datenbanktests` | 15 | die lokale Umgebung |
+| `make umgebungstests` | 55 | die lokale Umgebung |

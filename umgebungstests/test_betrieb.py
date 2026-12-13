@@ -182,6 +182,23 @@ def test_meldungen_gehen_an_die_zustaendige_rolle_und_an_die_ueberwachung(
     assert zahlen["installierte_version_freigegeben"] is False
 
 
+def test_fehlender_abgleich_wird_erst_nach_einer_stunde_gemeldet(
+    api: TestClient, sitzungen: Sitzungen, speicher: S3Speicher, s3: S3Client, bucket: str
+) -> None:
+    """Die Steuerung gleicht alle 15 Minuten ab. Bleibt das aus, steht sie vermutlich."""
+    ziel = "rohdaten/P1/2026/03/04/notiz.tdms"
+    s3.put_object(Bucket=bucket, Key=ziel, Body=b"keine Messdatei")
+    verbuche(sitzungen, speicher, ziel)
+
+    assert "abgleich" not in {m["art"] for m in stand(api)["meldungen"]}  # eben erst aufgesetzt
+
+    with sitzungen.begin() as sitzung:
+        sitzung.execute(text("UPDATE buch.datei SET eingegangen_am = now() - interval '2 hours'"))
+
+    meldung = next(m for m in stand(api)["meldungen"] if m["art"] == "abgleich")
+    assert meldung["zustaendig"] == "verwaltung"
+
+
 def test_kennwerte_lassen_sich_aus_dem_speicher_neu_aufbauen(
     sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, tmp_path: Path
 ) -> None:

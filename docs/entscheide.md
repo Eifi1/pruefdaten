@@ -1,0 +1,70 @@
+# Entscheide
+
+Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative dabei.
+
+## Ablage
+
+| Nr. | Entscheid | Grund | Alternative |
+|---|---|---|---|
+| 1 | Messdateien gehen vom Messrechner direkt in einen Objektspeicher | Ein Objekt ist erst nach vollständigem Hochladen sichtbar, der Speicher prüft die Prüfsumme und führt Fassungen. Auf einem Netzlaufwerk kann eine halb geschriebene Datei gelesen werden | Netzlaufwerk, wenn die Messrechner nicht anpassbar sind |
+| 2 | Metadaten stehen in der Messdatei, keine Begleitdatei | Eine Datei und ihre Beschreibung können sich nicht trennen | Begleitdatei je Messung |
+| 3 | Kennwerte in einer Datenbank, Zeitreihen bleiben Dateien | Kennwerte werden gefiltert und verglichen, Zeitreihen selten und als Ganzes gelesen | Zeitreihen in spaltenorientierte Dateien umwandeln: ein späterer Schritt |
+| 4 | Im Schlüssel stehen nur Prüfstand und Datum | Auftrag und Projekt ändern sich und lassen sich in der Datenbank korrigieren, ohne Dateien zu verschieben | Auftrag und Projekt im Pfad |
+| 5 | Eine Datei je Lastzyklus | Ein Abbruch kostet höchstens einen Lastzyklus, und die Datei ist die Einheit der Auswertung | eine Datei je Dauerlauf |
+| 6 | Der Objektspeicher wird an Anforderungen gemessen, nicht an Angaben | `infra/speicherpruefung` prüft sieben Anforderungen gegen jeden Speicher mit S3-Schnittstelle | Auswahl nach Dokumentation |
+
+## Übergabe
+
+| Nr. | Entscheid | Grund |
+|---|---|---|
+| 7 | «Fertig» heisst umbenannt: Geschrieben wird unter `.tmp` | Das Umbenennen ist ein einziger Schritt des Dateisystems. Ausweichweg für nicht anpassbare Messprogramme: eine Wartefrist ohne Änderung |
+| 8 | Die Bestätigung erreicht den Messrechner als Quittung im Speicher | Der Messrechner braucht so nur eine Verbindung, die zum Speicher |
+| 9 | Gelöscht wird erst nach Quittung und Frist, bei Platzmangel die ältesten quittierten zuerst | Ohne Quittung nie, auch nicht bei voller Platte: Lieber steht ein Prüfstand, als dass eine Messung fehlt |
+| 10 | Gleicher Name mit anderem Inhalt ist eine neue Fassung, gleicher Inhalt wird übergangen | Nichts wird überschrieben, und doppelte Lieferung kostet nichts |
+| 11 | Über einen abgebrochenen Lauf entscheidet ein Mensch | Ob ein halber Lastzyklus etwas wert ist, weiss nur das Labor |
+
+## Verarbeitung
+
+| Nr. | Entscheid | Grund |
+|---|---|---|
+| 12 | Die Meldung des Speichers ist nur der Anstoss, verbucht wird der Stand des Speichers | Doppelte, vertauschte und erfundene Meldungen richten nichts an. Der Eingang braucht deshalb keine Anmeldung |
+| 13 | Ein Abgleich läuft regelmässig, auch wenn die Meldungen funktionieren | Er fängt verlorene Meldungen auf und bemerkt gelöschte Dateien |
+| 14 | Regeln der Klassifizierung sind Daten, erkannt wird an der Struktur der Datei | Ein neues Messprogramm ist ein neuer Eintrag. Auf einen Namen im Dateikopf ist kein Verlass |
+| 15 | Klassifizieren und Auswerten sind ein Schritt mit einer Transaktion | Eine Datei ist ganz ausgewertet oder gar nicht, einen Stand dazwischen gibt es nicht |
+| 16 | Quarantäne und technischer Fehler sind getrennt | Das eine klärt das Labor, das andere die Betreuung. Ein Ausfall des Speichers darf keine Datei in die Quarantäne bringen |
+| 17 | Je Messgrösse gilt eine Einheit, eine unbekannte Einheit wird nicht geraten | Kennwerte verschiedener Prüfstände sollen vergleichbar sein, ohne nachzudenken |
+| 18 | Ein abgebrochener Lauf bekommt eine Vorschau, aber keine Kennwerte | Ein halber Lastzyklus würde den Verlauf eines Dauerlaufs verfälschen |
+| 19 | Die Buchführung ist die Wahrheit über den Status, die Steuerung stösst nur an | Fällt die Steuerung aus oder wird sie ersetzt, geht kein Stand verloren |
+
+## Rechnen
+
+| Nr. | Entscheid | Grund |
+|---|---|---|
+| 20 | Die Rechenvorschriften sind ein eigenes Paket mit eigener Version, das nur von numpy abhängt | Es lässt sich ohne die Plattform prüfen, und jede Zahl trägt die Version, mit der sie entstand |
+| 21 | Prüfdateien mit bestätigten Kennwerten, an die Version gebunden | Ein geändertes Ergebnis fällt auf und braucht eine neue Version mit Bestätigung |
+| 22 | Eine Version wird sichtbar erst mit der Freigabe, alte Werte bleiben | Das Labor entscheidet, ab wann eine neue Rechnung gilt, und kann vorher vergleichen |
+| 23 | Schwingspiele: Rainflow nach dem Vier-Punkt-Verfahren, Residuum verdoppelt | Der Lastzyklus gilt als Block, der sich wiederholt. So schliesst auch das grösste Schwingspiel, und Kollektive lassen sich addieren |
+| 24 | Das Kollektiv ist eine Matrix von und nach | Lage und Richtung bleiben erhalten, Schwingbreite und Mittelwert folgen daraus. Die Richtung ist nur bei verschachtelten Schleifen bestimmt, sonst entscheidet das Rauschen: Dafür gibt es die gefaltete Ansicht |
+| 25 | Fehlt ein Kanal, fehlt der Kennwert | Es wird nichts ersatzweise aus anderen Signalen abgeleitet |
+
+## Daten und Code
+
+| Nr. | Entscheid | Grund |
+|---|---|---|
+| 26 | Buchführung normalisiert, Kennwerte als Sternschema | Das eine wird laufend geändert, das andere ausgewertet |
+| 27 | Breite Tabellen für das, was jeder Kanal hat, eine schmale für Neues | Typen und einfache Abfragen dort, wo das Schema feststeht. Kein Umbau für einen neuen Kennwert |
+| 28 | Dimensionen ohne Historisierung, Fakten auf künstliche Schlüssel | Einfach beginnen, ohne den späteren Weg zu verbauen |
+| 29 | Schemaänderungen nur über Migrationen, angewendete werden nie geändert | Jede Datenbank lässt sich auf jeden Stand bringen |
+| 30 | Ein Repository mit getrennten Paketen, deren Grenzen die Pipeline prüft | Zusammen ändern, getrennt ausrollen |
+| 31 | Die Oberfläche greift nie auf die Datenbank zu, ihre Typen entstehen aus der Beschreibung der Schnittstelle | Rechte an einer Stelle, und eine Änderung der Schnittstelle bricht den Bau der Oberfläche statt ihrer Anzeige |
+
+## Nur für dieses Übungsprojekt
+
+| Entscheid | Im Betrieb wäre es |
+|---|---|
+| PostgreSQL | die Datenbank, die das Haus betreibt |
+| RustFS als Objektspeicher | der Speicher der IT, gemessen mit derselben Speicherprüfung |
+| Vier erfundene Personen mit Kennwort | Anmeldung über das Firmenkonto, Rollen aus dessen Gruppen |
+| Zeiten ohne Zeitzone gelten als UTC | die Zeitzone des Labors als Einstellung |
+| Steuerung in einem Container | Oberfläche und Hintergrunddienst getrennt |
+| Meldungen nur in der Oberfläche | zusätzlich per E-Mail an die zuständige Rolle |

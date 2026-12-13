@@ -645,7 +645,9 @@ OHNE_KONTAKT_S = 3600  # so lange darf ein Messrechner schweigen
 ABGLEICH_FAELLIG_S = 3600
 
 
-def _meldungen(s: m.Stand, quarantaene: list[Datei]) -> list[m.Meldung]:
+def _meldungen(
+    s: m.Stand, quarantaene: list[Datei], erste_datei: datetime | None
+) -> list[m.Meldung]:
     """Wo jemand hinsehen muss, und wer. Fachliches geht an pruefen, Technisches an verwaltung."""
     meldungen = [
         m.Meldung(
@@ -703,7 +705,10 @@ def _meldungen(s: m.Stand, quarantaene: list[Datei]) -> list[m.Meldung]:
             )
         )
     abgleich = s.letzter_abgleich
-    if abgleich is None or (s.zeit - abgleich.zeit).total_seconds() > ABGLEICH_FAELLIG_S:
+    # Fällig ist der Abgleich eine Stunde nach dem letzten Lauf. Ohne jeden Lauf zählt die
+    # erste Datei: Eine frisch aufgesetzte Umgebung meldet nicht gleich einen Ausfall.
+    zuletzt = abgleich.zeit if abgleich else erste_datei
+    if zuletzt is not None and (s.zeit - zuletzt).total_seconds() > ABGLEICH_FAELLIG_S:
         meldungen.append(
             m.Meldung(
                 art="abgleich",
@@ -801,7 +806,8 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
             .limit(50)
         )
     )
-    ergebnis.meldungen = _meldungen(ergebnis, quarantaene)
+    erste_datei = sitzung.scalars(select(func.min(Datei.eingegangen_am))).one()
+    ergebnis.meldungen = _meldungen(ergebnis, quarantaene, erste_datei)
     return ergebnis
 
 

@@ -1,0 +1,158 @@
+# Datenmodell
+
+Zwei Bereiche in einer Datenbank, mit verschiedenem Zweck und deshalb verschiedener Form.
+Das Schema entsteht nur aus Migrationen (`datenbank/…/migrationen/versions`). Ein Test
+prüft, dass Modell und Migrationen dasselbe Schema ergeben, ein zweiter spielt jede
+Migration hin, zurück und wieder hin.
+
+## `buch`: Buchführung, normalisiert
+
+Hier wird laufend geschrieben und geändert. Jede Tatsache steht an genau einer Stelle.
+
+```mermaid
+erDiagram
+    pruefstand ||--o{ versuch : hat
+    pruefstand ||--o{ datei : liefert
+    versuch ||--o{ datei : besteht_aus
+    datei ||--|{ fassung : hat
+    datei ||--o{ ereignis : erlebt
+
+    pruefstand {
+        bigint id PK
+        string name UK
+        string messprogramm
+    }
+    versuch {
+        bigint id PK
+        string name
+        string auftrag
+        string projekt
+        string pruefling
+    }
+    datei {
+        bigint id PK
+        string schluessel UK
+        int lastzyklus
+        timestamptz startzeit
+        string status
+        string quarantaene_grund
+        bool deleted
+        timestamptz deleted_at
+        string fehler
+        int fehlversuche
+    }
+    fassung {
+        bigint id PK
+        int nummer
+        string speicher_fassung
+        string sha256
+        bigint groesse_byte
+        bool abgebrochen
+    }
+    ereignis {
+        bigint id PK
+        timestamptz zeit
+        string status_alt
+        string status_neu
+        string grund
+        string wer
+    }
+```
+
+Dazu `buch.abgleich`: je Lauf des Abgleichs eine Zeile mit dem, was er gefunden hat.
+
+- **Status** einer Datei: `eingegangen`, `geprueft`, `quarantaene`, `abgebrochen`. Jeder
+  Wechsel ist ein Ereignis mit Zeit, Grund und Auslöser.
+- **Löschvermerk** (`deleted`, `deleted_at`): Fehlt die Rohdatei im Speicher, bleibt
+  sichtbar, dass es sie gab und seit wann sie fehlt. Der Status bleibt daneben stehen.
+- **Fassung**: Jede Lieferung einer Datei. Gültig ist die mit der höchsten Nummer.
+  Prüfsumme und Grösse stehen an der Fassung, nicht an der Datei.
+- **Fehler**: der letzte technische Fehler beim Verarbeiten. Kein Status, sondern ein
+  Vermerk daneben: An der Datei liegt es nicht.
+- **Auftrag, Projekt, Prüfling** stehen am Versuch und lassen sich dort korrigieren, ohne
+  eine Datei anzufassen. Im Schlüssel des Speichers stehen nur Prüfstand und Datum.
+
+## `kennwerte`: Sternschema
+
+Hier wird ausgewertet. Die Fakten zeigen direkt auf flache Dimensionen, eine Abfrage
+kommt mit einem Schritt je Dimension aus.
+
+```mermaid
+erDiagram
+    dim_messdatei ||--o{ fakt_kennwert_datei : ""
+    dim_messdatei ||--o{ fakt_kennwert_kanal : ""
+    dim_messdatei ||--o{ fakt_kennwert_zusatz : ""
+    dim_messdatei ||--o{ fakt_regelguete : ""
+    dim_messdatei ||--o{ fakt_kollektiv : ""
+    dim_kanal ||--o{ fakt_kennwert_kanal : ""
+    dim_kanal ||--o{ fakt_kennwert_zusatz : ""
+    dim_kanal ||--o{ fakt_kollektiv : ""
+    dim_kennwertart ||--o{ fakt_kennwert_zusatz : ""
+    dim_regelkreis ||--o{ fakt_regelguete : ""
+    dim_klasse ||--o{ fakt_kollektiv : "von und nach"
+    rechenvorschrift ||--o{ fakt_kennwert_datei : version
+```
+
+Jede Faktentabelle zeigt ausserdem auf `dim_pruefstand`, `dim_versuch` und `dim_datum`.
+
+| Faktentabelle | Eine Zeile ist | Form |
+|---|---|---|
+| `fakt_kennwert_kanal` | Messdatei und Kanal: Minimum, Maximum, Mittelwert, Anzahl | breit |
+| `fakt_kennwert_zusatz` | Messdatei, Kanal und Kennwertart: ein Wert | schmal |
+| `fakt_kennwert_datei` | Messdatei: Dauer, Abtastrate, Schwingspiele, Steifigkeit, Arbeit | breit |
+| `fakt_regelguete` | Messdatei und Regelkreis: MAE, RMSE, grösste Abweichung, R² | breit |
+| `fakt_kollektiv` | Messdatei, Kanal, Klasse von, Klasse nach: Anzahl Schwingspiele | Matrix |
+
+**Breit und schmal.** Was jeder Kanal hat, steht breit: eine Spalte je Kennwert, mit Typ
+und ohne Verbund. Ein neuer oder seltener Kennwert kommt in die schmale Tabelle: eine
+neue Zeile in `dim_kennwertart`, keine Migration.
+
+**Fassung und Version in jedem Schlüssel.** Jede Zeile trägt die Fassung der Messdatei und
+die Version der Rechenvorschrift. Neu gerechnete Werte kommen dazu, alte bleiben. So lässt
+sich jede frühere Rechnung nachsehen und mit der neuen vergleichen.
+
+**Künstliche Schlüssel, keine Historisierung.** Die Fakten zeigen auf künstliche Schlüssel
+und nie auf Namen. Die Dimensionen werden überschrieben, wenn sich eine Eigenschaft ändert
+(Typ 1). Eine Historisierung (Typ 2: mehrere Zeilen je Prüfstand mit Gültigkeit) liesse
+sich später einführen, ohne die Fakten umzubauen.
+
+**Klassen sind fest.** Kollektive lassen sich nur addieren, wenn alle mit denselben Grenzen
+gezählt wurden. Neue Grenzen sind eine neue Fassung der Grenzen mit neuen Zeilen in
+`dim_klasse`, nie eine Änderung der alten.
+
+## Sichten: was das Labor sieht
+
+| Sicht | Zeigt |
+|---|---|
+| `sicht_kennwerte` | je Messdatei, Kanal und Kennwert einen Wert mit Einheit, breit und schmal zusammengeführt |
+| `sicht_messdatei` | je Messdatei Dauer, Abtastrate, Schwingspiele, Steifigkeit, Arbeit |
+| `sicht_regelguete` | je Messdatei und Regelkreis die Regelgüte |
+| `sicht_kollektiv` | je Zelle von, nach, Schwingbreite, Mittelwert, Richtung, Anzahl |
+
+Alle vier wenden dieselbe Regel an:
+
+1. nur die **gültige Fassung** der Messdatei (`dim_messdatei.gueltige_fassung`),
+2. davon die Kennwerte der **zuletzt freigegebenen Version**, mit der diese Datei
+   gerechnet ist.
+
+Daraus folgt, was in den Tests steht: Nach einer Nachlieferung zeigt die Sicht für diese
+Datei nichts, bis die neue Fassung ausgewertet ist. Eine nicht freigegebene Version ist
+unsichtbar. Nach einer Freigabe zeigt eine noch nicht nachgerechnete Datei weiter die
+Werte der vorigen Version.
+
+Jede Sicht trägt am Ende `datei_id` und `versuch_id`. Damit findet man zu jedem Kennwert
+die Datei, aus der er stammt, mit Fassung, Prüfsumme und Version.
+
+```sql
+-- Steifigkeit über einen Dauerlauf: der Prüfling altert
+SELECT lastzyklus, steifigkeit_n_je_mm
+FROM kennwerte.sicht_messdatei
+WHERE versuch = 'P1-V001'
+ORDER BY lastzyklus;
+
+-- Kollektiv eines Dauerlaufs, ohne Richtung
+SELECT least(von, nach) AS unten, greatest(von, nach) AS oben, sum(anzahl_schwingspiele)
+FROM kennwerte.sicht_kollektiv
+WHERE versuch = 'P1-V001' AND signal = 'kraft_ist'
+GROUP BY 1, 2;
+```
