@@ -45,6 +45,12 @@ def gib_frei(
         return True
 
 
+def ist_freigegeben(sitzungen: Sitzungen, version: str) -> bool:
+    with sitzungen() as sitzung:
+        eintrag = sitzung.get(Rechenvorschrift, version)
+        return eintrag is not None and eintrag.freigegeben_am is not None
+
+
 def versionen(sitzungen: Sitzungen) -> list[Version]:
     with sitzungen() as sitzung:
         return [

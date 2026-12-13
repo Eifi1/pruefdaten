@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -47,6 +49,14 @@ class Speicher(Protocol):
         ...
 
     def schreibe(self, schluessel: str, inhalt: bytes) -> None: ...
+
+    def lies(self, schluessel: str) -> bytes | None:
+        """Der Inhalt des Objekts oder None, wenn es das Objekt nicht gibt."""
+        ...
+
+    def stuecke(self, schluessel: str, kennung: str) -> Iterator[bytes]:
+        """Der Inhalt der Fassung in Stücken, zum Weiterreichen ohne Zwischenablage."""
+        ...
 
 
 def _aelteste_zuerst(wie_gelistet: list[Objektfassung]) -> list[Objektfassung]:
@@ -118,3 +128,15 @@ class S3Speicher:
 
     def schreibe(self, schluessel: str, inhalt: bytes) -> None:
         self.s3.put_object(Bucket=self.bucket, Key=schluessel, Body=inhalt)
+
+    def lies(self, schluessel: str) -> bytes | None:
+        try:
+            return self.s3.get_object(Bucket=self.bucket, Key=schluessel)["Body"].read()
+        except ClientError as fehler:
+            if fehler.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
+                return None
+            raise
+
+    def stuecke(self, schluessel: str, kennung: str) -> Iterator[bytes]:
+        inhalt = self.s3.get_object(Bucket=self.bucket, Key=schluessel, VersionId=kennung)["Body"]
+        yield from inhalt.iter_chunks(1024 * 1024)

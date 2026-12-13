@@ -9,12 +9,14 @@ Der Weg einer Datei durch die Plattform:
   verarbeiten   Das Ergebnis in einem Schritt in die Datenbank schreiben: Status «geprüft»
                 mit Kennwerten oder Quarantäne mit Grund.
 
-Ablage im Speicher. Die ersten beiden Zeilen sind die Abmachung mit dem Übergabedienst,
+Ablage im Speicher. Bis auf die Vorschau ist sie die Abmachung mit dem Übergabedienst,
 der auf dem Messrechner läuft und dieses Paket nicht kennt.
 
   rohdaten/<Prüfstand>/<Jahr>/<Monat>/<Tag>/<Datei>   die Messdateien
   quittung/<Schlüssel der Messdatei>/<SHA-256>.json    nach dem Verbuchen
   vorschau/<Schlüssel der Messdatei>/<Fassung>.json    Hüllkurven je Kanal
+  meldungen/<Prüfstand>/<Datei>.json                   liegen gebliebene vorläufige Dateien
+  lebenszeichen/<Prüfstand>.json                       letzter Durchlauf des Übergabedienstes
 """
 
 import re
@@ -22,6 +24,8 @@ import re
 ROHDATEN = "rohdaten"
 QUITTUNG = "quittung"
 VORSCHAU = "vorschau"
+MELDUNGEN = "meldungen"
+LEBENSZEICHEN = "lebenszeichen"
 PRUEFSTAND_UNBEKANNT = "unbekannt"
 
 _AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}/[^/]+")

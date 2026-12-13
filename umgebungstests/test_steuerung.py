@@ -11,6 +11,7 @@ from umgebungstests.hilfen import Hochladen, Sitzungen, datei, ereignisse
 
 from pruefdaten_datenbank.modelle import Abgleichslauf, FaktKennwertDatei
 from pruefdaten_fachlogik import VERSION
+from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import stosse_an, verarbeite
 from pruefdaten_plattform.verbuchen import verbuche
@@ -21,6 +22,7 @@ from pruefdaten_steuerung.definitionen import (
     Plattform,
     abgleichen,
     eingegangene_dateien,
+    nachzurechnende_dateien,
     neuberechnung,
     verarbeiten_auftrag,
 )
@@ -158,6 +160,32 @@ def test_abgleich_wird_in_der_buchfuehrung_festgehalten(
     ]
     assert laeufe[0].schluessel["nachverbucht"] == [schluessel(1)]
     assert [a.tags["schluessel"] for a in anforderungen(plattform)] == [schluessel(1)]
+
+
+def test_nach_der_freigabe_werden_aeltere_dateien_von_selbst_nachgerechnet(
+    plattform: Plattform, sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+) -> None:
+    for nr in (1, 2):
+        verarbeite(sitzungen, speicher, liefere(nr), version="0.9.0")  # die alte Version
+    kontext = dg.build_sensor_context(resources={"plattform": plattform})
+
+    vorher = nachzurechnende_dateien(kontext)
+    assert isinstance(vorher, dg.SkipReason)  # die installierte Version ist nicht freigegeben
+
+    gib_frei(sitzungen, VERSION, "Fachverantwortung")
+    laeufe = nachzurechnende_dateien(kontext)
+
+    assert isinstance(laeufe, list)
+    assert [a.tags["nachrechnen"] for a in laeufe] == [VERSION, VERSION]
+    for a in laeufe:
+        assert OHNE_PAUSE.execute_in_process(
+            run_config=a.run_config, resources={"plattform": plattform}
+        ).success
+    with sitzungen() as sitzung:
+        je_version = sorted(sitzung.scalars(select(FaktKennwertDatei.version)))
+    assert je_version == ["0.9.0", "0.9.0", VERSION, VERSION]
+    assert isinstance(nachzurechnende_dateien(kontext), dg.SkipReason)  # nichts mehr zu tun
+    assert [e[2] for e in ereignisse(sitzungen)].count(f"Kennwerte mit Version {VERSION}") == 0
 
 
 def test_neuberechnung_rechnet_nach_was_der_neuen_version_fehlt(

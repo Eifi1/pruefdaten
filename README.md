@@ -34,7 +34,7 @@ Grundsätze:
 | 5 | Übergabedienst für den Messrechner | fertig |
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten, Freigabe | fertig |
 | 7 | Steuerung: Sensor, Wiederholung, Abgleich nach Zeitplan | fertig |
-| 8 | Schnittstelle | offen |
+| 8 | Schnittstelle mit vier Rollen | fertig |
 | 9 | Oberfläche | offen |
 | 10 | Betrieb: Meldungen, Sicherung, Handbuch | offen |
 | 11 | Dokumentation | offen |
@@ -46,6 +46,7 @@ Grundsätze:
 | `fachlogik/` | Rechenvorschriften für Kennwerte | nur numpy |
 | `plattform/` | Verbuchen, Klassifizieren, Auswerten | Fachlogik, Datenbank |
 | `steuerung/` | Stösst die Plattform an, zeichnet Läufe auf (Dagster) | Plattform |
+| `schnittstelle/` | Liest für die Oberfläche, setzt die Rollen durch | Plattform, Datenbank, Fachlogik |
 | `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
 | `datenbank/` | Schema als Migrationen | kein anderes Paket |
 | `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | kein anderes Paket |
@@ -60,7 +61,7 @@ Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
 
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
-make umgebung           # Datenbank mit Schema, Objektspeicher, Eingang, Steuerung
+make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, Steuerung
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
@@ -189,8 +190,9 @@ plattform freigeben 1.0.0 --wer "Name"   # Version der Rechenvorschrift freigebe
 plattform neuberechnen                   # geprüfte Dateien mit der neuen Version nachrechnen
 ```
 
-Der Eingang läuft in der lokalen Umgebung als Container. Verarbeiten, Abgleich und
-Neuberechnung stösst die Steuerung an. Die Befehle bleiben für den Fall, dass sie steht.
+Der Eingang hängt an der Schnittstelle und läuft mit ihr als Container. Verarbeiten,
+Abgleich und Neuberechnung stösst die Steuerung an. Die Befehle bleiben für den Fall, dass
+sie steht.
 
 Nicht enthalten: Zeitangaben ohne Zeitzone gelten als UTC, und der Tag einer Messung ist
 der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
@@ -238,7 +240,8 @@ warten als «eingegangen».
 |-----|------|-----|
 | Sensor `eingegangene_dateien` | alle 10 Sekunden | startet je eingegangener Datei einen Lauf `verarbeiten` |
 | Zeitplan `abgleich_alle_15_minuten` | alle 15 Minuten | Lauf `abgleichen`, das Ergebnis steht in `buch.abgleich` |
-| Auftrag `neuberechnung` | von Hand, nach einer Freigabe | rechnet ältere Dateien mit der neuen Version nach |
+| Sensor `nachzurechnende_dateien` | alle 30 Sekunden | rechnet nach der Freigabe der installierten Version die älteren Dateien nach, je Datei ein Lauf |
+| Auftrag `neuberechnung` | von Hand | dasselbe in einem Lauf, falls der Sensor nicht genügt |
 
 - **Ein Lauf je Datei, Fassung und Anstoss.** Derselbe Anstoss ergibt nie zwei Läufe. Eine
   Nachlieferung oder ein «erneut versuchen» ist ein neuer Anstoss.
@@ -251,6 +254,40 @@ warten als «eingegangen».
 Dagster hält Läufe und Protokolle in einer eigenen Datenbank, getrennt von der
 Buchführung. In der lokalen Umgebung laufen Oberfläche und Hintergrunddienst in einem
 Container, im Betrieb wären es zwei.
+
+## Schnittstelle
+
+Die Oberfläche greift nie auf Datenbank oder Speicher zu. Alles geht durch die
+Schnittstelle (`schnittstelle/`, FastAPI), und sie setzt die Rollen durch. Ihre
+Beschreibung steht unter http://localhost:9020/docs.
+
+| Rolle | Darf |
+|-------|------|
+| lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
+| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen |
+| fachverantwortung | Rechenvorschriften freigeben |
+| verwaltung | den Abgleich sofort auslösen |
+
+| Weg | Liefert |
+|-----|---------|
+| `GET /api/stand` | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich, belegter Speicher |
+| `GET /api/dateien` | Liste mit Filtern nach Status, Prüfstand, Versuch und Namen |
+| `GET /api/dateien/{id}` | Fassungen mit Prüfsumme und Quittung, Verlauf der Ereignisse, Stammdaten |
+| `GET /api/dateien/{id}/kennwerte` | Kennwerte mit Herkunft. Ohne Angaben die Werte, die das Labor sieht. Mit `fassung` und `version` jede andere Rechnung, etwa eine noch nicht freigegebene |
+| `GET /api/dateien/{id}/kollektiv` | Matrix von und nach |
+| `GET /api/dateien/{id}/vorschau`, `/original` | Hüllkurven, Messdatei zum Herunterladen |
+| `POST /api/dateien/{id}/anstoss` | noch einmal verarbeiten |
+| `GET /api/versuche/{id}/verlauf`, `/kollektiv` | Kennwerte je Lastzyklus, Kollektive zusammengezählt |
+| `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
+| `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
+
+Die Anmeldung über ein Firmenkonto ist nicht nachgebaut. In der lokalen Umgebung gibt es
+vier erfundene Personen mit je einem Kennwort, sie stehen in `infra/lokal.env`. Die
+Prüfung der Rollen sitzt an einer Stelle und bliebe mit einer echten Anmeldung dieselbe.
+
+```bash
+curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
+```
 
 ## Fachlogik
 

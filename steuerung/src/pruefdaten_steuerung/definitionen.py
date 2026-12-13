@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from pruefdaten_datenbank.verbindung import motor
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import einstellung
+from pruefdaten_plattform.freigabe import ist_freigegeben
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import (
     Wartend,
@@ -107,6 +108,30 @@ def eingegangene_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipR
     return [anforderung(w) for w in warten[:JE_DURCHGANG]]
 
 
+@dg.sensor(
+    job=verarbeiten,
+    minimum_interval_seconds=30,
+    default_status=dg.DefaultSensorStatus.RUNNING,
+    description="Rechnet nach der Freigabe der installierten Version die älteren Dateien nach",
+)
+def nachzurechnende_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipReason:
+    sitzungen = plattform.sitzungen()
+    if not ist_freigegeben(sitzungen, VERSION):
+        return dg.SkipReason(f"Version {VERSION} ist nicht freigegeben")
+    dateien = veraltete(sitzungen)
+    if not dateien:
+        return dg.SkipReason(f"Alle geprüften Dateien haben Kennwerte der Version {VERSION}")
+    # Je Datei und Version ein Lauf. Scheitert er endgültig, steht der Fehler an der Datei.
+    return [
+        dg.RunRequest(
+            run_key=f"nachrechnen-{datei_id}-{VERSION}",
+            run_config={"ops": {"verarbeite_datei": {"config": {"datei_id": datei_id}}}},
+            tags={"datei": str(datei_id), "nachrechnen": VERSION},
+        )
+        for datei_id in dateien[:JE_DURCHGANG]
+    ]
+
+
 # --- Abgleich ----------------------------------------------------------------------------
 
 
@@ -166,7 +191,7 @@ def rechne_nach(context: dg.OpExecutionContext, plattform: Plattform) -> None:
 
 
 @dg.job(
-    description="Nach einer Freigabe: ältere Dateien mit der neuen Rechenvorschrift nachrechnen",
+    description="Alle älteren Dateien in einem Lauf nachrechnen, falls der Sensor nicht genügt",
     executor_def=dg.in_process_executor,
 )
 def neuberechnung() -> None:
@@ -175,7 +200,7 @@ def neuberechnung() -> None:
 
 defs = dg.Definitions(
     jobs=[verarbeiten, abgleichen, neuberechnung],
-    sensors=[eingegangene_dateien],
+    sensors=[eingegangene_dateien, nachzurechnende_dateien],
     schedules=[abgleich_alle_15_minuten],
     resources={"plattform": Plattform()},
 )

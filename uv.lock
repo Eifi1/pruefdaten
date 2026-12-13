@@ -13,6 +13,7 @@ members = [
     "pruefdaten-datenbank",
     "pruefdaten-fachlogik",
     "pruefdaten-plattform",
+    "pruefdaten-schnittstelle",
     "pruefdaten-simulation",
     "pruefdaten-steuerung",
 ]
@@ -1539,6 +1540,29 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "pruefdaten-datenbank", editable = "datenbank" },
     { name = "pruefdaten-fachlogik", editable = "fachlogik" },
+    { name = "sqlalchemy", specifier = ">=2.0.40" },
+    { name = "uvicorn", specifier = ">=0.38" },
+]
+
+[[package]]
+name = "pruefdaten-schnittstelle"
+version = "0.1.0"
+source = { editable = "schnittstelle" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pruefdaten-datenbank" },
+    { name = "pruefdaten-fachlogik" },
+    { name = "pruefdaten-plattform" },
+    { name = "sqlalchemy" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.120" },
+    { name = "pruefdaten-datenbank", editable = "datenbank" },
+    { name = "pruefdaten-fachlogik", editable = "fachlogik" },
+    { name = "pruefdaten-plattform", editable = "plattform" },
     { name = "sqlalchemy", specifier = ">=2.0.40" },
     { name = "uvicorn", specifier = ">=0.38" },
 ]

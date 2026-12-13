@@ -1,0 +1,25 @@
+[project]
+name = "pruefdaten-schnittstelle"
+version = "0.1.0"
+description = "Schnittstelle für die Oberfläche: liest Buchführung und Kennwerte, setzt die Rollen durch"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.120",
+    "pruefdaten-datenbank",
+    "pruefdaten-fachlogik",
+    "pruefdaten-plattform",
+    "sqlalchemy>=2.0.40",
+    "uvicorn>=0.38",
+]
+
+[project.scripts]
+schnittstelle = "pruefdaten_schnittstelle.aufruf:main"
+
+[tool.uv.sources]
+pruefdaten-datenbank = { workspace = true }
+pruefdaten-fachlogik = { workspace = true }
+pruefdaten-plattform = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"

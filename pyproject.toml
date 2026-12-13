@@ -12,7 +12,7 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["fachlogik", "plattform", "steuerung", "agent", "datenbank", "simulation"]
+members = ["fachlogik", "plattform", "steuerung", "schnittstelle", "agent", "datenbank", "simulation"]
 
 [dependency-groups]
 dev = [
@@ -33,8 +33,8 @@ line-length = 100
 target-version = "py314"
 # Damit die eigenen Pakete überall als eigene erkannt und gleich einsortiert werden
 src = [
-    "fachlogik/src", "plattform/src", "steuerung/src", "agent/src", "datenbank/src", "simulation/src",
-    "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
+    "fachlogik/src", "plattform/src", "steuerung/src", "schnittstelle/src", "agent/src", "datenbank/src",
+    "simulation/src", "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
 ]
 
 [tool.ruff.lint]
@@ -52,13 +52,14 @@ python_version = "3.14"
 # Jede Datei gehört zu genau einem Paket, auch die gleichnamigen conftest.py der Testordner
 explicit_package_bases = true
 mypy_path = [
-    "fachlogik/src", "plattform/src", "steuerung/src", "agent/src", "datenbank/src", "simulation/src",
-    "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
+    "fachlogik/src", "plattform/src", "steuerung/src", "schnittstelle/src", "agent/src", "datenbank/src",
+    "simulation/src", "fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen",
 ]
 files = [
     "fachlogik/src", "fachlogik/tests",
     "plattform/src", "plattform/tests",
     "steuerung/src", "steuerung/tests",
+    "schnittstelle/src", "schnittstelle/tests",
     "agent/src", "agent/tests",
     "datenbank/src", "datenbank/tests",
     "simulation/src", "simulation/tests",
@@ -79,7 +80,8 @@ filterwarnings = ["ignore::dagster.BetaWarning"]
 # Hilfen der Tests, je Paket ein Ordner mit eigenem Modulnamen
 pythonpath = ["fachlogik/tests/hilfen", "plattform/tests/hilfen", "agent/tests/hilfen", "."]
 testpaths = [
-    "fachlogik/tests", "plattform/tests", "steuerung/tests", "agent/tests", "simulation/tests", "tests",
+    "fachlogik/tests", "plattform/tests", "steuerung/tests", "schnittstelle/tests", "agent/tests",
+    "simulation/tests", "tests",
 ]
 
 # Welches Paket welches kennen darf. Die Pipeline bricht ab, wenn eine Regel verletzt ist.
@@ -88,16 +90,22 @@ root_packages = [
     "pruefdaten_fachlogik",
     "pruefdaten_plattform",
     "pruefdaten_steuerung",
+    "pruefdaten_schnittstelle",
     "pruefdaten_agent",
     "pruefdaten_datenbank",
     "pruefdaten_simulation",
 ]
 
 [[tool.importlinter.contracts]]
-name = "Die Steuerung stösst an, niemand hängt von ihr ab"
+name = "Steuerung und Schnittstelle stehen oben, niemand hängt von ihnen ab"
 type = "forbidden"
 source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_datenbank", "pruefdaten_simulation"]
-forbidden_modules = ["pruefdaten_steuerung"]
+forbidden_modules = ["pruefdaten_steuerung", "pruefdaten_schnittstelle"]
+
+[[tool.importlinter.contracts]]
+name = "Steuerung und Schnittstelle kennen einander nicht"
+type = "independence"
+modules = ["pruefdaten_steuerung", "pruefdaten_schnittstelle"]
 
 [[tool.importlinter.contracts]]
 name = "Die Fachlogik kennt weder Plattform noch Datenbank"
@@ -109,7 +117,7 @@ forbidden_modules = ["pruefdaten_plattform", "pruefdaten_agent", "pruefdaten_dat
 name = "Der Übergabedienst steht für sich"
 type = "forbidden"
 source_modules = ["pruefdaten_agent"]
-forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_datenbank", "pruefdaten_simulation"]
+forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_schnittstelle", "pruefdaten_datenbank", "pruefdaten_simulation"]
 
 [[tool.importlinter.contracts]]
 name = "Die Plattform kennt den Übergabedienst nicht"
@@ -126,9 +134,12 @@ forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten
 [[tool.importlinter.contracts]]
 name = "Nichts hängt am simulierten Prüfstand"
 type = "forbidden"
-source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_agent", "pruefdaten_datenbank"]
+source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_schnittstelle", "pruefdaten_agent", "pruefdaten_datenbank"]
 forbidden_modules = ["pruefdaten_simulation"]
 
 [tool.coverage.run]
-source = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_agent", "pruefdaten_simulation"]
+source = [
+    "pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_schnittstelle",
+    "pruefdaten_agent", "pruefdaten_simulation",
+]
 branch = true
