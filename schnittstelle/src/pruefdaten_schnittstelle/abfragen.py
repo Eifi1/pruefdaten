@@ -29,7 +29,14 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_fachlogik.verzeichnis import KANAELE, KLASSIERUNGEN
-from pruefdaten_plattform import LEBENSZEICHEN, MELDUNGEN, QUITTUNG, VORSCHAU, regeln
+from pruefdaten_plattform import (
+    LEBENSZEICHEN,
+    MELDUNGEN,
+    QUITTUNG,
+    VORSCHAU,
+    regeln,
+    schluessel_entscheid,
+)
 from pruefdaten_plattform.einheiten import UMRECHNUNG
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_schnittstelle import modelle as m
@@ -611,8 +618,17 @@ def liegen_geblieben(speicher: Speicher) -> list[m.LiegenGeblieben]:
         if roh is None:
             continue
         inhalt = json.loads(roh)
-        if inhalt.get("art") == "liegen_geblieben" and not inhalt.get("erledigt"):
-            meldungen.append(m.LiegenGeblieben.model_validate(inhalt))
+        if inhalt.get("art") != "liegen_geblieben" or inhalt.get("erledigt"):
+            continue
+        entscheid = speicher.lies(schluessel_entscheid(inhalt["pruefstand"], inhalt["datei"]))
+        if entscheid is not None:
+            gewaehlt = json.loads(entscheid)
+            inhalt |= {
+                "entscheid": gewaehlt.get("entscheid"),
+                "entschieden_von": gewaehlt.get("wer"),
+                "entschieden_am": gewaehlt.get("zeit"),
+            }
+        meldungen.append(m.LiegenGeblieben.model_validate(inhalt))
     return meldungen
 
 
@@ -623,6 +639,113 @@ def abgleiche(sitzung: Session, anzahl: int) -> list[m.AbgleichAus]:
             select(Abgleichslauf).order_by(Abgleichslauf.id.desc()).limit(anzahl)
         )
     ]
+
+
+OHNE_KONTAKT_S = 3600  # so lange darf ein Messrechner schweigen
+ABGLEICH_FAELLIG_S = 3600
+
+
+def _meldungen(s: m.Stand, quarantaene: list[Datei]) -> list[m.Meldung]:
+    """Wo jemand hinsehen muss, und wer. Fachliches geht an pruefen, Technisches an verwaltung."""
+    meldungen = [
+        m.Meldung(
+            art="quarantaene",
+            zustaendig="pruefen",
+            text=f"{d.schluessel.rsplit('/', 1)[-1]}: {d.quarantaene_grund}",
+            verweis=f"/dateien/{d.id}",
+            seit=d.eingegangen_am,
+        )
+        for d in quarantaene
+    ]
+    meldungen += [
+        m.Meldung(
+            art="liegen_geblieben",
+            zustaendig="pruefen",
+            text=f"{g.pruefstand}: {g.datei} ist liegen geblieben, übergeben oder verwerfen?",
+            verweis="/",
+            seit=g.gemeldet_am,
+        )
+        for g in s.liegen_geblieben
+        if g.entscheid is None
+    ]
+    meldungen += [
+        m.Meldung(
+            art="fehlgeschlagen",
+            zustaendig="verwaltung",
+            text=f"{f.schluessel.rsplit('/', 1)[-1]}: {f.fehler}",
+            verweis=f"/dateien/{f.datei_id}",
+            seit=f.fehler_am,
+        )
+        for f in s.fehlgeschlagen
+    ]
+    for rechner in s.messrechner:
+        alter = (
+            (s.zeit - rechner.letzter_kontakt).total_seconds() if rechner.letzter_kontakt else None
+        )
+        if alter is None or alter > OHNE_KONTAKT_S:
+            meldungen.append(
+                m.Meldung(
+                    art="messrechner",
+                    zustaendig="verwaltung",
+                    text=f"Der Messrechner von {rechner.pruefstand} meldet sich nicht",
+                    verweis="/",
+                    seit=rechner.letzter_kontakt,
+                )
+            )
+    if s.mit_loeschvermerk:
+        meldungen.append(
+            m.Meldung(
+                art="fehlt_im_speicher",
+                zustaendig="verwaltung",
+                text=f"{s.mit_loeschvermerk} verbuchte Dateien fehlen im Speicher",
+                verweis="/dateien?status=geloescht",
+                seit=None,
+            )
+        )
+    abgleich = s.letzter_abgleich
+    if abgleich is None or (s.zeit - abgleich.zeit).total_seconds() > ABGLEICH_FAELLIG_S:
+        meldungen.append(
+            m.Meldung(
+                art="abgleich",
+                zustaendig="verwaltung",
+                text="Der Abgleich ist seit über einer Stunde nicht gelaufen. Läuft die Steuerung?",
+                verweis="/",
+                seit=abgleich.zeit if abgleich else None,
+            )
+        )
+    if not s.version_freigegeben and s.dateien.get("geprueft", 0) > 0:
+        meldungen.append(
+            m.Meldung(
+                art="freigabe",
+                zustaendig="fachverantwortung",
+                text=f"Rechenvorschrift {s.installierte_version} ist nicht freigegeben",
+                verweis="/rechenvorschriften",
+                seit=None,
+            )
+        )
+    return meldungen
+
+
+def ueberwachung(s: m.Stand) -> m.Ueberwachung:
+    alter = [
+        (s.zeit - r.letzter_kontakt).total_seconds() for r in s.messrechner if r.letzter_kontakt
+    ]
+    stumm = len(s.messrechner) - len(alter) + sum(1 for a in alter if a > OHNE_KONTAKT_S)
+    abgleich = s.letzter_abgleich
+    return m.Ueberwachung(
+        zeit=s.zeit,
+        messrechner=len(s.messrechner),
+        messrechner_ohne_kontakt=stumm,
+        aeltester_kontakt_s=max(alter, default=None),
+        rueckstau=s.rueckstau,
+        quarantaene=s.dateien.get("quarantaene", 0),
+        fehlgeschlagen=len(s.fehlgeschlagen),
+        liegen_geblieben=len(s.liegen_geblieben),
+        fehlt_im_speicher=s.mit_loeschvermerk,
+        belegt_byte=s.belegt_byte,
+        letzter_abgleich_s=(s.zeit - abgleich.zeit).total_seconds() if abgleich else None,
+        installierte_version_freigegeben=s.version_freigegeben,
+    )
 
 
 def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
@@ -649,7 +772,7 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
     ]
     letzte = abgleiche(sitzung, 1)
     vorschrift = sitzung.get(Vorschrift, VERSION)
-    return m.Stand(
+    ergebnis = m.Stand(
         zeit=datetime.now(UTC),
         dateien=je_status,
         mit_loeschvermerk=sitzung.scalars(
@@ -663,12 +786,23 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
         fehlgeschlagen=fehlgeschlagen,
         messrechner=messrechner(sitzung, speicher),
         liegen_geblieben=liegen_geblieben(speicher),
+        meldungen=[],
         letzter_abgleich=letzte[0] if letzte else None,
         belegt_byte=sitzung.scalars(select(func.coalesce(func.sum(Fassung.groesse_byte), 0))).one(),
         installierte_version=VERSION,
         version_freigegeben=bool(vorschrift and vorschrift.freigegeben_am),
         nicht_nachgerechnet=_nicht_nachgerechnet(sitzung),
     )
+    quarantaene = list(
+        sitzung.scalars(
+            select(Datei)
+            .where(Datei.status == "quarantaene", ~Datei.deleted)
+            .order_by(Datei.eingegangen_am.desc())
+            .limit(50)
+        )
+    )
+    ergebnis.meldungen = _meldungen(ergebnis, quarantaene)
+    return ergebnis
 
 
 def pruefstaende(sitzung: Session) -> list[m.PruefstandAus]:

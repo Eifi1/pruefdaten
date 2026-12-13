@@ -1,6 +1,7 @@
 """Was die Schnittstelle antwortet. Aus diesen Modellen entstehen die Typen der Oberfläche."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -234,6 +235,43 @@ class LiegenGeblieben(BaseModel):
     groesse_byte: int
     letzte_aenderung: datetime
     gemeldet_am: datetime
+    # Der Entscheid des Labors, solange der Messrechner ihn noch nicht ausgeführt hat
+    entscheid: str | None = None
+    entschieden_von: str | None = None
+    entschieden_am: datetime | None = None
+
+
+class Entscheid(BaseModel):
+    pruefstand: str
+    datei: str
+    entscheid: Literal["uebergeben", "verwerfen"]
+
+
+class Meldung(BaseModel):
+    """Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert."""
+
+    art: str
+    zustaendig: str  # die Rolle, an die die Meldung geht
+    text: str
+    verweis: str  # Seite der Oberfläche, auf der sich die Sache klären lässt
+    seit: datetime | None
+
+
+class Ueberwachung(BaseModel):
+    """Die Grössen für die Überwachung der IT, je eine Zahl."""
+
+    zeit: datetime
+    messrechner: int
+    messrechner_ohne_kontakt: int  # länger als eine Stunde kein Lebenszeichen
+    aeltester_kontakt_s: float | None
+    rueckstau: int
+    quarantaene: int
+    fehlgeschlagen: int
+    liegen_geblieben: int
+    fehlt_im_speicher: int
+    belegt_byte: int
+    letzter_abgleich_s: float | None  # so lange ist der letzte Abgleich her
+    installierte_version_freigegeben: bool
 
 
 class Fehlgeschlagen(BaseModel):
@@ -263,6 +301,7 @@ class Stand(BaseModel):
     fehlgeschlagen: list[Fehlgeschlagen]
     messrechner: list[Messrechner]
     liegen_geblieben: list[LiegenGeblieben]
+    meldungen: list[Meldung]
     letzter_abgleich: AbgleichAus | None
     belegt_byte: int  # alle Fassungen aller Messdateien
     installierte_version: str

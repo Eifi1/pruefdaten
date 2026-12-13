@@ -17,10 +17,13 @@ GROESSTE_DATEI_BYTE = 4 * 1024**3
 
 
 class Speicher(Protocol):
-    def lege_ab(self, schluessel: str, pfad: Path, sha256: str) -> str:
+    def lege_ab(
+        self, schluessel: str, pfad: Path, sha256: str, merkmale: dict[str, str] | None = None
+    ) -> str:
         """Lädt die Datei hoch und gibt die Kennung der Fassung zurück.
 
-        Der Speicher muss ablehnen, wenn der Inhalt nicht zur Prüfsumme passt.
+        Der Speicher muss ablehnen, wenn der Inhalt nicht zur Prüfsumme passt. Die Merkmale
+        hängen am Objekt und sagen der Plattform etwa, dass der Lauf abgebrochen ist.
         """
         ...
 
@@ -43,7 +46,9 @@ class S3Speicher:
             config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
         )
 
-    def lege_ab(self, schluessel: str, pfad: Path, sha256: str) -> str:
+    def lege_ab(
+        self, schluessel: str, pfad: Path, sha256: str, merkmale: dict[str, str] | None = None
+    ) -> str:
         if pfad.stat().st_size > GROESSTE_DATEI_BYTE:
             raise ValueError(f"{pfad.name} ist grösser als 4 GB und geht nicht in einem Stück hoch")
         with pfad.open("rb") as inhalt:
@@ -52,7 +57,7 @@ class S3Speicher:
                 Key=schluessel,
                 Body=inhalt,
                 ChecksumSHA256=base64.b64encode(bytes.fromhex(sha256)).decode(),
-                Metadata={"sha256": sha256},
+                Metadata={"sha256": sha256, **(merkmale or {})},
             )
         return antwort.get("VersionId", "")
 

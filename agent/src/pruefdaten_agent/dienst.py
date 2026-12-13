@@ -4,7 +4,8 @@
   2. Quittungen der Plattform abholen
   3. Quittierte Dateien nach der Frist lokal löschen, bei Platzmangel früher
   4. Liegen gebliebene vorläufige Dateien melden
-  5. Lebenszeichen hinterlassen
+  5. Entscheide des Labors zu gemeldeten Dateien ausführen
+  6. Lebenszeichen hinterlassen
 
 Gelöscht wird nur, was quittiert ist und noch denselben Inhalt hat wie beim Hochladen.
 """
@@ -18,10 +19,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pruefdaten_agent import (
+    ABGEBROCHEN,
     LEBENSZEICHEN,
-    MELDUNGEN,
     ROHDATEN,
+    UEBERGEBEN,
+    VERWERFEN,
     VORLAEUFIG,
+    schluessel_entscheid,
+    schluessel_meldung,
     schluessel_quittung,
 )
 from pruefdaten_agent.einstellung import Einstellung
@@ -36,6 +41,7 @@ class Bericht:
     bestaetigt: list[str] = field(default_factory=list)
     geloescht: list[str] = field(default_factory=list)
     gemeldet: list[str] = field(default_factory=list)
+    entschieden: dict[str, str] = field(default_factory=dict)  # Datei -> ausgeführter Entscheid
     fehler: dict[str, str] = field(default_factory=dict)
 
 
@@ -71,6 +77,7 @@ class Uebergabe:
         self._quittungen(jetzt, bericht)
         self._loeschen(jetzt, bericht)
         self._vorlaeufige_melden(jetzt, bericht)
+        self._entscheide(jetzt, bericht)
         self._lebenszeichen(jetzt)
         return bericht
 
@@ -179,14 +186,64 @@ class Uebergabe:
                 gemeldet_am=jetzt.isoformat(),
             )
             try:
-                self.speicher.schreibe(f"{MELDUNGEN}/{self.e.pruefstand}/{name}.json", meldung)
+                self.speicher.schreibe(schluessel_meldung(self.e.pruefstand, name), meldung)
             except Exception as fehler:
                 bericht.fehler[name] = f"{type(fehler).__name__}: {fehler}"
                 continue
             self.journal.gemeldet(name, stand.st_mtime_ns, jetzt)
             bericht.gemeldet.append(name)
 
-    # --- 5. Lebenszeichen ----------------------------------------------------------------
+    # --- 5. Entscheide des Labors --------------------------------------------------------
+
+    def _entscheide(self, jetzt: datetime, bericht: Bericht) -> None:
+        """Führt aus, was das Labor zu einer gemeldeten Datei entschieden hat.
+
+        Übergeben: Die Datei geht unter ihrem endgültigen Namen in den Speicher, mit dem
+        Merkmal «abgebrochen». Gelöscht wird sie danach wie jede andere, also erst nach
+        Quittung und Frist. Verwerfen: Die Datei wird lokal gelöscht.
+        """
+        for pfad in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG)):
+            stand = pfad.stat()
+            name = self._name(pfad)
+            if not self.journal.schon_gemeldet(name, stand.st_mtime_ns):
+                continue  # nicht gemeldet oder seither geändert: Der Lauf lebt vielleicht noch
+            if self.journal.letzter(name) is not None:
+                continue  # schon übergeben, wartet auf Quittung und Frist
+            try:
+                roh = self.speicher.lies(schluessel_entscheid(self.e.pruefstand, name))
+                if roh is None:
+                    continue
+                entscheid = json.loads(roh)
+                art = entscheid.get("entscheid")
+                if art == UEBERGEBEN:
+                    summe = sha256(pfad)
+                    schluessel = self._neuer_schluessel(
+                        name.removesuffix(VORLAEUFIG), stand.st_mtime
+                    )
+                    fassung = self.speicher.lege_ab(schluessel, pfad, summe, {ABGEBROCHEN: "ja"})
+                    self.journal.trage_ein(
+                        name, schluessel, summe, stand.st_size, stand.st_mtime_ns, fassung, jetzt
+                    )
+                elif art == VERWERFEN:
+                    pfad.unlink()
+                else:
+                    continue
+                # Die Meldung bleibt stehen und trägt jetzt, was aus ihr geworden ist
+                bisher = self.speicher.lies(schluessel_meldung(self.e.pruefstand, name))
+                erledigt = _als_json(
+                    **(json.loads(bisher) if bisher else {}),
+                    erledigt=True,
+                    entscheid=art,
+                    entschieden_von=entscheid.get("wer"),
+                    ausgefuehrt_am=jetzt.isoformat(),
+                )
+                self.speicher.schreibe(schluessel_meldung(self.e.pruefstand, name), erledigt)
+            except Exception as fehler:
+                bericht.fehler[name] = f"{type(fehler).__name__}: {fehler}"
+                continue
+            bericht.entschieden[name] = art
+
+    # --- 6. Lebenszeichen ----------------------------------------------------------------
 
     def _lebenszeichen(self, jetzt: datetime) -> None:
         zeichen = _als_json(

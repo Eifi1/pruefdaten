@@ -30,8 +30,13 @@ def test_regeln_kennen_die_kanaele_des_simulierten_pruefstands(programm: str) ->
 
 def test_uebergabedienst_und_plattform_meinen_dieselbe_ablage(tmp_path: Path) -> None:
     """Beide Pakete kennen einander nicht. Die Ablage im Speicher ist ihre Abmachung."""
-    for ablage in ("ROHDATEN", "QUITTUNG", "MELDUNGEN", "LEBENSZEICHEN"):
+    gemeinsam = ("ROHDATEN", "QUITTUNG", "MELDUNGEN", "LEBENSZEICHEN", "ENTSCHEIDE")
+    for ablage in (*gemeinsam, "UEBERGEBEN", "VERWERFEN", "ABGEBROCHEN"):
         assert getattr(pruefdaten_agent, ablage) == getattr(pruefdaten_plattform, ablage)
+    for schluessel in ("schluessel_meldung", "schluessel_entscheid"):
+        assert getattr(pruefdaten_agent, schluessel)("P1", "a.tdms.tmp") == getattr(
+            pruefdaten_plattform, schluessel
+        )("P1", "a.tdms.tmp")
     assert pruefdaten_agent.schluessel_quittung(
         "rohdaten/P1/x.tdms", "ab12"
     ) == pruefdaten_plattform.schluessel_quittung("rohdaten/P1/x.tdms", "ab12")

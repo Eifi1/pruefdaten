@@ -307,6 +307,11 @@ def test_stand_zeigt_messrechner_fehler_und_abgleich(welt: Welt, messrechner: Me
     assert [(g["pruefstand"], g["datei"]) for g in s["liegen_geblieben"]] == [
         ("P1", "P1-V001_0009.tdms.tmp")
     ]
+    assert {m["art"]: m["zustaendig"] for m in s["meldungen"]} == {
+        "quarantaene": "pruefen",
+        "liegen_geblieben": "pruefen",
+        "messrechner": "verwaltung",  # P4 hat sich nie gemeldet
+    }
     assert s["letzter_abgleich"]["id"] == lauf["id"]
     assert s["belegt_byte"] > sum(len(inhalt) for inhalt in welt.inhalt.values())
     assert (s["installierte_version"], s["version_freigegeben"]) == (VERSION, True)

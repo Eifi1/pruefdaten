@@ -5,6 +5,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Chip,
   StatTile,
   StatusDot,
   Table,
@@ -15,7 +16,7 @@ import {
   TableRow,
 } from "@eifi1/ui-kit";
 
-import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
+import { useAbfrage, useAusloesen, useIch, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
 import { ganz, groesse, vor, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
@@ -158,7 +159,67 @@ function Hinweise({ s }: { s: StandDaten }) {
   );
 }
 
+const ROLLE: Record<string, string> = {
+  pruefen: "Prüfen",
+  fachverantwortung: "Fachverantwortung",
+  verwaltung: "Verwaltung",
+};
+
+/** Was zu klären ist, mit der Rolle, an die es geht. Die eigenen Meldungen stehen oben. */
+function Meldungen({ s }: { s: StandDaten }) {
+  const ich = useIch();
+  const meine = new Set(ich.data?.rollen ?? []);
+  if (s.meldungen.length === 0) {
+    return (
+      <AlertBanner tone="success" variant="inline">
+        Keine offenen Meldungen.
+      </AlertBanner>
+    );
+  }
+  const sortiert = [...s.meldungen].sort((a, b) => Number(meine.has(b.zustaendig)) - Number(meine.has(a.zustaendig)));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2">Meldungen</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Table density="compact" aria-label="Offene Meldungen">
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Zuständig</TableHeaderCell>
+              <TableHeaderCell>Meldung</TableHeaderCell>
+              <TableHeaderCell>Seit</TableHeaderCell>
+              <TableHeaderCell />
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {sortiert.map((m, i) => (
+              <TableRow key={i}>
+                <TableCell>
+                  <Chip size="sm" tone={meine.has(m.zustaendig) ? "warning" : "neutral"}>
+                    {ROLLE[m.zustaendig] ?? m.zustaendig}
+                  </Chip>
+                </TableCell>
+                <TableCell>{m.text}</TableCell>
+                <TableCell>{m.seit ? zeit(m.seit) : "–"}</TableCell>
+                <TableCell align="end">{m.verweis === "/" ? null : <Verweis zu={m.verweis}>ansehen</Verweis>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+const ENTSCHEID: Record<string, string> = { uebergeben: "als abgebrochen übergeben", verwerfen: "verwerfen" };
+
 function LiegenGeblieben({ s }: { s: StandDaten }) {
+  const rolle = useRolle("pruefen");
+  const entscheide = useAusloesen<Schemas["LiegenGeblieben"][], Schemas["Entscheid"]>(
+    () => "/api/liegen-geblieben/entscheid",
+    (entscheid) => entscheid,
+  );
   if (s.liegen_geblieben.length === 0) return null;
   return (
     <Card tone="warning">
@@ -167,9 +228,12 @@ function LiegenGeblieben({ s }: { s: StandDaten }) {
       </CardHeader>
       <CardContent>
         <p className="mb-3 text-sm">
-          Diese vorläufigen Dateien haben sich seit über einem Tag nicht geändert. Der Lauf ist vermutlich
-          abgebrochen.
+          Diese vorläufigen Dateien haben sich seit über einem Tag nicht geändert, der Lauf ist vermutlich
+          abgebrochen. Übergeben heisst: Die Datei kommt als abgebrochen in den Speicher, ohne Kennwerte.
+          Verwerfen heisst: Der Messrechner löscht sie. Er führt den Entscheid bei seinem nächsten
+          Durchlauf aus.
         </p>
+        {entscheide.error ? <AlertBanner tone="danger">{entscheide.error.message}</AlertBanner> : null}
         <Table density="compact" aria-label="Liegen gebliebene vorläufige Dateien">
           <TableHead>
             <TableRow>
@@ -177,6 +241,7 @@ function LiegenGeblieben({ s }: { s: StandDaten }) {
               <TableHeaderCell>Datei</TableHeaderCell>
               <TableHeaderCell numeric>Grösse</TableHeaderCell>
               <TableHeaderCell>Letzte Änderung</TableHeaderCell>
+              <TableHeaderCell>Entscheid</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -186,6 +251,30 @@ function LiegenGeblieben({ s }: { s: StandDaten }) {
                 <TableCell>{g.datei}</TableCell>
                 <TableCell numeric>{groesse(g.groesse_byte)}</TableCell>
                 <TableCell>{zeit(g.letzte_aenderung)}</TableCell>
+                <TableCell>
+                  {g.entscheid ? (
+                    <span>
+                      {ENTSCHEID[g.entscheid] ?? g.entscheid}, entschieden von {g.entschieden_von}. Wartet auf
+                      den Messrechner.
+                    </span>
+                  ) : (
+                    <span className="flex flex-wrap gap-2">
+                      {(["uebergeben", "verwerfen"] as const).map((entscheid) => (
+                        <Button
+                          key={entscheid}
+                          variant="secondary"
+                          size="sm"
+                          pending={entscheide.isPending}
+                          disabled={!rolle.darf}
+                          disabledReason={rolle.grund}
+                          onClick={() => entscheide.mutate({ pruefstand: g.pruefstand, datei: g.datei, entscheid })}
+                        >
+                          {entscheid === "uebergeben" ? "Als abgebrochen übergeben" : "Verwerfen"}
+                        </Button>
+                      ))}
+                    </span>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -239,8 +328,9 @@ export function Stand() {
           <>
             <Hinweise s={s} />
             <Kacheln s={s} />
-            <Fehlgeschlagen s={s} />
+            <Meldungen s={s} />
             <LiegenGeblieben s={s} />
+            <Fehlgeschlagen s={s} />
             <div className="grid gap-4 lg:grid-cols-2">
               <Messrechner s={s} />
               <Abgleich s={s} />

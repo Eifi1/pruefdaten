@@ -1,6 +1,6 @@
 # Derselbe Befehl läuft lokal und in der Pipeline: make pruefen
 
-.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen
+.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen sicherung wiederherstellung-probe
 
 einrichten:
 	uv sync --all-packages
@@ -51,6 +51,13 @@ speicherpruefung: einrichten
 # Schema der lokalen Datenbank auf den neuesten Stand bringen
 migrieren: einrichten
 	uv run datenbank-migrieren
+
+# Datenbank sichern, und die jüngste Sicherung zur Probe in eine leere Datenbank einspielen
+sicherung: einrichten
+	uv run python infra/sicherung.py sichern
+
+wiederherstellung-probe: einrichten
+	uv run python infra/sicherung.py proben
 
 # Migrationen hin und zurück, Bedingungen der Buchführung, Sichten. Braucht make umgebung.
 datenbanktests: einrichten

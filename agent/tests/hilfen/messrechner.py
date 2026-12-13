@@ -20,15 +20,19 @@ class Nachbildung:
 
     def __init__(self) -> None:
         self.fassungen: dict[str, list[bytes]] = {}
+        self.merkmale: dict[str, dict[str, str]] = {}
         self.gestoert = False
 
-    def lege_ab(self, schluessel: str, pfad: Path, sha256: str) -> str:
+    def lege_ab(
+        self, schluessel: str, pfad: Path, sha256: str, merkmale: dict[str, str] | None = None
+    ) -> str:
         if self.gestoert:
             raise ConnectionError("Speicher nicht erreichbar")
         inhalt = pfad.read_bytes()
         if hashlib.sha256(inhalt).hexdigest() != sha256:
             raise ValueError("Prüfsumme passt nicht zum Inhalt")
         self.fassungen.setdefault(schluessel, []).append(inhalt)
+        self.merkmale[schluessel] = merkmale or {}
         return f"v{len(self.fassungen[schluessel])}"
 
     def schreibe(self, schluessel: str, inhalt: bytes) -> None:

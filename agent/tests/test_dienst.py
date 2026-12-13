@@ -163,6 +163,83 @@ def test_liegen_gebliebene_vorlaeufige_datei_wird_einmal_gemeldet(rechner: Messr
     assert rechner.lokal() == ["P1-V001_0003.tdms.tmp"]  # und nicht gelöscht
 
 
+def entscheide(rechner: Messrechner, datei: str, entscheid: str) -> None:
+    """Was die Schnittstelle ablegt, wenn das Labor entschieden hat."""
+    inhalt = json.dumps({"entscheid": entscheid, "wer": "Paul Prüfer"}).encode()
+    rechner.speicher.schreibe(f"entscheide/P1/{datei}.json", inhalt)
+
+
+def test_als_abgebrochen_uebergeben(rechner: Messrechner) -> None:
+    abgebrochen = "P1-V001_0003.tdms.tmp"
+    rechner.schreibe(abgebrochen, b"halber Lauf")
+    rechner.dienst.durchlauf(spaeter(hours=25))  # meldet die Datei
+
+    entscheide(rechner, abgebrochen, "uebergeben")
+    bericht = rechner.dienst.durchlauf(spaeter(hours=26))
+
+    assert bericht.entschieden == {abgebrochen: "uebergeben"}
+    # Unter dem endgültigen Namen, gekennzeichnet, damit die Plattform keine Kennwerte rechnet
+    ziel = "rohdaten/P1/2026/03/04/P1-V001_0003.tdms"
+    assert rechner.speicher.rohdaten() == [ziel]
+    assert rechner.speicher.merkmale[ziel] == {"abgebrochen": "ja"}
+    assert rechner.lokal() == [abgebrochen]  # lokal bleibt sie bis Quittung und Frist
+    meldung = json.loads(rechner.speicher.lies(f"meldungen/P1/{abgebrochen}.json") or b"{}")
+    assert (meldung["erledigt"], meldung["entscheid"], meldung["entschieden_von"]) == (
+        True,
+        "uebergeben",
+        "Paul Prüfer",
+    )
+    assert meldung["gemeldet_am"] == spaeter(hours=25).isoformat()  # die Meldung bleibt dieselbe
+
+    # Nicht noch einmal, und danach wie jede übergebene Datei
+    assert rechner.dienst.durchlauf(spaeter(hours=27)).entschieden == {}
+    assert len(rechner.speicher.fassungen[ziel]) == 1
+    rechner.quittiere(ziel, b"halber Lauf")
+    assert rechner.dienst.durchlauf(spaeter(hours=28)).bestaetigt == [abgebrochen]
+    assert rechner.dienst.durchlauf(spaeter(days=20)).geloescht == [abgebrochen]
+    assert rechner.lokal() == []
+
+
+def test_verwerfen_loescht_die_abgebrochene_datei(rechner: Messrechner) -> None:
+    abgebrochen = "P1-V001_0003.tdms.tmp"
+    rechner.schreibe(abgebrochen, b"halber Lauf")
+    rechner.dienst.durchlauf(spaeter(hours=25))
+
+    entscheide(rechner, abgebrochen, "verwerfen")
+    bericht = rechner.dienst.durchlauf(spaeter(hours=26))
+
+    assert bericht.entschieden == {abgebrochen: "verwerfen"}
+    assert rechner.lokal() == []
+    assert rechner.speicher.rohdaten() == []
+    meldung = json.loads(rechner.speicher.lies(f"meldungen/P1/{abgebrochen}.json") or b"{}")
+    assert (meldung["erledigt"], meldung["entscheid"]) == (True, "verwerfen")
+
+
+def test_entscheid_gilt_nicht_fuer_einen_lauf_der_weiterschreibt(rechner: Messrechner) -> None:
+    """Die Datei wurde gemeldet, danach hat das Messprogramm doch weitergeschrieben."""
+    abgebrochen = "P1-V001_0003.tdms.tmp"
+    rechner.schreibe(abgebrochen, b"halber Lauf")
+    rechner.dienst.durchlauf(spaeter(hours=25))
+    entscheide(rechner, abgebrochen, "verwerfen")
+
+    rechner.schreibe(abgebrochen, b"halber Lauf und mehr", wann=spaeter(hours=25, minutes=30))
+    bericht = rechner.dienst.durchlauf(spaeter(hours=26))
+
+    assert bericht.entschieden == {}
+    assert rechner.lokal() == [abgebrochen]
+
+
+def test_unbekannter_entscheid_tut_nichts(rechner: Messrechner) -> None:
+    abgebrochen = "P1-V001_0003.tdms.tmp"
+    rechner.schreibe(abgebrochen, b"halber Lauf")
+    rechner.dienst.durchlauf(spaeter(hours=25))
+
+    entscheide(rechner, abgebrochen, "irgendwas")
+
+    assert rechner.dienst.durchlauf(spaeter(hours=26)).entschieden == {}
+    assert rechner.lokal() == [abgebrochen]
+
+
 def test_lebenszeichen_bei_jedem_durchlauf(rechner: Messrechner) -> None:
     rechner.schreibe(DATEI, b"Messdaten")
     rechner.dienst.durchlauf(MORGEN)

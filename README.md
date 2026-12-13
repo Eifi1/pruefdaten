@@ -36,7 +36,7 @@ Grundsätze:
 | 7 | Steuerung: Sensor, Wiederholung, Abgleich nach Zeitplan | fertig |
 | 8 | Schnittstelle mit vier Rollen | fertig |
 | 9 | Oberfläche | fertig |
-| 10 | Betrieb: Meldungen, Sicherung, Handbuch | offen |
+| 10 | Betrieb: Meldungen, Entscheid über abgebrochene Läufe, Sicherung, Handbuch | fertig |
 | 11 | Dokumentation | offen |
 
 ## Aufbau
@@ -132,8 +132,11 @@ uv run --env-file infra/lokal.env uebergabe agent/uebergabe.beispiel.toml       
 Für ein Messprogramm, das nicht unter `.tmp` schreibt, gibt es einen Ausweichweg: Eine
 Datei gilt erst als fertig, wenn sie sich eine Wartefrist lang nicht geändert hat.
 
-Nicht im Beispiel: die Einrichtung als Windows-Dienst, Dateien über 4 GB und das Ausführen
-des Entscheids zu einer liegen gebliebenen Datei (übergeben oder verwerfen).
+6. **Entscheide ausführen.** Zu einer gemeldeten `.tmp`-Datei entscheidet das Labor in der
+   Oberfläche: als abgebrochen übergeben oder verwerfen. Der Dienst holt den Entscheid aus
+   dem Speicher und führt ihn aus.
+
+Nicht im Beispiel: die Einrichtung als Windows-Dienst und Dateien über 4 GB.
 
 ## Plattform
 
@@ -267,7 +270,7 @@ Beschreibung steht unter http://localhost:9020/docs.
 | Rolle | Darf |
 |-------|------|
 | lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
-| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen |
+| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden |
 | fachverantwortung | Rechenvorschriften freigeben |
 | verwaltung | den Abgleich sofort auslösen |
 
@@ -283,6 +286,8 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/versuche/{id}/verlauf`, `/kollektiv` | Kennwerte je Lastzyklus, Kollektive zusammengezählt |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
 | `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
+| `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
+| `GET /api/ueberwachung` | die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT |
 
 Die Anmeldung über ein Firmenkonto ist nicht nachgebaut. In der lokalen Umgebung gibt es
 vier erfundene Personen mit je einem Kennwort, sie stehen in `infra/lokal.env`. Die
@@ -318,6 +323,20 @@ prüft, dass sie dazu passen.
 ```bash
 cd oberflaeche && npm install && npm run dev   # Entwicklung gegen die lokale Umgebung
 ```
+
+## Betrieb
+
+- **Meldungen.** Die Seite «Stand» nennt, wo jemand hinsehen muss, und die Rolle, an die
+  es geht: Fachliches an Prüfen, Technisches an die Verwaltung.
+- **Abgebrochene Läufe.** Eine `.tmp`-Datei, die sich 24 Stunden nicht ändert, wird
+  gemeldet. Das Labor entscheidet: als abgebrochen übergeben (Status «abgebrochen»,
+  Vorschau, keine Kennwerte) oder verwerfen.
+- **Sicherung.** `make sicherung` schreibt die Datenbank, `make wiederherstellung-probe`
+  spielt sie in eine leere Datenbank ein und vergleicht die Zahl der Zeilen je Tabelle.
+- **Wiederaufbau.** Geht die Datenbank verloren, bauen Abgleich und Auswertung die
+  Kennwerte aus dem Speicher neu auf. Ein Test prüft das.
+- **Handbuch.** [docs/betriebshandbuch.md](docs/betriebshandbuch.md) für die häufigsten
+  Störungen.
 
 ## Fachlogik
 

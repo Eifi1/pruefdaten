@@ -79,6 +79,8 @@ jobs:
         with:
           report: junit-umgebung.xml
           prefix: umgebungstests.
+      - name: Sicherung schreiben und zur Probe einspielen
+        run: make sicherung wiederherstellung-probe
       - name: Protokolle der Umgebung
         if: failure()
         run: docker compose -f infra/compose.yaml logs --tail 200

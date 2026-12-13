@@ -29,6 +29,7 @@ from pruefdaten_datenbank.modelle import (
     Pruefstand,
 )
 from pruefdaten_plattform import (
+    ABGEBROCHEN,
     PRUEFSTAND_UNBEKANNT,
     QUITTUNG,
     ROHDATEN,
@@ -141,6 +142,7 @@ def verbuche(
                 sha256=speicher.pruefsumme(schluessel, objekt.kennung),
                 groesse_byte=objekt.groesse_byte,
                 eingegangen_am=jetzt,
+                abgebrochen=speicher.merkmale(schluessel, objekt.kennung).get(ABGEBROCHEN) == "ja",
             )
             sitzung.add(neu)
             gebucht.append(neu)

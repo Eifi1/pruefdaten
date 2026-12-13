@@ -129,6 +129,8 @@ class Fassung(Basis):
     sha256: Mapped[str] = mapped_column(String(64))
     groesse_byte: Mapped[int] = mapped_column(BigInteger)
     eingegangen_am: Mapped[datetime] = _zeit(server_default=func.now())
+    # Der Lauf ist abgebrochen, das Labor hat die Datei trotzdem übergeben lassen
+    abgebrochen: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class Ereignis(Basis):

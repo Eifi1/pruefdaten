@@ -178,6 +178,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/liegen-geblieben/entscheid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entscheid
+         * @description Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.
+         *
+         *     Der Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten
+         *     Durchlauf aus: als abgebrochen übergeben oder lokal löschen.
+         */
+        post: operations["entscheid_api_liegen_geblieben_entscheid_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pruefstaende": {
         parameters: {
             query?: never;
@@ -260,6 +283,26 @@ export interface paths {
         };
         /** Stand */
         get: operations["stand_api_stand_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ueberwachung": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ueberwachung
+         * @description Die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT.
+         */
+        get: operations["ueberwachung_api_ueberwachung_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -475,6 +518,18 @@ export interface components {
             /** Versuch Id */
             versuch_id: number | null;
         };
+        /** Entscheid */
+        Entscheid: {
+            /** Datei */
+            datei: string;
+            /**
+             * Entscheid
+             * @enum {string}
+             */
+            entscheid: "uebergeben" | "verwerfen";
+            /** Pruefstand */
+            pruefstand: string;
+        };
         /** EreignisAus */
         EreignisAus: {
             /** Grund */
@@ -669,6 +724,12 @@ export interface components {
         LiegenGeblieben: {
             /** Datei */
             datei: string;
+            /** Entscheid */
+            entscheid?: string | null;
+            /** Entschieden Am */
+            entschieden_am?: string | null;
+            /** Entschieden Von */
+            entschieden_von?: string | null;
             /**
              * Gemeldet Am
              * Format: date-time
@@ -683,6 +744,22 @@ export interface components {
             letzte_aenderung: string;
             /** Pruefstand */
             pruefstand: string;
+        };
+        /**
+         * Meldung
+         * @description Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.
+         */
+        Meldung: {
+            /** Art */
+            art: string;
+            /** Seit */
+            seit: string | null;
+            /** Text */
+            text: string;
+            /** Verweis */
+            verweis: string;
+            /** Zustaendig */
+            zustaendig: string;
         };
         /** Messprogramm */
         Messprogramm: {
@@ -801,6 +878,8 @@ export interface components {
             letzter_abgleich: components["schemas"]["AbgleichAus"] | null;
             /** Liegen Geblieben */
             liegen_geblieben: components["schemas"]["LiegenGeblieben"][];
+            /** Meldungen */
+            meldungen: components["schemas"]["Meldung"][];
             /** Messrechner */
             messrechner: components["schemas"]["Messrechner"][];
             /** Mit Loeschvermerk */
@@ -811,6 +890,39 @@ export interface components {
             rueckstau: number;
             /** Version Freigegeben */
             version_freigegeben: boolean;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
+        };
+        /**
+         * Ueberwachung
+         * @description Die Grössen für die Überwachung der IT, je eine Zahl.
+         */
+        Ueberwachung: {
+            /** Aeltester Kontakt S */
+            aeltester_kontakt_s: number | null;
+            /** Belegt Byte */
+            belegt_byte: number;
+            /** Fehlgeschlagen */
+            fehlgeschlagen: number;
+            /** Fehlt Im Speicher */
+            fehlt_im_speicher: number;
+            /** Installierte Version Freigegeben */
+            installierte_version_freigegeben: boolean;
+            /** Letzter Abgleich S */
+            letzter_abgleich_s: number | null;
+            /** Liegen Geblieben */
+            liegen_geblieben: number;
+            /** Messrechner */
+            messrechner: number;
+            /** Messrechner Ohne Kontakt */
+            messrechner_ohne_kontakt: number;
+            /** Quarantaene */
+            quarantaene: number;
+            /** Rueckstau */
+            rueckstau: number;
             /**
              * Zeit
              * Format: date-time
@@ -1244,6 +1356,39 @@ export interface operations {
             };
         };
     };
+    entscheid_api_liegen_geblieben_entscheid_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Entscheid"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiegenGeblieben"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pruefstaende_api_pruefstaende_get: {
         parameters: {
             query?: never;
@@ -1355,6 +1500,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Stand"];
+                };
+            };
+        };
+    };
+    ueberwachung_api_ueberwachung_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ueberwachung"];
                 };
             };
         };

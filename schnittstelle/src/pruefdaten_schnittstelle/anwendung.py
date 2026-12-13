@@ -6,7 +6,9 @@ keine Anmeldung: Eine Meldung stösst nur an, verbucht wird der Stand des Speich
 """
 
 import functools
+import json
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
@@ -16,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.modelle import Datei
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
-from pruefdaten_plattform import eingang, schluessel_vorschau
+from pruefdaten_plattform import eingang, schluessel_entscheid, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.verarbeiten import stosse_an
@@ -92,6 +94,33 @@ def anwendung(
         """Gleicht jetzt ab, ohne auf den Zeitplan zu warten. Rolle: verwaltung."""
         abgleich(sitzungen, speicher, wer=person.name)
         return abfragen.abgleiche(s, 1)[0]
+
+    @api.get("/ueberwachung", tags=["Stand"])
+    def ueberwachung(s: Lesend) -> m.Ueberwachung:
+        """Die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT."""
+        return abfragen.ueberwachung(abfragen.stand(s, speicher))
+
+    @api.post("/liegen-geblieben/entscheid", tags=["Stand"])
+    def entscheid(person: Pruefend, angaben: m.Entscheid) -> list[m.LiegenGeblieben]:
+        """Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.
+
+        Der Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten
+        Durchlauf aus: als abgebrochen übergeben oder lokal löschen.
+        """
+        offen = abfragen.liegen_geblieben(speicher)
+        if not any((g.pruefstand, g.datei) == (angaben.pruefstand, angaben.datei) for g in offen):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Meldung gibt es nicht (mehr)")
+        speicher.schreibe(
+            schluessel_entscheid(angaben.pruefstand, angaben.datei),
+            json.dumps(
+                {
+                    "entscheid": angaben.entscheid,
+                    "wer": person.name,
+                    "zeit": datetime.now(UTC).isoformat(),
+                }
+            ).encode(),
+        )
+        return abfragen.liegen_geblieben(speicher)
 
     @api.get("/pruefstaende", tags=["Stand"])
     def pruefstaende(s: Lesend) -> list[m.PruefstandAus]:

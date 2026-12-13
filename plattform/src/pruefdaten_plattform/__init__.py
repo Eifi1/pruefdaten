@@ -16,6 +16,7 @@ der auf dem Messrechner läuft und dieses Paket nicht kennt.
   quittung/<Schlüssel der Messdatei>/<SHA-256>.json    nach dem Verbuchen
   vorschau/<Schlüssel der Messdatei>/<Fassung>.json    Hüllkurven je Kanal
   meldungen/<Prüfstand>/<Datei>.json                   liegen gebliebene vorläufige Dateien
+  entscheide/<Prüfstand>/<Datei>.json                  was das Labor dazu entschieden hat
   lebenszeichen/<Prüfstand>.json                       letzter Durchlauf des Übergabedienstes
 """
 
@@ -25,6 +26,10 @@ ROHDATEN = "rohdaten"
 QUITTUNG = "quittung"
 VORSCHAU = "vorschau"
 MELDUNGEN = "meldungen"
+ENTSCHEIDE = "entscheide"
+UEBERGEBEN, VERWERFEN = "uebergeben", "verwerfen"
+# Merkmal am Objekt einer Messdatei, deren Lauf abgebrochen ist
+ABGEBROCHEN = "abgebrochen"
 LEBENSZEICHEN = "lebenszeichen"
 PRUEFSTAND_UNBEKANNT = "unbekannt"
 
@@ -33,6 +38,14 @@ _AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}
 
 def schluessel_quittung(schluessel: str, sha256: str) -> str:
     return f"{QUITTUNG}/{schluessel}/{sha256}.json"
+
+
+def schluessel_meldung(pruefstand: str, datei: str) -> str:
+    return f"{MELDUNGEN}/{pruefstand}/{datei}.json"
+
+
+def schluessel_entscheid(pruefstand: str, datei: str) -> str:
+    return f"{ENTSCHEIDE}/{pruefstand}/{datei}.json"
 
 
 def schluessel_vorschau(schluessel: str, fassung: int) -> str:

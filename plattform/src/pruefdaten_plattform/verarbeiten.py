@@ -105,6 +105,42 @@ def _setze_status(sitzung: Session, datei: Datei, status: str, grund: str, jetzt
     datei.quarantaene_grund = grund if status == "quarantaene" else None
 
 
+def _halte_fest(
+    sitzung: Session,
+    datei: Datei,
+    befund: Untersuchung | Quarantaene,
+    abgebrochen: bool,
+    fassung: int,
+    version: str,
+    jetzt: datetime,
+) -> None:
+    """Schreibt das Ergebnis der Untersuchung in der Transaktion des Aufrufers."""
+    if abgebrochen:
+        # Ein abgebrochener Lauf wird zugeordnet, soweit die Datei lesbar ist. Kennwerte
+        # bekommt er nicht: Ein halber Lastzyklus würde den Verlauf verfälschen.
+        if befund.stammdaten is not None:
+            _ordne_zu(sitzung, datei, befund.stammdaten)
+        grund = "Als abgebrochen übergeben, keine Kennwerte"
+        if isinstance(befund, Quarantaene):
+            grund += f". {befund.grund}"
+        if datei.status != "abgebrochen":
+            _setze_status(sitzung, datei, "abgebrochen", grund, jetzt)
+        return
+    if isinstance(befund, Untersuchung):
+        versuch = _ordne_zu(sitzung, datei, befund.stammdaten)
+        try:
+            kennwerte.schreibe(sitzung, datei, versuch, fassung, version, befund.kennwerte)
+        except ValueError as fehler:
+            befund = Quarantaene(str(fehler))
+        else:
+            if datei.status != "geprueft":
+                _setze_status(sitzung, datei, "geprueft", f"Kennwerte mit Version {version}", jetzt)
+            return
+    elif befund.stammdaten is not None:
+        _ordne_zu(sitzung, datei, befund.stammdaten)
+    _setze_status(sitzung, datei, "quarantaene", befund.grund, jetzt)
+
+
 def _verarbeite(
     sitzungen: Sitzungen,
     speicher: Speicher,
@@ -118,6 +154,7 @@ def _verarbeite(
         if fassung is None or datei.deleted:
             raise LookupError(f"Zur Datei {datei_id} liegt keine Fassung im Speicher")
         schluessel, nummer, kennung = datei.schluessel, fassung.nummer, fassung.speicher_fassung
+        abgebrochen = fassung.abgebrochen
         pruefstand = sitzung.get_one(Pruefstand, datei.pruefstand_id).name
 
     with tempfile.TemporaryDirectory(prefix="pruefdaten-") as ordner:
@@ -134,18 +171,7 @@ def _verarbeite(
         aktuell = _gueltige_fassung(sitzung, datei_id)
         if aktuell is None or aktuell.nummer != nummer:
             return UEBERHOLT
-        if isinstance(befund, Untersuchung):
-            versuch = _ordne_zu(sitzung, datei, befund.stammdaten)
-            try:
-                kennwerte.schreibe(sitzung, datei, versuch, nummer, version, befund.kennwerte)
-            except ValueError as fehler:
-                befund = Quarantaene(str(fehler))
-        elif befund.stammdaten is not None:
-            _ordne_zu(sitzung, datei, befund.stammdaten)
-        if isinstance(befund, Quarantaene):
-            _setze_status(sitzung, datei, "quarantaene", befund.grund, jetzt)
-        elif datei.status != "geprueft":
-            _setze_status(sitzung, datei, "geprueft", f"Kennwerte mit Version {version}", jetzt)
+        _halte_fest(sitzung, datei, befund, abgebrochen, nummer, version, jetzt)
         datei.fehler, datei.fehler_am, datei.fehlversuche = None, None, 0
         return datei.status
 

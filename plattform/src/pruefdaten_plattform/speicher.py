@@ -40,6 +40,10 @@ class Speicher(Protocol):
         """SHA-256 der Fassung als Hexadezimalzahl."""
         ...
 
+    def merkmale(self, schluessel: str, kennung: str) -> dict[str, str]:
+        """Was der Absender der Fassung mitgegeben hat, etwa «abgebrochen»."""
+        ...
+
     def hole(self, schluessel: str, kennung: str, ziel: Path) -> None:
         """Lädt die Fassung in die Datei ziel."""
         ...
@@ -116,6 +120,10 @@ class S3Speicher:
         for stueck in inhalt.iter_chunks(1024 * 1024):
             summe.update(stueck)
         return summe.hexdigest()
+
+    def merkmale(self, schluessel: str, kennung: str) -> dict[str, str]:
+        kopf = self.s3.head_object(Bucket=self.bucket, Key=schluessel, VersionId=kennung)
+        return dict(kopf.get("Metadata", {}))
 
     def hole(self, schluessel: str, kennung: str, ziel: Path) -> None:
         self.s3.download_file(self.bucket, schluessel, str(ziel), ExtraArgs={"VersionId": kennung})

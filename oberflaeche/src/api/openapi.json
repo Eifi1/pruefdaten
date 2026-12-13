@@ -455,6 +455,33 @@
     "title": "Dateizeile",
     "type": "object"
    },
+   "Entscheid": {
+    "properties": {
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "entscheid": {
+      "enum": [
+       "uebergeben",
+       "verwerfen"
+      ],
+      "title": "Entscheid",
+      "type": "string"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pruefstand",
+     "datei",
+     "entscheid"
+    ],
+    "title": "Entscheid",
+    "type": "object"
+   },
    "EreignisAus": {
     "properties": {
      "grund": {
@@ -987,6 +1014,40 @@
       "title": "Datei",
       "type": "string"
      },
+     "entscheid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entscheid"
+     },
+     "entschieden_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entschieden Am"
+     },
+     "entschieden_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entschieden Von"
+     },
      "gemeldet_am": {
       "format": "date-time",
       "title": "Gemeldet Am",
@@ -1014,6 +1075,48 @@
      "gemeldet_am"
     ],
     "title": "LiegenGeblieben",
+    "type": "object"
+   },
+   "Meldung": {
+    "description": "Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.",
+    "properties": {
+     "art": {
+      "title": "Art",
+      "type": "string"
+     },
+     "seit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seit"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "verweis": {
+      "title": "Verweis",
+      "type": "string"
+     },
+     "zustaendig": {
+      "title": "Zustaendig",
+      "type": "string"
+     }
+    },
+    "required": [
+     "art",
+     "zustaendig",
+     "text",
+     "verweis",
+     "seit"
+    ],
+    "title": "Meldung",
     "type": "object"
    },
    "Messprogramm": {
@@ -1397,6 +1500,13 @@
       "title": "Liegen Geblieben",
       "type": "array"
      },
+     "meldungen": {
+      "items": {
+       "$ref": "#/components/schemas/Meldung"
+      },
+      "title": "Meldungen",
+      "type": "array"
+     },
      "messrechner": {
       "items": {
        "$ref": "#/components/schemas/Messrechner"
@@ -1434,6 +1544,7 @@
      "fehlgeschlagen",
      "messrechner",
      "liegen_geblieben",
+     "meldungen",
      "letzter_abgleich",
      "belegt_byte",
      "installierte_version",
@@ -1441,6 +1552,90 @@
      "nicht_nachgerechnet"
     ],
     "title": "Stand",
+    "type": "object"
+   },
+   "Ueberwachung": {
+    "description": "Die Grössen für die Überwachung der IT, je eine Zahl.",
+    "properties": {
+     "aeltester_kontakt_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aeltester Kontakt S"
+     },
+     "belegt_byte": {
+      "title": "Belegt Byte",
+      "type": "integer"
+     },
+     "fehlgeschlagen": {
+      "title": "Fehlgeschlagen",
+      "type": "integer"
+     },
+     "fehlt_im_speicher": {
+      "title": "Fehlt Im Speicher",
+      "type": "integer"
+     },
+     "installierte_version_freigegeben": {
+      "title": "Installierte Version Freigegeben",
+      "type": "boolean"
+     },
+     "letzter_abgleich_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Abgleich S"
+     },
+     "liegen_geblieben": {
+      "title": "Liegen Geblieben",
+      "type": "integer"
+     },
+     "messrechner": {
+      "title": "Messrechner",
+      "type": "integer"
+     },
+     "messrechner_ohne_kontakt": {
+      "title": "Messrechner Ohne Kontakt",
+      "type": "integer"
+     },
+     "quarantaene": {
+      "title": "Quarantaene",
+      "type": "integer"
+     },
+     "rueckstau": {
+      "title": "Rueckstau",
+      "type": "integer"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zeit",
+     "messrechner",
+     "messrechner_ohne_kontakt",
+     "aeltester_kontakt_s",
+     "rueckstau",
+     "quarantaene",
+     "fehlgeschlagen",
+     "liegen_geblieben",
+     "fehlt_im_speicher",
+     "belegt_byte",
+     "letzter_abgleich_s",
+     "installierte_version_freigegeben"
+    ],
+    "title": "Ueberwachung",
     "type": "object"
    },
    "Umrechnung": {
@@ -2467,6 +2662,57 @@
     ]
    }
   },
+  "/api/liegen-geblieben/entscheid": {
+   "post": {
+    "description": "Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.\n\nDer Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten\nDurchlauf aus: als abgebrochen übergeben oder lokal löschen.",
+    "operationId": "entscheid_api_liegen_geblieben_entscheid_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Entscheid"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LiegenGeblieben"
+         },
+         "title": "Response Entscheid Api Liegen Geblieben Entscheid Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Entscheid",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
   "/api/pruefstaende": {
    "get": {
     "operationId": "pruefstaende_api_pruefstaende_get",
@@ -2628,6 +2874,33 @@
      }
     ],
     "summary": "Stand",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/ueberwachung": {
+   "get": {
+    "description": "Die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT.",
+    "operationId": "ueberwachung_api_ueberwachung_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ueberwachung"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ueberwachung",
     "tags": [
      "Stand"
     ]

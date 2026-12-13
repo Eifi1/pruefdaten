@@ -21,6 +21,7 @@ def zeile(bericht: Bericht) -> str:
         f"{len(bericht.bestaetigt)} quittiert",
         f"{len(bericht.geloescht)} gelöscht",
         f"{len(bericht.gemeldet)} gemeldet",
+        f"{len(bericht.entschieden)} Entscheide ausgeführt",
     ]
     fehler = "".join(f"\n  Fehler bei {name}: {text}" for name, text in bericht.fehler.items())
     return ", ".join(teile) + fehler

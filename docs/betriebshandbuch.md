@@ -1,0 +1,180 @@
+# Betriebshandbuch
+
+Für die Störungen, die am häufigsten vorkommen: woran man sie erkennt, was sie bedeuten
+und was zu tun ist. Ausgangspunkt ist immer die Seite «Stand» der Oberfläche. Sie nennt zu
+jeder Meldung die Rolle, an die sie geht.
+
+| Zuständigkeit | Wer | Wofür |
+|---|---|---|
+| Prüfen | Labor | Quarantäne klären, über abgebrochene Läufe entscheiden |
+| Fachverantwortung | Labor | Rechenvorschriften und Regeln freigeben |
+| Verwaltung | Betreuung der Plattform | technische Fehler, Abgleich, Messrechner |
+| IT | | Speicher, Datenbank, Server, Sicherung, Netz |
+
+Ein Grundsatz gilt bei jeder Störung: **Rohdaten gehen nicht verloren, solange niemand von
+Hand löscht.** Der Messrechner löscht erst nach der Quittung und nach einer Frist. Fällt
+ein Dienst aus, warten die Dateien dort, wo sie zuletzt sicher lagen.
+
+## 1. Ein Messrechner meldet sich nicht
+
+**Woran man es sieht.** Stand, Tabelle «Messrechner»: letzter Kontakt älter als eine
+Stunde. Meldung an die Verwaltung.
+
+**Was es bedeutet.** Der Übergabedienst läuft nicht oder erreicht den Speicher nicht. Die
+Messungen laufen weiter und bleiben auf dem Messrechner liegen.
+
+**Was zu tun ist.**
+
+1. Auf dem Messrechner prüfen, ob der Dienst läuft: `uebergabe <Einstellung> --einmal`
+   zeigt in einer Zeile, was er tut, und nennt Fehler mit Datei.
+2. Verbindung zum Speicher prüfen (Netz, Zugangsdaten in der Umgebung des Dienstes).
+3. Freien Platz auf dem Messrechner prüfen. Der Dienst löscht bei Platzmangel nur
+   quittierte Dateien. Was nicht quittiert ist, bleibt, auch wenn die Platte voll läuft.
+
+Nach der Behebung lädt der Dienst alles nach. Es braucht keinen Eingriff in der Plattform.
+
+## 2. Eine Datei steht in der Quarantäne
+
+**Woran man es sieht.** Seite «Quarantäne», mit Grund. Meldung an Prüfen.
+
+**Was es bedeutet.** Die Datei liegt sicher im Speicher, liess sich aber nicht auswerten.
+Der Grund liegt an der Datei, nicht an der Technik.
+
+| Grund | Ursache | Was zu tun ist |
+|---|---|---|
+| Keine Regel passt | neues oder geändertes Messprogramm | Regel ergänzen (siehe [Erweitern](erweitern.md)), ausrollen, «Erneut verarbeiten» |
+| Prüfstand im Schlüssel und im Dateikopf verschieden | Datei im falschen Ordner, falsche Einstellung am Messrechner | Einstellung berichtigen, Datei vom richtigen Messrechner neu übergeben |
+| Im Dateikopf fehlt der Versuch | Messung ohne Stammdaten gestartet | am Prüfstand klären, Messung mit Stammdaten wiederholen oder Datei so belassen |
+| Einheit nicht bekannt | Kanal in einer Einheit, die das Verzeichnis nicht kennt | Umrechnung ergänzen, ausrollen, «Erneut verarbeiten» |
+| Nicht als TDMS lesbar, Kanäle verschieden lang | beschädigte oder fremde Datei | Original am Messrechner prüfen, neu übergeben |
+
+Eine neu übergebene Datei mit gleichem Namen wird zur neuen Fassung. Die alte bleibt im
+Speicher, und der Verlauf der Datei zeigt beides.
+
+## 3. Ein Lauf ist fehlgeschlagen
+
+**Woran man es sieht.** Stand, «Fehlgeschlagene Läufe», oder Seite «Quarantäne», Abschnitt
+«Mit technischem Fehler». Meldung an die Verwaltung.
+
+**Was es bedeutet.** Speicher oder Datenbank waren nicht erreichbar. Die Steuerung hat
+dreimal wiederholt (nach 30, 60 und 120 Sekunden) und dann aufgehört. Die Datei steht
+weiter auf «eingegangen», der Fehler mit Zeit und Zahl der Versuche steht an der Datei.
+
+**Was zu tun ist.**
+
+1. Die Ursache beheben. Der Fehlertext nennt, was nicht erreichbar war.
+2. An der Datei «Erneut verarbeiten» wählen (Rolle Prüfen). Das ist ein neuer Anstoss,
+   die Steuerung startet einen neuen Lauf.
+3. Bei vielen Dateien: `plattform verarbeiten` verarbeitet alle eingegangenen in einem Zug.
+
+Das Protokoll jedes Laufs steht in der Oberfläche der Steuerung (Port 3000).
+
+## 4. Der Rückstau wächst
+
+**Woran man es sieht.** Stand, Kachel «Rückstau» steigt über längere Zeit.
+
+**Was es bedeutet.** Dateien gehen schneller ein, als sie ausgewertet werden, oder die
+Steuerung steht.
+
+**Was zu tun ist.**
+
+1. Läuft der Abgleich noch? Steht unter «Abgleich» ein Lauf, der älter als eine Stunde
+   ist, steht die Steuerung: Dienst neu starten. Die wartenden Dateien werden danach von
+   selbst abgearbeitet.
+2. Läuft sie, ist es Last. Die Zahl gleichzeitiger Läufe steht in
+   `infra/steuerung/dagster.yaml` (`max_concurrent_runs`).
+
+## 5. Eine verbuchte Datei fehlt im Speicher
+
+**Woran man es sieht.** Meldung «verbuchte Dateien fehlen im Speicher». Die Datei trägt
+einen Löschvermerk mit Zeit. Dateien, Filter «fehlt im Speicher».
+
+**Was es bedeutet.** Jemand oder etwas hat die Datei im Speicher gelöscht. Die Buchführung
+hält fest, dass es sie gab und seit wann sie fehlt. Die Kennwerte bleiben.
+
+**Was zu tun ist.**
+
+1. Im Speicher nachsehen, ob nur ein Löschvermerk des Speichers obenauf liegt. Dann sind
+   die Fassungen noch da: Vermerk im Speicher entfernen, der nächste Abgleich nimmt den
+   Löschvermerk in der Buchführung zurück.
+2. Sind die Fassungen weg: aus dem Spiegel am zweiten Ort zurückholen (IT).
+3. Liegt die Datei noch auf dem Messrechner, lädt der Übergabedienst sie nicht von selbst
+   neu, weil er sie als übergeben kennt. Datei dort kurz umbenennen und zurück: Sie gilt
+   dann als neu.
+
+## 6. Eine Messung ist liegen geblieben
+
+**Woran man es sieht.** Stand, «Liegen gebliebene Messungen». Meldung an Prüfen.
+
+**Was es bedeutet.** Eine vorläufige Datei (`.tmp`) hat sich seit über 24 Stunden nicht
+geändert. Der Lauf ist vermutlich abgebrochen.
+
+**Was zu tun ist.** Am Prüfstand klären, was war, und entscheiden:
+
+- **Als abgebrochen übergeben.** Die Datei kommt in den Speicher und in die Buchführung,
+  mit Status «abgebrochen». Sie bekommt eine Vorschau, aber keine Kennwerte: Ein halber
+  Lastzyklus würde den Verlauf des Dauerlaufs verfälschen.
+- **Verwerfen.** Der Messrechner löscht die Datei. Es bleibt die erledigte Meldung mit dem
+  Namen der Person, die entschieden hat.
+
+Der Messrechner führt den Entscheid bei seinem nächsten Durchlauf aus. Schreibt das
+Messprogramm in der Zwischenzeit doch weiter, gilt der Entscheid nicht.
+
+## 7. Eine neue Rechenvorschrift ausrollen
+
+1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
+   (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl.
+2. Ausrollen. Ab jetzt rechnet die Plattform neue Dateien mit der neuen Version. **Das
+   Labor sieht diese Werte noch nicht.**
+3. Prüfen: An einer Datei unter «Vergleichen mit» die neue Version neben die alte stellen.
+4. Freigeben (Rolle Fachverantwortung), Seite «Rechenvorschriften».
+5. Die Steuerung rechnet die älteren Dateien nach. Bis eine Datei nachgerechnet ist, zeigt
+   sie die Werte der vorigen Version. Die Seite nennt, wie viele noch ausstehen.
+
+Zwischen Schritt 2 und 4 erscheinen neu eingegangene Dateien nicht in den Sichten des
+Labors. Die Freigabe sollte deshalb bald auf das Ausrollen folgen.
+
+## 8. Sicherung und Wiederherstellung
+
+| Was | Schutz | Wiederherstellen |
+|---|---|---|
+| Rohdaten im Speicher | Fassungen, Löschschutz, Spiegel an einem zweiten Ort | aus dem Spiegel (IT) |
+| Buchführung | tägliche Vollsicherung der Datenbank und laufendes Protokoll (IT) | Sicherung einspielen |
+| Kennwerte, Vorschauen | sind in der Sicherung, lassen sich aber neu rechnen | Abgleich und Auswertung |
+| Läufe der Steuerung | eigene Datenbank, entbehrlich | neu anlegen lassen |
+
+**Die Wiederherstellung wird geprobt,** zweimal im Jahr und nach jeder Änderung am Schema:
+
+```bash
+make sicherung                # Sicherung schreiben, mit der Zahl der Zeilen je Tabelle
+make wiederherstellung-probe  # in eine leere Datenbank einspielen und vergleichen
+```
+
+**Ist die Datenbank verloren und keine Sicherung brauchbar,** lässt sich aus dem Speicher
+neu aufbauen: leere Datenbank, `datenbank-migrieren`, `plattform abgleich`,
+`plattform verarbeiten`, Version freigeben. Die Kennwerte sind danach dieselben, auch die
+Reihenfolge der Fassungen. Verloren sind der Verlauf der Ereignisse, in der Datenbank
+gepflegte Korrekturen an Auftrag und Projekt und die Zeitpunkte der Freigaben. Ein Test
+prüft diesen Weg bei jedem Lauf der Pipeline.
+
+## 9. Überwachung durch die IT
+
+`GET /api/ueberwachung` liefert die Grössen des Stands als einzelne Zahlen:
+
+| Grösse | Schwelle als Startwert |
+|---|---|
+| `messrechner_ohne_kontakt` | grösser als 0 |
+| `rueckstau` | wächst über eine Stunde |
+| `fehlgeschlagen` | grösser als 0 |
+| `fehlt_im_speicher` | grösser als 0 |
+| `letzter_abgleich_s` | grösser als 3600 |
+| `belegt_byte` | nach dem Platz im Speicher |
+
+Fachliche Meldungen (Quarantäne, liegen gebliebene Messungen) gehören nicht in die
+Überwachung der IT. Sie stehen in der Oberfläche bei der Rolle Prüfen.
+
+## Was hier nicht gebaut ist
+
+Das Projekt ist ein Übungsprojekt. Für einen Betrieb fehlen: die Anmeldung über ein
+Firmenkonto, die Zustellung von Meldungen per E-Mail, der Übergabedienst als
+Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.

@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { merkeKennwort } from "../api/client";
-import { gesperrt, LEA, schnittstelle, stelleAuf } from "../test/hilfen";
+import { gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { kontakt } from "../teile/kontakt";
 import { Stand } from "./Stand";
 
@@ -42,6 +43,25 @@ const STAND = {
       groesse_byte: 480000,
       letzte_aenderung: "2026-03-02T09:00:00Z",
       gemeldet_am: "2026-03-03T09:05:00Z",
+      entscheid: null,
+      entschieden_von: null,
+      entschieden_am: null,
+    },
+  ],
+  meldungen: [
+    {
+      art: "fehlgeschlagen",
+      zustaendig: "verwaltung",
+      text: "P1-V001_0003.tdms: ConnectionError: Speicher nicht erreichbar",
+      verweis: "/dateien/9",
+      seit: "2026-03-04T11:50:00Z",
+    },
+    {
+      art: "liegen_geblieben",
+      zustaendig: "pruefen",
+      text: "P1: P1-V001_0004.tdms.tmp ist liegen geblieben, übergeben oder verwerfen?",
+      verweis: "/",
+      seit: "2026-03-03T09:05:00Z",
     },
   ],
   letzter_abgleich: {
@@ -77,4 +97,58 @@ it("zeigt, wo jemand hinsehen muss", async () => {
   expect(screen.getByText(/durch steuerung/)).toHaveTextContent("1 nachverbucht");
   // Lesen darf den Abgleich nicht auslösen
   expect(gesperrt(screen.getByRole("button", { name: /Jetzt abgleichen/ }))).toBe(true);
+});
+
+it("stellt die Meldungen der eigenen Rolle nach oben", async () => {
+  merkeKennwort("pruefen-nur-lokal-00");
+  schnittstelle({ "GET /api/ich": PAUL, "GET /api/stand": STAND });
+
+  stelleAuf(<Stand />);
+
+  const meldungen = await screen.findByRole("table", { name: "Offene Meldungen" });
+  await waitFor(() => {
+    const zeilen = within(meldungen).getAllByRole("row").slice(1);
+    expect(zeilen[0]).toHaveTextContent("Prüfen");
+    expect(zeilen[1]).toHaveTextContent("Verwaltung");
+  });
+});
+
+it("lässt die Rolle pruefen über eine liegen gebliebene Messung entscheiden", async () => {
+  merkeKennwort("pruefen-nur-lokal-00");
+  const gesehen = schnittstelle({
+    "GET /api/ich": PAUL,
+    "GET /api/stand": STAND,
+    "POST /api/liegen-geblieben/entscheid": [],
+  });
+
+  stelleAuf(<Stand />);
+
+  const tabelle = await screen.findByRole("table", { name: "Liegen gebliebene vorläufige Dateien" });
+  const knopf = () => within(tabelle).getByRole("button", { name: /Als abgebrochen übergeben/ });
+  await waitFor(() => expect(gesperrt(knopf())).toBe(false));
+  await userEvent.click(knopf());
+
+  await waitFor(() => expect(gesehen.some((a) => a.art === "POST")).toBe(true));
+  expect(gesehen.find((a) => a.art === "POST")?.inhalt).toEqual({
+    pruefstand: "P1",
+    datei: "P1-V001_0004.tdms.tmp",
+    entscheid: "uebergeben",
+  });
+});
+
+it("zeigt einen gefällten Entscheid, bis der Messrechner ihn ausgeführt hat", async () => {
+  merkeKennwort("pruefen-nur-lokal-00");
+  const entschieden = {
+    ...STAND,
+    liegen_geblieben: [
+      { ...STAND.liegen_geblieben[0], entscheid: "verwerfen", entschieden_von: "Paul Prüfer" },
+    ],
+  };
+  schnittstelle({ "GET /api/ich": PAUL, "GET /api/stand": entschieden });
+
+  stelleAuf(<Stand />);
+
+  const tabelle = await screen.findByRole("table", { name: "Liegen gebliebene vorläufige Dateien" });
+  expect(within(tabelle).getByText(/verwerfen, entschieden von Paul Prüfer/)).toBeVisible();
+  expect(within(tabelle).queryByRole("button")).toBeNull();
 });
