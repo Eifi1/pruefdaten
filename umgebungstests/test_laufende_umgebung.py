@@ -1,4 +1,7 @@
-"""Die laufende Umgebung aus make umgebung: Der Speicher meldet an den Eingang im Container."""
+"""Die laufende Umgebung aus make umgebung, ohne dass der Test etwas anstösst.
+
+Der Speicher meldet an den Eingang, der verbucht, und die Steuerung verarbeitet.
+"""
 
 import time
 import uuid
@@ -38,10 +41,12 @@ def pruefstand(s3: S3Client) -> Iterator[str]:
                 s3.delete_object(Bucket=BUCKET, Key=eintrag["Key"], VersionId=eintrag["VersionId"])
 
 
-def test_speicher_meldet_an_den_eingang_und_der_verbucht(s3: S3Client, pruefstand: str) -> None:
+def test_eine_abgelegte_datei_wird_von_selbst_verbucht_und_verarbeitet(
+    s3: S3Client, pruefstand: str
+) -> None:
     schluessel = f"rohdaten/{pruefstand}/2026/03/04/lauf.tdms"
 
-    s3.put_object(Bucket=BUCKET, Key=schluessel, Body=b"Inhalt")
+    s3.put_object(Bucket=BUCKET, Key=schluessel, Body=b"keine Messdatei")
 
     datenbank = motor()
     frist = time.monotonic() + 30
@@ -52,10 +57,27 @@ def test_speicher_meldet_an_den_eingang_und_der_verbucht(s3: S3Client, pruefstan
                 select(Ereignis)
                 .join(Datei, Datei.id == Ereignis.datei_id)
                 .where(Datei.schluessel == schluessel)
+                .order_by(Ereignis.id)
+                .limit(1)
             ).one_or_none()
         time.sleep(0.2)
-    datenbank.dispose()
     assert gebucht is not None, "Der Eingang hat die Datei nicht verbucht"
     assert (gebucht.status_neu, gebucht.wer) == ("eingegangen", "eingang")
     quittungen = s3.list_objects_v2(Bucket=BUCKET, Prefix=f"quittung/{schluessel}/")
     assert quittungen["KeyCount"] == 1
+
+    # Die Steuerung findet die Datei und lässt sie verarbeiten. Der Inhalt ist keine
+    # Messdatei, also endet sie in der Quarantäne. So bleibt nach dem Test nichts in den
+    # Kennwerten zurück.
+    frist = time.monotonic() + 120
+    status = "eingegangen"
+    while status == "eingegangen" and time.monotonic() < frist:
+        with Session(datenbank) as sitzung:
+            status, grund = sitzung.execute(
+                select(Datei.status, Datei.quarantaene_grund).where(Datei.schluessel == schluessel)
+            ).one()
+        time.sleep(0.5)
+    datenbank.dispose()
+    assert status == "quarantaene", "Die Steuerung hat die Datei nicht verarbeitet"
+    assert grund is not None
+    assert grund.startswith("Die Datei lässt sich nicht als TDMS lesen")

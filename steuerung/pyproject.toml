@@ -1,0 +1,21 @@
+[project]
+name = "pruefdaten-steuerung"
+version = "0.1.0"
+description = "Steuerung mit Dagster: stösst Verarbeiten, Abgleich und Neuberechnung an und zeichnet jeden Lauf auf"
+requires-python = ">=3.14"
+dependencies = [
+    "dagster>=1.12",
+    "dagster-postgres>=0.28",
+    "dagster-webserver>=1.12",
+    "pruefdaten-plattform",
+]
+
+[project.scripts]
+steuerung-einrichten = "pruefdaten_steuerung.einrichten:main"
+
+[tool.uv.sources]
+pruefdaten-plattform = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"

@@ -1,0 +1,16 @@
+# Einstellungen der Steuerung. Läufe, Ereignisse und Zeitpläne stehen in einer eigenen
+# Datenbank, getrennt von der Buchführung.
+storage:
+  postgres:
+    postgres_url:
+      env: STEUERUNG_DB
+
+# Höchstens vier Dateien gleichzeitig, der Rest wartet in der Reihe
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    max_concurrent_runs: 4
+
+telemetry:
+  enabled: false

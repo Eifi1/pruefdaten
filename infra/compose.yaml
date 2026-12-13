@@ -61,9 +61,10 @@ services:
   eingang:
     build:
       context: ..
-      dockerfile: infra/plattform.Dockerfile
+      dockerfile: infra/dienste.Dockerfile
+    image: pruefdaten-dienste
     command: ["plattform", "eingang", "--adresse", "0.0.0.0", "--port", "9020"]
-    environment:
+    environment: &plattform
       PRUEFDATEN_DB: "postgresql+psycopg://pruefdaten:nur-lokal@datenbank:5432/pruefdaten"
       SPEICHER_ENDPUNKT: "http://speicher:9000"
       SPEICHER_BUCKET: pruefdaten
@@ -79,6 +80,31 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  # Steuerung: startet je eingegangener Datei einen Lauf, gleicht regelmässig ab und
+  # zeichnet alles auf. Oberfläche unter http://localhost:3000. Hier laufen Oberfläche und
+  # Hintergrunddienst in einem Container, im Betrieb wären es zwei.
+  steuerung:
+    image: pruefdaten-dienste
+    command:
+      - sh
+      - -c
+      - steuerung-einrichten && exec dagster dev --host 0.0.0.0 --port 3000 --workspace /steuerung/workspace.yaml
+    environment:
+      <<: *plattform
+      STEUERUNG_DB: "postgresql://pruefdaten:nur-lokal@datenbank:5432/steuerung"
+    ports:
+      - "3000:3000"
+    depends_on:
+      datenbank:
+        condition: service_healthy
+      eingang:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/server_info')"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
 
   # Empfänger der Tests: merkt sich die Meldungen des Speichers und gibt sie wieder heraus.
   ereignisse:

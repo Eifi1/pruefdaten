@@ -27,6 +27,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 BUCH = "buch"
@@ -104,6 +105,10 @@ class Datei(Basis):
     eingegangen_am: Mapped[datetime] = _zeit(server_default=func.now())
     deleted: Mapped[bool] = mapped_column(server_default=text("false"))
     deleted_at: Mapped[datetime | None] = _zeit()
+    # Letzter technischer Fehler beim Verarbeiten. Leer, sobald ein Versuch gelingt.
+    fehler: Mapped[str | None]
+    fehler_am: Mapped[datetime | None] = _zeit()
+    fehlversuche: Mapped[int] = mapped_column(server_default=text("0"))
 
 
 class Fassung(Basis):
@@ -139,6 +144,23 @@ class Ereignis(Basis):
     status_neu: Mapped[str] = mapped_column(String(20))
     grund: Mapped[str | None]
     wer: Mapped[str | None] = mapped_column(String(100))
+
+
+class Abgleichslauf(Basis):
+    """Ein Lauf des Abgleichs zwischen Speicher und Buchführung, auch wenn er nichts fand."""
+
+    __tablename__ = "abgleich"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    zeit: Mapped[datetime] = _zeit(server_default=func.now(), index=True)
+    wer: Mapped[str] = mapped_column(String(100))
+    vorsatz: Mapped[str] = mapped_column(String(400))
+    nachverbucht: Mapped[int]
+    nachquittiert: Mapped[int]
+    fehlt_im_speicher: Mapped[int]
+    wieder_da: Mapped[int]
+    schluessel: Mapped[dict[str, list[str]]] = mapped_column(JSONB)  # die betroffenen Dateien
 
 
 # --- Kennwerte: Dimensionen --------------------------------------------------------------

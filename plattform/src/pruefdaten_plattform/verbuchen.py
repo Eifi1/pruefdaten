@@ -11,6 +11,7 @@ Nach dem Verbuchen geht die Quittung in den Speicher. Sie erlaubt dem Messrechne
 Datei nach seiner Frist lokal zu löschen.
 """
 
+import dataclasses
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.modelle import (
+    Abgleichslauf,
     Datei,
     DimMessdatei,
     Ereignis,
@@ -253,6 +255,19 @@ def abgleich(
             bericht.fehlt_im_speicher.append(schluessel)
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
+    with sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
+        sitzung.add(
+            Abgleichslauf(
+                zeit=jetzt or datetime.now(UTC),
+                wer=wer,
+                vorsatz=vorsatz,
+                nachverbucht=len(bericht.nachverbucht),
+                nachquittiert=len(bericht.nachquittiert),
+                fehlt_im_speicher=len(bericht.fehlt_im_speicher),
+                wieder_da=len(bericht.wieder_da),
+                schluessel=dataclasses.asdict(bericht),
+            )
+        )
     return bericht
 
 

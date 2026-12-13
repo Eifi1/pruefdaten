@@ -4,8 +4,8 @@
 berechnen, die sich über Prüfstände, Versuche und Zeit vergleichen lassen.
 Alle Daten sind synthetisch und werden vom Projekt selbst erzeugt.
 
-Dieser Zweig baut das frühere Lakehouse-Beispiel um. Der alte Stand mit Spark und Iceberg
-liegt unter dem Tag `lakehouse-uebung`.
+Das Projekt ist aus einem Lakehouse-Beispiel mit Spark und Iceberg entstanden. Dessen
+Stand liegt unter dem Tag `lakehouse-uebung`.
 
 ## Weg einer Messdatei
 
@@ -33,7 +33,7 @@ Grundsätze:
 | 4 | Fachlogik: Rechenvorschriften mit Prüfdateien | fertig |
 | 5 | Übergabedienst für den Messrechner | fertig |
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten, Freigabe | fertig |
-| 7 | Steuerung der Schritte | offen |
+| 7 | Steuerung: Sensor, Wiederholung, Abgleich nach Zeitplan | fertig |
 | 8 | Schnittstelle | offen |
 | 9 | Oberfläche | offen |
 | 10 | Betrieb: Meldungen, Sicherung, Handbuch | offen |
@@ -45,6 +45,7 @@ Grundsätze:
 |--------|---------|-------------|
 | `fachlogik/` | Rechenvorschriften für Kennwerte | nur numpy |
 | `plattform/` | Verbuchen, Klassifizieren, Auswerten | Fachlogik, Datenbank |
+| `steuerung/` | Stösst die Plattform an, zeichnet Läufe auf (Dagster) | Plattform |
 | `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
 | `datenbank/` | Schema als Migrationen | kein anderes Paket |
 | `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | kein anderes Paket |
@@ -59,7 +60,7 @@ Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
 
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
-make umgebung           # Datenbank mit Schema, Objektspeicher, Eingang der Plattform
+make umgebung           # Datenbank mit Schema, Objektspeicher, Eingang, Steuerung
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
@@ -189,7 +190,7 @@ plattform neuberechnen                   # geprüfte Dateien mit der neuen Versi
 ```
 
 Der Eingang läuft in der lokalen Umgebung als Container. Verarbeiten, Abgleich und
-Neuberechnung werden hier von Hand aufgerufen, ab Schritt 7 stösst die Steuerung sie an.
+Neuberechnung stösst die Steuerung an. Die Befehle bleiben für den Fall, dass sie steht.
 
 Nicht enthalten: Zeitangaben ohne Zeitzone gelten als UTC, und der Tag einer Messung ist
 der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
@@ -203,10 +204,12 @@ for p in P1 P2 P3 P4; do   # je Messrechner ein Übergabedienst
   sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
   uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
 done
-plattform stand            # nach einigen Sekunden 7 eingegangen: Der Eingang hat verbucht
-plattform verarbeiten      # 6 geprüft, 1 in Quarantäne
+plattform stand            # nach einer halben Minute: 6 geprüft, 1 in Quarantäne
 plattform freigeben 1.0.0 --wer "Name"
 ```
+
+Zwischen dem Hochladen und dem Status «geprüft» ruft niemand etwas auf: Der Speicher
+meldet, der Eingang verbucht, die Steuerung findet die Datei und lässt sie verarbeiten.
 
 Was dabei entstanden ist:
 
@@ -215,12 +218,39 @@ Was dabei entstanden ist:
 | http://localhost:9001 (Zugang in `infra/lokal.env`) | Messdateien mit Fassungen, Quittungen, Vorschauen, Lebenszeichen |
 | `buch.datei`, `buch.fassung` | jede Datei mit Status, Grund der Quarantäne, Prüfsumme je Fassung |
 | `buch.ereignis` | jede Statusänderung mit Zeit, Grund und Auslöser |
+| `buch.abgleich` | jeder Lauf des Abgleichs mit dem, was er gefunden hat |
+| http://localhost:3000 | jeder Lauf der Steuerung mit Protokoll, Wiederholungen und Dauer |
 | `kennwerte.sicht_kennwerte`, `sicht_regelguete`, `sicht_kollektiv` | was das Labor sieht |
 
 ```bash
 docker exec -it pruefdaten-datenbank-1 psql -U pruefdaten -c \
   "SELECT pruefstand, lastzyklus, signal, kennwert, wert, einheit FROM kennwerte.sicht_kennwerte"
 ```
+
+## Steuerung
+
+Die Steuerung (`steuerung/`, Dagster) stösst die Arbeit der Plattform an und zeichnet jeden
+Lauf auf. Sie entscheidet nichts über eine Datei: Der Status steht in der Buchführung, und
+was zu tun ist, liest die Steuerung dort. Fällt sie aus, geht nichts verloren. Die Dateien
+warten als «eingegangen».
+
+| Was | Wann | Tut |
+|-----|------|-----|
+| Sensor `eingegangene_dateien` | alle 10 Sekunden | startet je eingegangener Datei einen Lauf `verarbeiten` |
+| Zeitplan `abgleich_alle_15_minuten` | alle 15 Minuten | Lauf `abgleichen`, das Ergebnis steht in `buch.abgleich` |
+| Auftrag `neuberechnung` | von Hand, nach einer Freigabe | rechnet ältere Dateien mit der neuen Version nach |
+
+- **Ein Lauf je Datei, Fassung und Anstoss.** Derselbe Anstoss ergibt nie zwei Läufe. Eine
+  Nachlieferung oder ein «erneut versuchen» ist ein neuer Anstoss.
+- **Technische Fehler werden wiederholt,** dreimal nach 30, 60 und 120 Sekunden. Bleibt es
+  beim Fehler, steht er mit Zeit und Zahl der Versuche an der Datei (`buch.datei.fehler`).
+  Der Sensor versucht es dann nicht endlos weiter, sondern wartet auf einen neuen Anstoss.
+- **Quarantäne ist ein Ergebnis, kein Fehler.** Sie wird nicht wiederholt.
+- **Höchstens vier Läufe gleichzeitig,** der Rest wartet in der Reihe.
+
+Dagster hält Läufe und Protokolle in einer eigenen Datenbank, getrennt von der
+Buchführung. In der lokalen Umgebung laufen Oberfläche und Hintergrunddienst in einem
+Container, im Betrieb wären es zwei.
 
 ## Fachlogik
 

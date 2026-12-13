@@ -1,0 +1,181 @@
+"""Was Dagster lädt: Aufträge, Sensor, Zeitplan und der Zugang zur Plattform."""
+
+import functools
+
+import dagster as dg
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from pruefdaten_datenbank.verbindung import motor
+from pruefdaten_fachlogik import VERSION
+from pruefdaten_plattform import einstellung
+from pruefdaten_plattform.speicher import S3Speicher
+from pruefdaten_plattform.verarbeiten import (
+    Wartend,
+    veraltete,
+    verarbeite,
+    verarbeite_alle,
+    wartende,
+)
+from pruefdaten_plattform.verbuchen import abgleich
+
+# Technische Fehler: drei Wiederholungen nach 30, 60 und 120 Sekunden
+WIEDERHOLUNGEN = 3
+PAUSE_S = 30.0
+# So viele Läufe fordert der Sensor je Durchgang höchstens an
+JE_DURCHGANG = 100
+
+
+@functools.cache
+def _motor(adresse: str | None) -> Engine:
+    """Ein Motor je Adresse für die Lebensdauer des Prozesses, nicht einer je Aufruf."""
+    return motor(adresse)
+
+
+class Plattform(dg.ConfigurableResource):  # type: ignore[type-arg]
+    """Zugang zu Datenbank und Speicher. Was fehlt, kommt aus der Umgebung."""
+
+    datenbank: str | None = None
+    endpunkt: str | None = None
+    bucket: str | None = None
+    zugang: str | None = None
+    geheimnis: str | None = None
+
+    def sitzungen(self) -> sessionmaker[Session]:
+        return sessionmaker(_motor(self.datenbank), expire_on_commit=False)
+
+    def speicher(self) -> S3Speicher:
+        if self.endpunkt is None:
+            return einstellung.speicher()
+        return S3Speicher(self.endpunkt, self.bucket or "", self.zugang or "", self.geheimnis or "")
+
+
+# --- Verarbeiten: ein Lauf je Datei ------------------------------------------------------
+
+
+class Auftrag(dg.Config):
+    datei_id: int
+
+
+@dg.op
+def verarbeite_datei(context: dg.OpExecutionContext, config: Auftrag, plattform: Plattform) -> str:
+    """Klassifiziert die Datei und wertet sie aus. Quarantäne ist ein Ergebnis, kein Fehler."""
+    status = verarbeite(plattform.sitzungen(), plattform.speicher(), config.datei_id)
+    context.add_output_metadata({"status": status, "rechenvorschrift": VERSION})
+    return status
+
+
+def verarbeiten_auftrag(pause_s: float = PAUSE_S) -> dg.JobDefinition:
+    @dg.graph(name="verarbeiten")
+    def ablauf() -> None:
+        verarbeite_datei()
+
+    return ablauf.to_job(
+        name="verarbeiten",
+        description="Eine eingegangene Messdatei klassifizieren und auswerten",
+        # Ein Lauf hat einen Schritt. Ein eigener Prozess je Schritt brächte nur Wartezeit.
+        executor_def=dg.in_process_executor,
+        op_retry_policy=dg.RetryPolicy(
+            max_retries=WIEDERHOLUNGEN, delay=pause_s, backoff=dg.Backoff.EXPONENTIAL
+        ),
+    )
+
+
+verarbeiten = verarbeiten_auftrag()
+
+
+def anforderung(w: Wartend) -> dg.RunRequest:
+    """Der Lauf zu einer wartenden Datei. Derselbe Anstoss ergibt denselben Lauf nur einmal."""
+    return dg.RunRequest(
+        run_key=f"{w.datei_id}-{w.fassung}-{w.anstoss}",
+        run_config={"ops": {"verarbeite_datei": {"config": {"datei_id": w.datei_id}}}},
+        tags={"datei": str(w.datei_id), "fassung": str(w.fassung), "schluessel": w.schluessel},
+    )
+
+
+@dg.sensor(
+    job=verarbeiten,
+    minimum_interval_seconds=10,
+    default_status=dg.DefaultSensorStatus.RUNNING,
+    description="Startet je eingegangener Datei einen Lauf",
+)
+def eingegangene_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipReason:
+    # Eine Datei mit vermerktem Fehler wartet auf einen neuen Anstoss durch einen Menschen
+    warten = wartende(plattform.sitzungen(), ohne_fehlgeschlagene=True)
+    if not warten:
+        return dg.SkipReason("Keine Datei wartet")
+    return [anforderung(w) for w in warten[:JE_DURCHGANG]]
+
+
+# --- Abgleich ----------------------------------------------------------------------------
+
+
+@dg.op
+def gleiche_ab(context: dg.OpExecutionContext, plattform: Plattform) -> None:
+    bericht = abgleich(plattform.sitzungen(), plattform.speicher(), wer="steuerung")
+    context.add_output_metadata(
+        {
+            "nachverbucht": len(bericht.nachverbucht),
+            "nachquittiert": len(bericht.nachquittiert),
+            "fehlt_im_speicher": len(bericht.fehlt_im_speicher),
+            "wieder_da": len(bericht.wieder_da),
+        }
+    )
+    for schluessel in bericht.fehlt_im_speicher:
+        context.log.warning(f"Fehlt im Speicher: {schluessel}")
+
+
+@dg.job(
+    description="Speicher und Buchführung vergleichen und ausgleichen",
+    executor_def=dg.in_process_executor,
+)
+def abgleichen() -> None:
+    gleiche_ab()
+
+
+abgleich_alle_15_minuten = dg.ScheduleDefinition(
+    name="abgleich_alle_15_minuten",
+    job=abgleichen,
+    cron_schedule="*/15 * * * *",
+    default_status=dg.DefaultScheduleStatus.RUNNING,
+)
+
+
+# --- Neuberechnung -----------------------------------------------------------------------
+
+
+@dg.op
+def rechne_nach(context: dg.OpExecutionContext, plattform: Plattform) -> None:
+    """Rechnet alle geprüften Dateien nach, denen Kennwerte der installierten Version fehlen."""
+    sitzungen = plattform.sitzungen()
+    lauf = verarbeite_alle(sitzungen, plattform.speicher(), veraltete(sitzungen))
+    context.add_output_metadata(
+        {
+            "rechenvorschrift": VERSION,
+            "nachgerechnet": len(lauf.geprueft),
+            "quarantaene": len(lauf.quarantaene),
+            "fehler": len(lauf.fehler),
+        }
+    )
+    if lauf.fehler:
+        # Was schon nachgerechnet ist, bleibt. Ein neuer Lauf nimmt nur den Rest.
+        raise dg.Failure(
+            description=f"{len(lauf.fehler)} Dateien liessen sich nicht nachrechnen",
+            metadata={str(datei): fehler for datei, fehler in lauf.fehler.items()},
+        )
+
+
+@dg.job(
+    description="Nach einer Freigabe: ältere Dateien mit der neuen Rechenvorschrift nachrechnen",
+    executor_def=dg.in_process_executor,
+)
+def neuberechnung() -> None:
+    rechne_nach()
+
+
+defs = dg.Definitions(
+    jobs=[verarbeiten, abgleichen, neuberechnung],
+    sensors=[eingegangene_dateien],
+    schedules=[abgleich_alle_15_minuten],
+    resources={"plattform": Plattform()},
+)

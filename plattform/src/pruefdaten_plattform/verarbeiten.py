@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -105,16 +105,13 @@ def _setze_status(sitzung: Session, datei: Datei, status: str, grund: str, jetzt
     datei.quarantaene_grund = grund if status == "quarantaene" else None
 
 
-def verarbeite(
+def _verarbeite(
     sitzungen: Sitzungen,
     speicher: Speicher,
     datei_id: int,
-    *,
-    version: str = VERSION,
-    jetzt: datetime | None = None,
+    version: str,
+    jetzt: datetime,
 ) -> str:
-    """Verarbeitet die gültige Fassung der Datei. Gibt den neuen Status zurück."""
-    jetzt = jetzt or datetime.now(UTC)
     with sitzungen() as sitzung:
         datei = sitzung.get_one(Datei, datei_id)
         fassung = _gueltige_fassung(sitzung, datei_id)
@@ -149,7 +146,90 @@ def verarbeite(
             _setze_status(sitzung, datei, "quarantaene", befund.grund, jetzt)
         elif datei.status != "geprueft":
             _setze_status(sitzung, datei, "geprueft", f"Kennwerte mit Version {version}", jetzt)
+        datei.fehler, datei.fehler_am, datei.fehlversuche = None, None, 0
         return datei.status
+
+
+def verarbeite(
+    sitzungen: Sitzungen,
+    speicher: Speicher,
+    datei_id: int,
+    *,
+    version: str = VERSION,
+    jetzt: datetime | None = None,
+) -> str:
+    """Verarbeitet die gültige Fassung der Datei. Gibt den neuen Status zurück.
+
+    Ein technischer Fehler wird an der Datei vermerkt und dann weitergereicht: Wer den
+    Lauf angestossen hat, entscheidet über die Wiederholung.
+    """
+    jetzt = jetzt or datetime.now(UTC)
+    try:
+        return _verarbeite(sitzungen, speicher, datei_id, version, jetzt)
+    except Exception as fehler:
+        with sitzungen.begin() as sitzung:
+            sitzung.execute(
+                update(Datei)
+                .where(Datei.id == datei_id)
+                .values(
+                    fehler=f"{type(fehler).__name__}: {fehler}",
+                    fehler_am=jetzt,
+                    fehlversuche=Datei.fehlversuche + 1,
+                )
+            )
+        raise
+
+
+@dataclass(frozen=True)
+class Wartend:
+    datei_id: int
+    schluessel: str
+    fassung: int
+    anstoss: int  # Nummer des Ereignisses, das die Datei auf «eingegangen» gesetzt hat
+
+
+def wartende(sitzungen: Sitzungen, *, ohne_fehlgeschlagene: bool = False) -> list[Wartend]:
+    """Eingegangene Dateien mit dem, was einen Lauf eindeutig macht.
+
+    Derselbe Anstoss für dieselbe Fassung ist derselbe Lauf. Eine Nachlieferung oder ein
+    «erneut versuchen» ist ein neuer Anstoss.
+    """
+    fassung = select(func.max(Fassung.nummer)).where(Fassung.datei_id == Datei.id).scalar_subquery()
+    anstoss = (
+        select(func.max(Ereignis.id))
+        .where(Ereignis.datei_id == Datei.id, Ereignis.status_neu == "eingegangen")
+        .scalar_subquery()
+    )
+    abfrage = (
+        select(Datei.id, Datei.schluessel, fassung, anstoss)
+        .where(Datei.status == "eingegangen", ~Datei.deleted)
+        .order_by(Datei.eingegangen_am, Datei.id)
+    )
+    if ohne_fehlgeschlagene:
+        abfrage = abfrage.where(Datei.fehler.is_(None))
+    with sitzungen() as sitzung:
+        zeilen = sitzung.execute(abfrage).all()
+    return [Wartend(z[0], z[1], z[2], z[3]) for z in zeilen if z[2] is not None]
+
+
+def stosse_an(
+    sitzungen: Sitzungen, datei_id: int, wer: str, grund: str = "Erneut angestossen"
+) -> None:
+    """Setzt die Datei auf «eingegangen», damit sie noch einmal verarbeitet wird."""
+    with sitzungen.begin() as sitzung:
+        datei = sitzung.scalars(select(Datei).where(Datei.id == datei_id).with_for_update()).one()
+        sitzung.add(
+            Ereignis(
+                datei_id=datei.id,
+                status_alt=datei.status,
+                status_neu="eingegangen",
+                grund=grund,
+                wer=wer,
+            )
+        )
+        datei.status = "eingegangen"
+        datei.quarantaene_grund = None
+        datei.fehler, datei.fehler_am = None, None
 
 
 def offene(sitzungen: Sitzungen, *, auch_quarantaene: bool = False) -> list[int]:

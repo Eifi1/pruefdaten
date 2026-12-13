@@ -9,7 +9,7 @@ pruefen: einrichten
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run mypy
-	uv run vulture fachlogik/src plattform/src agent/src datenbank/src simulation/src --min-confidence 80
+	uv run vulture fachlogik/src plattform/src steuerung/src agent/src datenbank/src simulation/src --min-confidence 80
 	uv run lint-imports
 	uv run pytest --cov --cov-report=term-missing:skip-covered --junitxml=junit.xml
 
