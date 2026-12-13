@@ -92,6 +92,23 @@ services:
       timeout: 2s
       retries: 30
 
+  # Oberfläche unter http://localhost:8080. Kennwörter der vier Rollen: infra/lokal.env.
+  oberflaeche:
+    build:
+      context: ../oberflaeche
+      dockerfile: ../infra/oberflaeche.Dockerfile
+    image: pruefdaten-oberflaeche
+    ports:
+      - "8080:8080"
+    depends_on:
+      schnittstelle:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   # Steuerung: startet je eingegangener Datei einen Lauf, gleicht regelmässig ab und
   # zeichnet alles auf. Oberfläche unter http://localhost:3000. Hier laufen Oberfläche und
   # Hintergrunddienst in einem Container, im Betrieb wären es zwei.

@@ -1,0 +1,2823 @@
+{
+ "components": {
+  "schemas": {
+   "AbgleichAus": {
+    "properties": {
+     "fehlt_im_speicher": {
+      "title": "Fehlt Im Speicher",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "nachquittiert": {
+      "title": "Nachquittiert",
+      "type": "integer"
+     },
+     "nachverbucht": {
+      "title": "Nachverbucht",
+      "type": "integer"
+     },
+     "schluessel": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Schluessel",
+      "type": "object"
+     },
+     "wer": {
+      "title": "Wer",
+      "type": "string"
+     },
+     "wieder_da": {
+      "title": "Wieder Da",
+      "type": "integer"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "zeit",
+     "wer",
+     "nachverbucht",
+     "nachquittiert",
+     "fehlt_im_speicher",
+     "wieder_da",
+     "schluessel"
+    ],
+    "title": "AbgleichAus",
+    "type": "object"
+   },
+   "Dateidetail": {
+    "properties": {
+     "eingegangen_am": {
+      "format": "date-time",
+      "title": "Eingegangen Am",
+      "type": "string"
+     },
+     "ereignisse": {
+      "items": {
+       "$ref": "#/components/schemas/EreignisAus"
+      },
+      "title": "Ereignisse",
+      "type": "array"
+     },
+     "fassungen": {
+      "title": "Fassungen",
+      "type": "integer"
+     },
+     "fassungen_liste": {
+      "items": {
+       "$ref": "#/components/schemas/FassungAus"
+      },
+      "title": "Fassungen Liste",
+      "type": "array"
+     },
+     "fehler": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler"
+     },
+     "fehler_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler Am"
+     },
+     "fehlversuche": {
+      "title": "Fehlversuche",
+      "type": "integer"
+     },
+     "geloescht": {
+      "title": "Geloescht",
+      "type": "boolean"
+     },
+     "geloescht_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Geloescht Am"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "lastzyklus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklus"
+     },
+     "messprogramm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Messprogramm"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "quarantaene_grund": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quarantaene Grund"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     },
+     "startzeit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startzeit"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "versuch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Versuch"
+     },
+     "versuch_daten": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VersuchKurz"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "versuch_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Versuch Id"
+     }
+    },
+    "required": [
+     "id",
+     "schluessel",
+     "name",
+     "pruefstand",
+     "versuch_id",
+     "versuch",
+     "lastzyklus",
+     "startzeit",
+     "status",
+     "quarantaene_grund",
+     "fehler",
+     "geloescht",
+     "eingegangen_am",
+     "fassungen",
+     "groesse_byte",
+     "messprogramm",
+     "fehler_am",
+     "fehlversuche",
+     "geloescht_am",
+     "versuch_daten",
+     "fassungen_liste",
+     "ereignisse"
+    ],
+    "title": "Dateidetail",
+    "type": "object"
+   },
+   "Dateikennwerte": {
+    "properties": {
+     "abtastrate_hz": {
+      "title": "Abtastrate Hz",
+      "type": "number"
+     },
+     "anzahl_schwingspiele": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Anzahl Schwingspiele"
+     },
+     "arbeit_j": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arbeit J"
+     },
+     "dauer_s": {
+      "title": "Dauer S",
+      "type": "number"
+     },
+     "steifigkeit_n_je_mm": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steifigkeit N Je Mm"
+     }
+    },
+    "required": [
+     "dauer_s",
+     "abtastrate_hz",
+     "anzahl_schwingspiele",
+     "steifigkeit_n_je_mm",
+     "arbeit_j"
+    ],
+    "title": "Dateikennwerte",
+    "type": "object"
+   },
+   "Dateiliste": {
+    "properties": {
+     "gesamt": {
+      "title": "Gesamt",
+      "type": "integer"
+     },
+     "zeilen": {
+      "items": {
+       "$ref": "#/components/schemas/Dateizeile"
+      },
+      "title": "Zeilen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "gesamt",
+     "zeilen"
+    ],
+    "title": "Dateiliste",
+    "type": "object"
+   },
+   "Dateizeile": {
+    "properties": {
+     "eingegangen_am": {
+      "format": "date-time",
+      "title": "Eingegangen Am",
+      "type": "string"
+     },
+     "fassungen": {
+      "title": "Fassungen",
+      "type": "integer"
+     },
+     "fehler": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler"
+     },
+     "geloescht": {
+      "title": "Geloescht",
+      "type": "boolean"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "lastzyklus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklus"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "quarantaene_grund": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quarantaene Grund"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     },
+     "startzeit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startzeit"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "versuch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Versuch"
+     },
+     "versuch_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Versuch Id"
+     }
+    },
+    "required": [
+     "id",
+     "schluessel",
+     "name",
+     "pruefstand",
+     "versuch_id",
+     "versuch",
+     "lastzyklus",
+     "startzeit",
+     "status",
+     "quarantaene_grund",
+     "fehler",
+     "geloescht",
+     "eingegangen_am",
+     "fassungen",
+     "groesse_byte"
+    ],
+    "title": "Dateizeile",
+    "type": "object"
+   },
+   "EreignisAus": {
+    "properties": {
+     "grund": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Grund"
+     },
+     "status_alt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Alt"
+     },
+     "status_neu": {
+      "title": "Status Neu",
+      "type": "string"
+     },
+     "wer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wer"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zeit",
+     "status_alt",
+     "status_neu",
+     "grund",
+     "wer"
+    ],
+    "title": "EreignisAus",
+    "type": "object"
+   },
+   "FassungAus": {
+    "properties": {
+     "eingegangen_am": {
+      "format": "date-time",
+      "title": "Eingegangen Am",
+      "type": "string"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "gueltig": {
+      "title": "Gueltig",
+      "type": "boolean"
+     },
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "quittiert": {
+      "title": "Quittiert",
+      "type": "boolean"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string"
+     },
+     "speicher_fassung": {
+      "title": "Speicher Fassung",
+      "type": "string"
+     },
+     "versionen": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Versionen",
+      "type": "array"
+     },
+     "vorschau": {
+      "title": "Vorschau",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "nummer",
+     "sha256",
+     "groesse_byte",
+     "eingegangen_am",
+     "speicher_fassung",
+     "gueltig",
+     "quittiert",
+     "vorschau",
+     "versionen"
+    ],
+    "title": "FassungAus",
+    "type": "object"
+   },
+   "Fehlgeschlagen": {
+    "properties": {
+     "datei_id": {
+      "title": "Datei Id",
+      "type": "integer"
+     },
+     "fehler": {
+      "title": "Fehler",
+      "type": "string"
+     },
+     "fehler_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler Am"
+     },
+     "fehlversuche": {
+      "title": "Fehlversuche",
+      "type": "integer"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datei_id",
+     "schluessel",
+     "fehler",
+     "fehler_am",
+     "fehlversuche"
+    ],
+    "title": "Fehlgeschlagen",
+    "type": "object"
+   },
+   "Freigabe": {
+    "properties": {
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     }
+    },
+    "title": "Freigabe",
+    "type": "object"
+   },
+   "Gerechnet": {
+    "properties": {
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "freigegeben": {
+      "title": "Freigegeben",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "fassung",
+     "version",
+     "freigegeben"
+    ],
+    "title": "Gerechnet",
+    "type": "object"
+   },
+   "Groesse": {
+    "properties": {
+     "bezeichnung": {
+      "title": "Bezeichnung",
+      "type": "string"
+     },
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "gruppe": {
+      "title": "Gruppe",
+      "type": "string"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     }
+    },
+    "required": [
+     "schluessel",
+     "gruppe",
+     "bezeichnung",
+     "einheit"
+    ],
+    "title": "Groesse",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "Herkunft": {
+    "description": "Woraus ein Kennwert entstanden ist.",
+    "properties": {
+     "berechnet_am": {
+      "format": "date-time",
+      "title": "Berechnet Am",
+      "type": "string"
+     },
+     "datei_id": {
+      "title": "Datei Id",
+      "type": "integer"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "freigegeben_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Am"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     },
+     "sha256": {
+      "title": "Sha256",
+      "type": "string"
+     },
+     "sichtbar": {
+      "title": "Sichtbar",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datei_id",
+     "schluessel",
+     "fassung",
+     "sha256",
+     "version",
+     "freigegeben_am",
+     "berechnet_am",
+     "sichtbar"
+    ],
+    "title": "Herkunft",
+    "type": "object"
+   },
+   "Ich": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rollen": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rollen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "rollen"
+    ],
+    "title": "Ich",
+    "type": "object"
+   },
+   "Kanalkennwerte": {
+    "properties": {
+     "anzahl_werte": {
+      "title": "Anzahl Werte",
+      "type": "integer"
+     },
+     "art": {
+      "title": "Art",
+      "type": "string"
+     },
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "maximum": {
+      "title": "Maximum",
+      "type": "number"
+     },
+     "messgroesse": {
+      "title": "Messgroesse",
+      "type": "string"
+     },
+     "minimum": {
+      "title": "Minimum",
+      "type": "number"
+     },
+     "mittelwert": {
+      "title": "Mittelwert",
+      "type": "number"
+     },
+     "signal": {
+      "title": "Signal",
+      "type": "string"
+     },
+     "zusatz": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Zusatzwert"
+      },
+      "title": "Zusatz",
+      "type": "object"
+     }
+    },
+    "required": [
+     "signal",
+     "messgroesse",
+     "einheit",
+     "art",
+     "minimum",
+     "maximum",
+     "mittelwert",
+     "anzahl_werte",
+     "zusatz"
+    ],
+    "title": "Kanalkennwerte",
+    "type": "object"
+   },
+   "KennwerteAus": {
+    "properties": {
+     "datei": {
+      "$ref": "#/components/schemas/Dateikennwerte"
+     },
+     "gerechnet": {
+      "items": {
+       "$ref": "#/components/schemas/Gerechnet"
+      },
+      "title": "Gerechnet",
+      "type": "array"
+     },
+     "herkunft": {
+      "$ref": "#/components/schemas/Herkunft"
+     },
+     "kanaele": {
+      "items": {
+       "$ref": "#/components/schemas/Kanalkennwerte"
+      },
+      "title": "Kanaele",
+      "type": "array"
+     },
+     "regelguete": {
+      "items": {
+       "$ref": "#/components/schemas/RegelgueteAus"
+      },
+      "title": "Regelguete",
+      "type": "array"
+     }
+    },
+    "required": [
+     "herkunft",
+     "datei",
+     "kanaele",
+     "regelguete",
+     "gerechnet"
+    ],
+    "title": "KennwerteAus",
+    "type": "object"
+   },
+   "Klasse": {
+    "properties": {
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "obergrenze": {
+      "title": "Obergrenze",
+      "type": "number"
+     },
+     "untergrenze": {
+      "title": "Untergrenze",
+      "type": "number"
+     }
+    },
+    "required": [
+     "nummer",
+     "untergrenze",
+     "obergrenze"
+    ],
+    "title": "Klasse",
+    "type": "object"
+   },
+   "Klassierung": {
+    "properties": {
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "groesster_betrag": {
+      "title": "Groesster Betrag",
+      "type": "number"
+     },
+     "hysterese": {
+      "title": "Hysterese",
+      "type": "number"
+     },
+     "klassenbreite": {
+      "title": "Klassenbreite",
+      "type": "number"
+     },
+     "messgroesse": {
+      "title": "Messgroesse",
+      "type": "string"
+     }
+    },
+    "required": [
+     "messgroesse",
+     "einheit",
+     "fassung",
+     "klassenbreite",
+     "groesster_betrag",
+     "hysterese"
+    ],
+    "title": "Klassierung",
+    "type": "object"
+   },
+   "KollektivAus": {
+    "properties": {
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "grenzen_fassung": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Grenzen Fassung"
+     },
+     "klassen": {
+      "items": {
+       "$ref": "#/components/schemas/Klasse"
+      },
+      "title": "Klassen",
+      "type": "array"
+     },
+     "messdateien": {
+      "title": "Messdateien",
+      "type": "integer"
+     },
+     "signal": {
+      "title": "Signal",
+      "type": "string"
+     },
+     "summe": {
+      "title": "Summe",
+      "type": "integer"
+     },
+     "zellen": {
+      "items": {
+       "$ref": "#/components/schemas/Zelle"
+      },
+      "title": "Zellen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "signal",
+     "einheit",
+     "grenzen_fassung",
+     "klassen",
+     "zellen",
+     "summe",
+     "messdateien"
+    ],
+    "title": "KollektivAus",
+    "type": "object"
+   },
+   "LiegenGeblieben": {
+    "properties": {
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "gemeldet_am": {
+      "format": "date-time",
+      "title": "Gemeldet Am",
+      "type": "string"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "letzte_aenderung": {
+      "format": "date-time",
+      "title": "Letzte Aenderung",
+      "type": "string"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pruefstand",
+     "datei",
+     "groesse_byte",
+     "letzte_aenderung",
+     "gemeldet_am"
+    ],
+    "title": "LiegenGeblieben",
+    "type": "object"
+   },
+   "Messprogramm": {
+    "properties": {
+     "einheit_steht_in": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Einheit Steht In"
+     },
+     "gruppe": {
+      "title": "Gruppe",
+      "type": "string"
+     },
+     "kanaele": {
+      "items": {
+       "$ref": "#/components/schemas/Zuordnung"
+      },
+      "title": "Kanaele",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "stammdaten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Stammdaten",
+      "type": "object"
+     }
+    },
+    "required": [
+     "name",
+     "gruppe",
+     "einheit_steht_in",
+     "kanaele",
+     "stammdaten"
+    ],
+    "title": "Messprogramm",
+    "type": "object"
+   },
+   "Messrechner": {
+    "properties": {
+     "letzter_kontakt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Kontakt"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "wartet_auf_quittung": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wartet Auf Quittung"
+     }
+    },
+    "required": [
+     "pruefstand",
+     "letzter_kontakt",
+     "wartet_auf_quittung"
+    ],
+    "title": "Messrechner",
+    "type": "object"
+   },
+   "PruefstandAus": {
+    "properties": {
+     "dateien": {
+      "title": "Dateien",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "messprogramm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Messprogramm"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "messprogramm",
+     "dateien"
+    ],
+    "title": "PruefstandAus",
+    "type": "object"
+   },
+   "Rechenvorschrift": {
+    "properties": {
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "dateien": {
+      "title": "Dateien",
+      "type": "integer"
+     },
+     "freigegeben_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Am"
+     },
+     "freigegeben_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Von"
+     },
+     "installiert": {
+      "title": "Installiert",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "installiert",
+     "freigegeben_am",
+     "freigegeben_von",
+     "bemerkung",
+     "dateien"
+    ],
+    "title": "Rechenvorschrift",
+    "type": "object"
+   },
+   "Rechenvorschriften": {
+    "properties": {
+     "geprueft": {
+      "title": "Geprueft",
+      "type": "integer"
+     },
+     "installiert": {
+      "title": "Installiert",
+      "type": "string"
+     },
+     "nicht_nachgerechnet": {
+      "title": "Nicht Nachgerechnet",
+      "type": "integer"
+     },
+     "versionen": {
+      "items": {
+       "$ref": "#/components/schemas/Rechenvorschrift"
+      },
+      "title": "Versionen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "installiert",
+     "geprueft",
+     "nicht_nachgerechnet",
+     "versionen"
+    ],
+    "title": "Rechenvorschriften",
+    "type": "object"
+   },
+   "RegelgueteAus": {
+    "properties": {
+     "anzahl_werte": {
+      "title": "Anzahl Werte",
+      "type": "integer"
+     },
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "groesste_abweichung": {
+      "title": "Groesste Abweichung",
+      "type": "number"
+     },
+     "mae": {
+      "title": "Mae",
+      "type": "number"
+     },
+     "r2": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "R2"
+     },
+     "regelkreis": {
+      "title": "Regelkreis",
+      "type": "string"
+     },
+     "rmse": {
+      "title": "Rmse",
+      "type": "number"
+     }
+    },
+    "required": [
+     "regelkreis",
+     "einheit",
+     "mae",
+     "rmse",
+     "groesste_abweichung",
+     "r2",
+     "anzahl_werte"
+    ],
+    "title": "RegelgueteAus",
+    "type": "object"
+   },
+   "Regeln": {
+    "properties": {
+     "klassierungen": {
+      "items": {
+       "$ref": "#/components/schemas/Klassierung"
+      },
+      "title": "Klassierungen",
+      "type": "array"
+     },
+     "messprogramme": {
+      "items": {
+       "$ref": "#/components/schemas/Messprogramm"
+      },
+      "title": "Messprogramme",
+      "type": "array"
+     },
+     "signale": {
+      "items": {
+       "$ref": "#/components/schemas/SignalAus"
+      },
+      "title": "Signale",
+      "type": "array"
+     },
+     "umrechnungen": {
+      "items": {
+       "$ref": "#/components/schemas/Umrechnung"
+      },
+      "title": "Umrechnungen",
+      "type": "array"
+     }
+    },
+    "required": [
+     "messprogramme",
+     "signale",
+     "umrechnungen",
+     "klassierungen"
+    ],
+    "title": "Regeln",
+    "type": "object"
+   },
+   "SignalAus": {
+    "properties": {
+     "art": {
+      "title": "Art",
+      "type": "string"
+     },
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "messgroesse": {
+      "title": "Messgroesse",
+      "type": "string"
+     },
+     "rolle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rolle"
+     },
+     "signal": {
+      "title": "Signal",
+      "type": "string"
+     }
+    },
+    "required": [
+     "signal",
+     "messgroesse",
+     "einheit",
+     "rolle",
+     "art"
+    ],
+    "title": "SignalAus",
+    "type": "object"
+   },
+   "Stand": {
+    "properties": {
+     "belegt_byte": {
+      "title": "Belegt Byte",
+      "type": "integer"
+     },
+     "dateien": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Dateien",
+      "type": "object"
+     },
+     "fehlgeschlagen": {
+      "items": {
+       "$ref": "#/components/schemas/Fehlgeschlagen"
+      },
+      "title": "Fehlgeschlagen",
+      "type": "array"
+     },
+     "installierte_version": {
+      "title": "Installierte Version",
+      "type": "string"
+     },
+     "letzter_abgleich": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AbgleichAus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "liegen_geblieben": {
+      "items": {
+       "$ref": "#/components/schemas/LiegenGeblieben"
+      },
+      "title": "Liegen Geblieben",
+      "type": "array"
+     },
+     "messrechner": {
+      "items": {
+       "$ref": "#/components/schemas/Messrechner"
+      },
+      "title": "Messrechner",
+      "type": "array"
+     },
+     "mit_loeschvermerk": {
+      "title": "Mit Loeschvermerk",
+      "type": "integer"
+     },
+     "nicht_nachgerechnet": {
+      "title": "Nicht Nachgerechnet",
+      "type": "integer"
+     },
+     "rueckstau": {
+      "title": "Rueckstau",
+      "type": "integer"
+     },
+     "version_freigegeben": {
+      "title": "Version Freigegeben",
+      "type": "boolean"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zeit",
+     "dateien",
+     "mit_loeschvermerk",
+     "rueckstau",
+     "fehlgeschlagen",
+     "messrechner",
+     "liegen_geblieben",
+     "letzter_abgleich",
+     "belegt_byte",
+     "installierte_version",
+     "version_freigegeben",
+     "nicht_nachgerechnet"
+    ],
+    "title": "Stand",
+    "type": "object"
+   },
+   "Umrechnung": {
+    "properties": {
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "faktor": {
+      "title": "Faktor",
+      "type": "number"
+     },
+     "messgroesse": {
+      "title": "Messgroesse",
+      "type": "string"
+     },
+     "versatz": {
+      "title": "Versatz",
+      "type": "number"
+     }
+    },
+    "required": [
+     "messgroesse",
+     "einheit",
+     "faktor",
+     "versatz"
+    ],
+    "title": "Umrechnung",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "Verlauf": {
+    "properties": {
+     "groessen": {
+      "items": {
+       "$ref": "#/components/schemas/Groesse"
+      },
+      "title": "Groessen",
+      "type": "array"
+     },
+     "punkte": {
+      "items": {
+       "$ref": "#/components/schemas/Verlaufspunkt"
+      },
+      "title": "Punkte",
+      "type": "array"
+     },
+     "versuch": {
+      "$ref": "#/components/schemas/VersuchZeile"
+     }
+    },
+    "required": [
+     "versuch",
+     "groessen",
+     "punkte"
+    ],
+    "title": "Verlauf",
+    "type": "object"
+   },
+   "Verlaufspunkt": {
+    "properties": {
+     "datei_id": {
+      "title": "Datei Id",
+      "type": "integer"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "lastzyklus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklus"
+     },
+     "startzeit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startzeit"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     },
+     "werte": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Werte",
+      "type": "object"
+     }
+    },
+    "required": [
+     "datei_id",
+     "lastzyklus",
+     "startzeit",
+     "fassung",
+     "version",
+     "werte"
+    ],
+    "title": "Verlaufspunkt",
+    "type": "object"
+   },
+   "VersuchKurz": {
+    "properties": {
+     "auftrag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auftrag"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "projekt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projekt"
+     },
+     "pruefling": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pruefling"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "auftrag",
+     "projekt",
+     "pruefling"
+    ],
+    "title": "VersuchKurz",
+    "type": "object"
+   },
+   "VersuchZeile": {
+    "properties": {
+     "auftrag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auftrag"
+     },
+     "dateien": {
+      "title": "Dateien",
+      "type": "integer"
+     },
+     "erster_start": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erster Start"
+     },
+     "geprueft": {
+      "title": "Geprueft",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "letzter_start": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Start"
+     },
+     "messprogramm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Messprogramm"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "projekt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projekt"
+     },
+     "pruefling": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pruefling"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "quarantaene": {
+      "title": "Quarantaene",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "auftrag",
+     "projekt",
+     "pruefling",
+     "pruefstand",
+     "messprogramm",
+     "dateien",
+     "geprueft",
+     "quarantaene",
+     "erster_start",
+     "letzter_start"
+    ],
+    "title": "VersuchZeile",
+    "type": "object"
+   },
+   "Zelle": {
+    "properties": {
+     "anzahl": {
+      "title": "Anzahl",
+      "type": "integer"
+     },
+     "nach": {
+      "title": "Nach",
+      "type": "integer"
+     },
+     "von": {
+      "title": "Von",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "von",
+     "nach",
+     "anzahl"
+    ],
+    "title": "Zelle",
+    "type": "object"
+   },
+   "Zuordnung": {
+    "properties": {
+     "kanal": {
+      "title": "Kanal",
+      "type": "string"
+     },
+     "pflicht": {
+      "title": "Pflicht",
+      "type": "boolean"
+     },
+     "signal": {
+      "title": "Signal",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kanal",
+     "signal",
+     "pflicht"
+    ],
+    "title": "Zuordnung",
+    "type": "object"
+   },
+   "Zusatzwert": {
+    "properties": {
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "wert": {
+      "title": "Wert",
+      "type": "number"
+     }
+    },
+    "required": [
+     "wert",
+     "einheit"
+    ],
+    "title": "Zusatzwert",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "description": "Kennwort der Person",
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "description": "Buchführung und Kennwerte der Messdateien für die Oberfläche",
+  "title": "pruefdaten: Schnittstelle",
+  "version": "1"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/abgleiche": {
+   "get": {
+    "operationId": "abgleiche_api_abgleiche_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "anzahl",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Anzahl",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AbgleichAus"
+         },
+         "title": "Response Abgleiche Api Abgleiche Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Abgleiche",
+    "tags": [
+     "Stand"
+    ]
+   },
+   "post": {
+    "description": "Gleicht jetzt ab, ohne auf den Zeitplan zu warten. Rolle: verwaltung.",
+    "operationId": "abgleich_jetzt_api_abgleiche_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AbgleichAus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Abgleich Jetzt",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/dateien": {
+   "get": {
+    "description": "status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».",
+    "operationId": "dateien_api_dateien_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pruefstand",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pruefstand"
+      }
+     },
+     {
+      "in": "query",
+      "name": "versuch_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Versuch Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "suche",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Suche"
+      }
+     },
+     {
+      "in": "query",
+      "name": "seite",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "minimum": 1,
+       "title": "Seite",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "je_seite",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Je Seite",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dateiliste"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Dateien",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}": {
+   "get": {
+    "operationId": "datei_api_dateien__datei_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dateidetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Datei",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}/anstoss": {
+   "post": {
+    "description": "Lässt eine Datei noch einmal verarbeiten. Rolle: pruefen.\n\nMöglich für Dateien in der Quarantäne und für solche mit vermerktem Fehler.",
+    "operationId": "anstoss_api_dateien__datei_id__anstoss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dateidetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Anstoss",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}/kennwerte": {
+   "get": {
+    "description": "Ohne Angaben: gültige Fassung in der zuletzt freigegebenen Version.",
+    "operationId": "kennwerte_api_dateien__datei_id__kennwerte_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fassung",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fassung"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KennwerteAus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Kennwerte",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}/kollektiv": {
+   "get": {
+    "operationId": "kollektiv_api_dateien__datei_id__kollektiv_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "signal",
+      "required": false,
+      "schema": {
+       "default": "kraft_ist",
+       "title": "Signal",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fassung",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fassung"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KollektivAus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Kollektiv",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}/original": {
+   "get": {
+    "description": "Die Messdatei, wie sie vom Messrechner kam.",
+    "operationId": "original_api_dateien__datei_id__original_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fassung",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fassung"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Original",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/dateien/{datei_id}/vorschau": {
+   "get": {
+    "description": "Hüllkurve je Kanal als JSON, wie die Auswertung sie abgelegt hat.",
+    "operationId": "vorschau_api_dateien__datei_id__vorschau_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fassung",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fassung"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vorschau",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
+  "/api/ich": {
+   "get": {
+    "operationId": "ich_api_ich_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ich"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ich",
+    "tags": [
+     "Anmeldung"
+    ]
+   }
+  },
+  "/api/pruefstaende": {
+   "get": {
+    "operationId": "pruefstaende_api_pruefstaende_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/PruefstandAus"
+         },
+         "title": "Response Pruefstaende Api Pruefstaende Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Pruefstaende",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/rechenvorschriften": {
+   "get": {
+    "operationId": "rechenvorschriften_api_rechenvorschriften_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rechenvorschriften"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Rechenvorschriften",
+    "tags": [
+     "Rechenvorschriften"
+    ]
+   }
+  },
+  "/api/rechenvorschriften/{version}/freigabe": {
+   "post": {
+    "description": "Gibt eine Version frei. Rolle: fachverantwortung.\n\nFreigeben lässt sich nur eine Version, mit der schon gerechnet wurde.",
+    "operationId": "freigabe_api_rechenvorschriften__version__freigabe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Freigabe"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rechenvorschriften"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Freigabe",
+    "tags": [
+     "Rechenvorschriften"
+    ]
+   }
+  },
+  "/api/regeln": {
+   "get": {
+    "operationId": "regeln_api_regeln_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Regeln"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regeln",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/stand": {
+   "get": {
+    "operationId": "stand_api_stand_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Stand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stand",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/versuche": {
+   "get": {
+    "operationId": "versuche_api_versuche_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/VersuchZeile"
+         },
+         "title": "Response Versuche Api Versuche Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Versuche",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}/kollektiv": {
+   "get": {
+    "description": "Die Kollektive aller Lastzyklen zusammengezählt.",
+    "operationId": "kollektiv_des_versuchs_api_versuche__versuch_id__kollektiv_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "signal",
+      "required": false,
+      "schema": {
+       "default": "kraft_ist",
+       "title": "Signal",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KollektivAus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Kollektiv Des Versuchs",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}/verlauf": {
+   "get": {
+    "description": "Kennwerte je Lastzyklus, wie das Labor sie sieht.",
+    "operationId": "verlauf_api_versuche__versuch_id__verlauf_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Verlauf"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Verlauf",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/ereignis": {
+   "post": {
+    "operationId": "ereignis_ereignis_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Meldung",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "title": "Response Ereignis Ereignis Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Ereignis",
+    "tags": [
+     "Eingang"
+    ]
+   }
+  }
+ }
+}

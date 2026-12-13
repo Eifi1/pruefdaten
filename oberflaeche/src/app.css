@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@eifi1/ui-kit/tokens.css";
+/* Tailwind sieht node_modules nicht von selbst: Ohne diese Zeilen blieben die Bausteine
+   des ui-kit ungestaltet. */
+@source "../node_modules/@eifi1/ui-kit/dist";
+@source not "../node_modules/@eifi1/ui-kit/dist/**/*.{map,d.ts}";

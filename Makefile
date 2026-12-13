@@ -1,6 +1,6 @@
 # Derselbe Befehl läuft lokal und in der Pipeline: make pruefen
 
-.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests
+.PHONY: einrichten pruefen abhaengigkeiten format umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen
 
 einrichten:
 	uv sync --all-packages
@@ -20,8 +20,17 @@ format:
 	uv run ruff format .
 	uv run ruff check --fix .
 
-# Lokale Umgebung: Datenbank, Objektspeicher, Eingang der Plattform und der Empfänger der
-# Tests. Das Schema kommt auf den neuesten Stand, der Bucket wird eingerichtet.
+# Oberfläche: Linting, Typen, Tests und Bau. Braucht Node.
+oberflaeche:
+	cd oberflaeche && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+# Nach einer Änderung an der Schnittstelle: Beschreibung und Typen der Oberfläche neu erzeugen
+typen: einrichten
+	uv run schnittstelle --beschreibung > oberflaeche/src/api/openapi.json
+	cd oberflaeche && npm run typen
+
+# Lokale Umgebung: Datenbank, Objektspeicher, Schnittstelle, Steuerung, Oberfläche und der
+# Empfänger der Tests. Das Schema kommt auf den neuesten Stand, der Bucket wird eingerichtet.
 umgebung: einrichten
 	docker compose -f infra/compose.yaml up -d --wait --build
 	uv run datenbank-migrieren

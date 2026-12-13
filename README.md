@@ -35,7 +35,7 @@ Grundsätze:
 | 6 | Plattform: Verbuchen, Klassifizieren, Auswerten, Freigabe | fertig |
 | 7 | Steuerung: Sensor, Wiederholung, Abgleich nach Zeitplan | fertig |
 | 8 | Schnittstelle mit vier Rollen | fertig |
-| 9 | Oberfläche | offen |
+| 9 | Oberfläche | fertig |
 | 10 | Betrieb: Meldungen, Sicherung, Handbuch | offen |
 | 11 | Dokumentation | offen |
 
@@ -47,6 +47,7 @@ Grundsätze:
 | `plattform/` | Verbuchen, Klassifizieren, Auswerten | Fachlogik, Datenbank |
 | `steuerung/` | Stösst die Plattform an, zeichnet Läufe auf (Dagster) | Plattform |
 | `schnittstelle/` | Liest für die Oberfläche, setzt die Rollen durch | Plattform, Datenbank, Fachlogik |
+| `oberflaeche/` | Oberfläche im Browser (React), eigener Bau | nur die Schnittstelle |
 | `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
 | `datenbank/` | Schema als Migrationen | kein anderes Paket |
 | `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | kein anderes Paket |
@@ -57,11 +58,12 @@ zwischen den Paketen prüft die Pipeline.
 
 ## Ausführen
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make. Für die Oberfläche Node.
 
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
-make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, Steuerung
+make oberflaeche        # Oberfläche: Linting, Typen, Tests, Bau
+make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, Steuerung, Oberfläche
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
@@ -221,6 +223,7 @@ Was dabei entstanden ist:
 | `buch.datei`, `buch.fassung` | jede Datei mit Status, Grund der Quarantäne, Prüfsumme je Fassung |
 | `buch.ereignis` | jede Statusänderung mit Zeit, Grund und Auslöser |
 | `buch.abgleich` | jeder Lauf des Abgleichs mit dem, was er gefunden hat |
+| http://localhost:8080 | die Oberfläche: alles Obige ohne Befehlszeile, siehe unten |
 | http://localhost:3000 | jeder Lauf der Steuerung mit Protokoll, Wiederholungen und Dauer |
 | `kennwerte.sicht_kennwerte`, `sicht_regelguete`, `sicht_kollektiv` | was das Labor sieht |
 
@@ -287,6 +290,33 @@ Prüfung der Rollen sitzt an einer Stelle und bliebe mit einer echten Anmeldung 
 
 ```bash
 curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
+```
+
+## Oberfläche
+
+Unter http://localhost:8080, angemeldet mit einem der vier Kennwörter aus `infra/lokal.env`.
+Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
+
+| Seite | Zeigt | Prüft |
+|-------|-------|-------|
+| Stand | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich | Übergabedienst, Verbuchen, Abgleich |
+| Dateien | jede Messdatei mit Status, gefiltert nach Status, Prüfstand, Versuch und Namen | Verbuchen |
+| Datei, Reiter Kennwerte | Kennwerte je Kanal, Regelgüte, Kennwerte der Messdatei. Darüber die Herkunft: Fassung, Prüfsumme, Rechenvorschrift, Zeitpunkt, und ob das Labor diese Werte sieht | Auswerten |
+| Datei, Vergleich | zwei Rechnungen nebeneinander mit Differenz: alte und neue Fassung, freigegebene und noch nicht freigegebene Version | Nachlieferung, Freigabe |
+| Datei, Reiter Zeitreihe | Hüllkurve je Kanal, ein anderer Lastzyklus lässt sich darüberlegen | Vorschau |
+| Datei, Reiter Kollektiv | Matrix von und nach, umschaltbar auf gefaltet | Rainflow |
+| Datei, Reiter Fassungen und Verlauf | jede Fassung mit Prüfsumme, Quittung und Originaldatei, jedes Ereignis mit Zeit, Grund und Auslöser | Nachlieferung, Löschvermerk, Quittung |
+| Quarantäne | Dateien mit Grund, getrennt nach Quarantäne und technischem Fehler, mit «Erneut verarbeiten» | Klassifizieren, Wiederholung |
+| Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
+| Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
+| Regeln | Zuordnung der Kanäle je Messprogramm, Einheiten, Klassen | Klassifizieren |
+
+Gebaut mit React, Vite und [`@eifi1/ui-kit`](https://github.com/Eifi1/ui-kit). Die Typen der
+Antworten entstehen aus der Beschreibung der Schnittstelle (`make typen`). Die Pipeline
+prüft, dass sie dazu passen.
+
+```bash
+cd oberflaeche && npm install && npm run dev   # Entwicklung gegen die lokale Umgebung
 ```
 
 ## Fachlogik

@@ -1,5 +1,6 @@
 """Was nur über Paketgrenzen hinweg prüfbar ist."""
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
 from pruefdaten_plattform.regeln import NACH_NAME
 from pruefdaten_plattform.untersuchen import Untersuchung, untersuche
+from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import FORMEN, schreibe_lastzyklus
 
@@ -68,3 +70,10 @@ def test_plattform_wertet_die_dateien_des_simulierten_pruefstands_aus(
     assert k.zusatz["kraft_ist", "hauptfrequenz"] == pytest.approx(dauerlauf.frequenz_hz)
     assert k.grund["kraft_soll"].maximum == pytest.approx(dauerlauf.lastamplitude_n, rel=0.01)
     assert k.datei.anzahl_schwingspiele == round(dauerlauf.dauer_s * dauerlauf.frequenz_hz)
+
+
+def test_oberflaeche_kennt_die_schnittstelle_wie_sie_ist() -> None:
+    """Die Typen der Oberfläche entstehen aus dieser Datei. Nach einer Änderung: make typen."""
+    abgelegt = json.loads(Path("oberflaeche/src/api/openapi.json").read_text())
+
+    assert abgelegt == json.loads(json.dumps(beschreibung_ohne_umgebung()))

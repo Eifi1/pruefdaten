@@ -29,6 +29,24 @@ jobs:
       - name: Abhängigkeiten auf bekannte Schwachstellen prüfen
         run: make abhaengigkeiten
 
+  oberflaeche:
+    name: Oberfläche · Linting · Typen · Tests · Bau
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: oberflaeche/package-lock.json
+      - name: make oberflaeche
+        run: make oberflaeche
+      # Die Typen entstehen aus der Beschreibung der Schnittstelle und dürfen nicht abweichen
+      - name: Die Typen passen zur Beschreibung der Schnittstelle
+        run: |
+          cd oberflaeche && npm run typen
+          git diff --exit-code src/api/schema.d.ts
+
   umgebung:
     name: Speicherprüfung, Datenbanktests und der ganze Weg in der lokalen Umgebung
     runs-on: ubuntu-latest
