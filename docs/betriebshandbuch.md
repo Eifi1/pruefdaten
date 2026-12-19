@@ -65,6 +65,11 @@ wieder in die Quarantäne.
 dreimal wiederholt (nach 30, 60 und 120 Sekunden) und dann aufgehört. Die Datei steht
 weiter auf «eingegangen», der Fehler mit Zeit und Zahl der Versuche steht an der Datei.
 
+Ein Sonderfall ist «AndererQuelltext: Die Fachlogik hat sich geändert, ihre Version nicht».
+Dann wurde Fachlogik ausgerollt, die an der Pipeline vorbei kam. Die Plattform rechnet mit
+ihr nicht, weil die Kennwerte sonst eine Version trügen, deren Quelltext ein anderer ist.
+Abhilfe: Version erhöhen, Prüfdateien bestätigen, neu ausrollen, dann erneut verarbeiten.
+
 **Was zu tun ist.**
 
 1. Die Ursache beheben. Der Fehlertext nennt, was nicht erreichbar war.
@@ -161,10 +166,12 @@ nicht.
 ## 9. Eine neue Rechenvorschrift ausrollen
 
 1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
-   (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl.
+   (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl,
+   auch wenn sich nur der Quelltext ändert und kein Ergebnis.
 2. Ausrollen. Ab jetzt rechnet die Plattform neue Dateien mit der neuen Version. **Das
    Labor sieht diese Werte noch nicht.**
 3. Prüfen: An einer Datei unter «Vergleichen mit» die neue Version neben die alte stellen.
+   Wie die neue rechnet, steht unter «Rechenvorschriften», «Quelltext ansehen».
 4. Freigeben (Rolle Fachverantwortung), Seite «Rechenvorschriften».
 5. Die Steuerung rechnet die älteren Dateien nach. Bis eine Datei nachgerechnet ist, zeigt
    sie die Werte der vorigen Version. Die Seite nennt, wie viele noch ausstehen.

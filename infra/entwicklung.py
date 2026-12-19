@@ -1,6 +1,7 @@
 """Lokale Entwicklung ohne Container: alle Dienste als Prozesse, Änderungen sofort sichtbar.
 
-  make entwicklung       starten, Ctrl+C hält alles an
+  make entwicklung       starten, Ctrl+C hält alles an. Läuft schon eine, wird sie
+                         angehalten und neu gestartet.
   make entwicklung-aus   eine laufende Entwicklung aus einem anderen Terminal anhalten
 
 Die Datenbank ist der lokale PostgreSQL 17 auf Port 5432, er läuft ohnehin. Vor dem Start
@@ -253,10 +254,30 @@ def uebersicht() -> str:
     )
 
 
+def laeuft_schon() -> int | None:
+    """Der Prozess einer Entwicklung, die schon läuft, sonst None.
+
+    Nur wenn der Prozess aus der Kennung wirklich diese Entwicklung ist: Nach einem Absturz
+    kann die Nummer längst einem anderen Programm gehören.
+    """
+    try:
+        kennung = int(KENNUNG.read_text())
+        aufruf = Path(f"/proc/{kennung}/cmdline").read_bytes()
+    except OSError, ValueError:
+        return None
+    return kennung if b"infra.entwicklung" in aufruf and kennung != os.getpid() else None
+
+
 def starte_alles() -> int:
+    if (kennung := laeuft_schon()) is not None:
+        print(f"Es läuft schon eine Entwicklung (Prozess {kennung}), sie startet neu", flush=True)
+        halte_laufende_an()
     programm_speicher = vorbereiten()
     stufen = dienste(programm_speicher)
-    belegt = belegte_ports(stufen)
+    # Ein eben angehaltener Dienst gibt seinen Port nicht immer sofort frei
+    frist = time.monotonic() + 10
+    while (belegt := belegte_ports(stufen)) and time.monotonic() < frist:
+        time.sleep(0.5)
     if belegt:
         raise SystemExit(
             f"Port {', '.join(map(str, belegt))} ist belegt. Läuft die Umgebung in "

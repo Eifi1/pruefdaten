@@ -369,6 +369,11 @@ class Rechenvorschrift(Basis):
     freigegeben_am: Mapped[datetime | None] = _zeit()
     freigegeben_von: Mapped[str | None] = mapped_column(String(100))
     bemerkung: Mapped[str | None]
+    # Wie die Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht. Abgelegt,
+    # wenn die Plattform zum ersten Mal mit ihr rechnet, danach nie mehr geändert.
+    quelltext: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    stellen: Mapped[list[dict[str, str | int]] | None] = mapped_column(JSONB)
+    quelltext_am: Mapped[datetime | None] = _zeit()
 
 
 # --- Kennwerte: Fakten -------------------------------------------------------------------

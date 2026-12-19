@@ -15,11 +15,12 @@ from pruefdaten_datenbank.modelle import (
     FaktKennwertKanal,
     FaktKollektiv,
     Pruefstand,
+    Rechenvorschrift,
     Untersuchung,
     Versuch,
 )
-from pruefdaten_fachlogik import VERSION
-from pruefdaten_plattform import schluessel_vorschau
+from pruefdaten_fachlogik import VERSION, herkunft
+from pruefdaten_plattform import kennwerte, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import UEBERHOLT, offene, verarbeite, verarbeite_alle
@@ -410,3 +411,26 @@ def test_ein_ueberholter_lauf_steht_mit_seinem_ergebnis(
         (1, "ueberholt"),
         (2, "geprueft"),
     ]
+
+
+def test_geaenderte_fachlogik_unter_alter_version_rechnet_nicht(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Je Version genau ein Quelltext: Sonst zeigte die Oberfläche nicht, was gerechnet hat."""
+    erste, zweite = liefere(P1, 1), liefere(P1, 2)
+    assert verarbeite_alle(sitzungen, speicher, [erste]).geprueft == [erste]
+    with sitzungen() as sitzung:
+        abgelegt = sitzung.get(Rechenvorschrift, VERSION)
+        assert abgelegt is not None
+        assert abgelegt.quelltext == herkunft.quelltext()
+    geaendert = {**herkunft.quelltext(), "spektrum.py": "# geändert, Version nicht\n"}
+    monkeypatch.setattr(kennwerte, "quelltext", lambda: geaendert)
+
+    lauf = verarbeite_alle(sitzungen, speicher, [zweite])
+
+    assert lauf.fehler[zweite].startswith("AndererQuelltext: Die Fachlogik hat sich geändert")
+    assert offene(sitzungen) == [zweite]
+    with sitzungen() as sitzung:
+        danach = sitzung.get(Rechenvorschrift, VERSION)
+        assert danach is not None
+        assert danach.quelltext == herkunft.quelltext()  # der abgelegte bleibt

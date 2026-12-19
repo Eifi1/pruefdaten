@@ -124,7 +124,9 @@ neue Zeile in `dim_kennwertart`, keine Migration.
 
 **Fassung und Version in jedem Schlüssel.** Jede Zeile trägt die Fassung der Messdatei und
 die Version der Rechenvorschrift. Neu gerechnete Werte kommen dazu, alte bleiben. So lässt
-sich jede frühere Rechnung nachsehen und mit der neuen vergleichen.
+sich jede frühere Rechnung nachsehen und mit der neuen vergleichen. `rechenvorschrift` hält
+je Version auch ihren Quelltext fest (`quelltext`, `stellen`, `quelltext_am`), beim ersten
+Rechnen und danach unverändert (Migration 0014).
 
 **Künstliche Schlüssel, keine Historisierung.** Die Fakten zeigen auf künstliche Schlüssel
 und nie auf Namen. Die Dimensionen werden überschrieben, wenn sich eine Eigenschaft ändert

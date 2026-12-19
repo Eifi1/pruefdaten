@@ -342,6 +342,17 @@ def test_rechenvorschriften_und_freigabe(welt: Welt) -> None:
     assert (neu["version"], neu["freigegeben_am"], neu["dateien"]) == ("9.0.0", None, 1)
     assert (alt["version"], alt["installiert"], alt["dateien"]) == (VERSION, True, 3)
     assert alt["freigegeben_von"] == "Fachverantwortung"
+    # Der Quelltext liegt bei der Version, mit der gerechnet wurde. 9.0.0 ist hier nur ein
+    # Name für dieselbe Fachlogik, ihr Text wurde darum nicht abgelegt.
+    assert (alt["quelltext"], neu["quelltext"]) == (True, False)
+    quelle = hole(welt, f"/api/rechenvorschriften/{VERSION}/quelltext")
+    assert (quelle["herkunft"], quelle["abgelegt_am"] is not None) == ("abgelegt", True)
+    assert quelle["weicht_ab"] is False
+    stelle = next(s for s in quelle["stellen"] if s["kennwert"] == "regelguete")
+    text = next(d["inhalt"] for d in quelle["dateien"] if d["name"] == stelle["datei"])
+    assert text.splitlines()[stelle["von"] - 1].startswith("def regelguete(")
+    nicht = welt.api.get("/api/rechenvorschriften/9.0.0/quelltext", headers=LEA)
+    assert nicht.status_code == 404
     # Vor der Freigabe sieht das Labor die alte Version, die neue lässt sich daneben ansehen
     assert hole(welt, f"/api/dateien/{datei}/kennwerte")["herkunft"]["version"] == VERSION
     vorab = hole(welt, f"/api/dateien/{datei}/kennwerte", version="9.0.0")["herkunft"]

@@ -22,6 +22,7 @@ import type { Schemas } from "../api/client";
 import { ganz, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
+import { Verweis } from "../teile/Verweis";
 
 type Daten = Schemas["Rechenvorschriften"];
 
@@ -96,6 +97,7 @@ export function Rechenvorschriften() {
                         <TableHeaderCell>Freigegeben von</TableHeaderCell>
                         <TableHeaderCell>Bemerkung</TableHeaderCell>
                         <TableHeaderCell numeric>Messdateien</TableHeaderCell>
+                        <TableHeaderCell>Quelltext</TableHeaderCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -121,13 +123,23 @@ export function Rechenvorschriften() {
                           <TableCell>{v.freigegeben_von ?? "–"}</TableCell>
                           <TableCell>{v.bemerkung ?? "–"}</TableCell>
                           <TableCell numeric>{ganz(v.dateien)}</TableCell>
+                          <TableCell>
+                            {v.quelltext ? (
+                              <Verweis zu={`/rechenvorschriften/${encodeURIComponent(v.version)}`}>ansehen</Verweis>
+                            ) : (
+                              <span className="text-muted" title="Vor dem Festhalten des Quelltexts gerechnet">
+                                –
+                              </span>
+                            )}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
                   <p className="mt-3 text-sm text-muted">
                     Messdateien: so viele sind in ihrer gültigen Fassung mit dieser Version gerechnet. Die
-                    Werte älterer Versionen bleiben erhalten und lassen sich an jeder Datei vergleichen.
+                    Werte älterer Versionen bleiben erhalten und lassen sich an jeder Datei vergleichen. Den
+                    Quelltext hält die Plattform beim ersten Rechnen mit einer Version fest.
                   </p>
                 </CardContent>
               </Card>

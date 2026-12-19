@@ -3,8 +3,9 @@
 import json
 import posixpath
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
@@ -31,6 +32,8 @@ from pruefdaten_datenbank.modelle import (
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_fachlogik import VERSION
+from pruefdaten_fachlogik.herkunft import fingerabdruck, stellen
+from pruefdaten_fachlogik.herkunft import quelltext as herkunft_quelltext
 from pruefdaten_fachlogik.verzeichnis import (
     KANAELE,
     KENNWERTNAMEN,
@@ -695,6 +698,7 @@ def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
             freigegeben_von=v.freigegeben_von if v else None,
             bemerkung=v.bemerkung if v else None,
             dateien=je_version.get(version, 0),
+            quelltext=version == VERSION or bool(v and v.quelltext),
         )
         for version in sorted(bekannt.keys() | {VERSION}, reverse=True)
         for v in [bekannt.get(version)]
@@ -708,6 +712,28 @@ def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
         ).one(),
         nicht_nachgerechnet=_nicht_nachgerechnet(sitzung),
         versionen=versionen,
+    )
+
+
+def quelltext(sitzung: Session, version: str) -> m.Quelltext | None:
+    """Der abgelegte Quelltext einer Version, für die installierte notfalls der installierte."""
+    v = sitzung.get(Vorschrift, version)
+    herkunft: Literal["abgelegt", "installiert"]
+    if v is not None and v.quelltext is not None:
+        dateien, gefunden, am, herkunft = v.quelltext, v.stellen or [], v.quelltext_am, "abgelegt"
+    elif version == VERSION:
+        dateien = herkunft_quelltext()
+        gefunden, am, herkunft = [asdict(s) for s in stellen(dateien)], None, "installiert"
+    else:
+        return None
+    installiert = herkunft_quelltext() if version == VERSION else None
+    return m.Quelltext(
+        version=version,
+        herkunft=herkunft,
+        abgelegt_am=am,
+        weicht_ab=installiert is not None and fingerabdruck(installiert) != fingerabdruck(dateien),
+        dateien=[m.Quelldatei(name=name, inhalt=inhalt) for name, inhalt in dateien.items()],
+        stellen=[m.Stelle.model_validate(s) for s in gefunden],
     )
 
 

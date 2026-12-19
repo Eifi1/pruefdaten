@@ -344,6 +344,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rechenvorschriften/{version}/quelltext": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quelltext
+         * @description Wie eine Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht.
+         */
+        get: operations["quelltext_api_rechenvorschriften__version__quelltext_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/regeln": {
         parameters: {
             query?: never;
@@ -1118,6 +1138,31 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** Quelldatei */
+        Quelldatei: {
+            /** Inhalt */
+            inhalt: string;
+            /** Name */
+            name: string;
+        };
+        /** Quelltext */
+        Quelltext: {
+            /** Abgelegt Am */
+            abgelegt_am: string | null;
+            /** Dateien */
+            dateien: components["schemas"]["Quelldatei"][];
+            /**
+             * Herkunft
+             * @enum {string}
+             */
+            herkunft: "abgelegt" | "installiert";
+            /** Stellen */
+            stellen: components["schemas"]["Stelle"][];
+            /** Version */
+            version: string;
+            /** Weicht Ab */
+            weicht_ab: boolean;
+        };
         /** Rechenvorschrift */
         Rechenvorschrift: {
             /** Bemerkung */
@@ -1130,6 +1175,8 @@ export interface components {
             freigegeben_von: string | null;
             /** Installiert */
             installiert: boolean;
+            /** Quelltext */
+            quelltext: boolean;
             /** Version */
             version: string;
         };
@@ -1263,6 +1310,24 @@ export interface components {
             quittiert: number;
             /** Sichtbar */
             sichtbar: number;
+        };
+        /**
+         * Stelle
+         * @description Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1.
+         */
+        Stelle: {
+            /** Bezeichnung */
+            bezeichnung: string;
+            /** Bis */
+            bis: number;
+            /** Datei */
+            datei: string;
+            /** Kennwert */
+            kennwert: string;
+            /** Name */
+            name: string;
+            /** Von */
+            von: number;
         };
         /**
          * Ueberschreitung
@@ -2011,6 +2076,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechenvorschriften"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quelltext_api_rechenvorschriften__version__quelltext_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quelltext"];
                 };
             };
             /** @description Validation Error */

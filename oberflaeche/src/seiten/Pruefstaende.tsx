@@ -19,10 +19,10 @@ import {
   TableRow,
   ToggleGroup,
 } from "@eifi1/ui-kit";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type Simulation, type SimulierterPruefstand, useHalteAn, useSimulation, useStosseAn } from "../api/simulation";
-import { ganz } from "../format";
+import { dauer, ganz } from "../format";
 import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
@@ -61,118 +61,143 @@ function Anstoss({ sim }: { sim: Simulation }) {
   const ab = neuerLastzyklus && fall !== "normal" && mehrere ? stoerfallAb : null;
   const ergebnis = stosseAn.data;
 
+  // Was geschrieben wird, in einem Satz, und wie lange es dauert
+  const von = bisher + 1;
+  const bis = umfang === "ende" ? laenge : bisher + (einzeln ? 1 : anzahl);
+  const stueck = einzeln ? 1 : Math.max(bis - bisher, 0);
+  const dauertMs = (stueck * sekunden + Math.max(stueck - 1, 0) * (mehrere ? pauseS : 0)) * 1000;
+  const was =
+    fall === "fremd"
+      ? `${stueck} ${stueck === 1 ? "fremde Datei" : "fremde Dateien"}`
+      : einzeln
+        ? `den letzten Lastzyklus (${fall})`
+        : stueck === 1
+          ? `Lastzyklus ${ganz(von)}`
+          : `Lastzyklus ${ganz(von)} bis ${ganz(bis)}`;
+  const zusammenfassung = [
+    `${pruefstand} schreibt ${was}${neuerLauf ? " eines neuen Dauerlaufs" : ""}`,
+    neuerLastzyklus && fall !== "normal" ? (ab ? `${fall} ab Lastzyklus ${ganz(ab)}` : fall) : null,
+    `dauert etwa ${dauer(dauertMs)}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   return (
     <Card>
       <CardHeader>
         <CardTitle as="h2">Lastzyklen anstossen</CardTitle>
         <CardDescription>
-          Der Prüfstand schreibt Lastzyklen wie ein Messprogramm: in Stücken, zuerst unter vorläufigem Namen. Sein
-          Übergabedienst lädt jeden hoch, dann geht er den Weg wie jede andere Datei. Ein Dauerlauf kann bis zu seiner
-          geplanten Länge durchlaufen, mit Pausen dazwischen, und lässt sich jederzeit anhalten.
+          Der Prüfstand schreibt wie ein Messprogramm: in Stücken, zuerst unter vorläufigem Namen. Sein Übergabedienst
+          lädt jeden fertigen Lastzyklus hoch, dann geht er den Weg wie jede andere Datei.
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Select label="Prüfstand" value={pruefstand} onChange={(e) => setPruefstand(e.target.value)}>
-            {sim.pruefstaende.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-                {p.programm ? ` (${p.programm})` : " (fremdes Programm)"}
-              </option>
-            ))}
-          </Select>
-          <Select label="Störfall" value={fall} onChange={(e) => setStoerfall(e.target.value)} hint={sim.stoerfaelle[fall]}>
-            {erlaubt.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </Select>
-          <NumberField
-            label="Dauer je Lastzyklus"
-            value={sekunden}
-            onCommit={(wert) => setSekunden(wert)}
-            min={0}
-            max={600}
-            digits={0}
-            unit="s"
-          />
-          <NumberField
-            label="Pause dazwischen"
-            value={pauseS}
-            onCommit={(wert) => setPauseS(wert)}
-            min={0}
-            max={3600}
-            digits={0}
-            unit="s"
-            disabledReason={mehrere ? undefined : "Nur zwischen mehreren Lastzyklen"}
-          />
+      <CardContent className="flex flex-col gap-6">
+        <div className="grid gap-x-6 gap-y-5 md:grid-cols-3">
+          <Abschnitt titel="Was">
+            <Select label="Prüfstand" value={pruefstand} onChange={(e) => setPruefstand(e.target.value)}>
+              {sim.pruefstaende.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                  {p.programm ? ` (${p.programm})` : " (fremdes Programm)"}
+                </option>
+              ))}
+            </Select>
+            <Select label="Störfall" value={fall} onChange={(e) => setStoerfall(e.target.value)} hint={sim.stoerfaelle[fall]}>
+              {erlaubt.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+            {neuerLastzyklus && fall !== "normal" ? (
+              <NumberField
+                nullable
+                label="Störfall ab Lastzyklus"
+                hint="Leer: von Anfang an"
+                value={ab}
+                onCommit={(wert) => setStoerfallAb(wert)}
+                min={1}
+                max={1000}
+                digits={0}
+                disabledReason={mehrere ? undefined : "Nur in einem Lauf über mehrere Lastzyklen"}
+              />
+            ) : null}
+          </Abschnitt>
+          <Abschnitt titel="Wie viel">
+            <Checkbox
+              label="Neuen Dauerlauf beginnen"
+              description="Ein neuer Versuch, ab Lastzyklus 1"
+              checked={neuerLauf}
+              disabled={!neuerLastzyklus}
+              onChange={(e) => setNeu(e.target.checked)}
+            />
+            {neuerLauf ? (
+              <NumberField
+                label="Geplante Lastzyklen"
+                hint="Steht im Kopf jeder Datei, die Überwachung misst den Fortschritt daran"
+                value={geplant}
+                onCommit={(wert) => setGeplant(wert)}
+                min={1}
+                max={1000}
+                digits={0}
+              />
+            ) : null}
+            <ToggleGroup<Umfang>
+              label="Umfang"
+              value={umfang}
+              onChange={setUmfang}
+              disabledReason={neuerLastzyklus ? undefined : "Dieser Störfall betrifft nur einen Lastzyklus"}
+              options={[
+                { value: "einzeln", label: "Anzahl" },
+                { value: "ende", label: "bis zum Ende" },
+              ]}
+            />
+            {umfang === "einzeln" ? (
+              <NumberField
+                label="Anzahl"
+                value={einzeln ? 1 : anzahl}
+                onCommit={(wert) => setAnzahl(wert)}
+                min={1}
+                max={1000}
+                digits={0}
+                disabledReason={einzeln ? "Betrifft den letzten Lastzyklus" : undefined}
+              />
+            ) : (
+              <p className="text-sm text-muted">
+                {laenge - bisher > 0
+                  ? `Lastzyklus ${ganz(bisher + 1)} bis ${ganz(laenge)}, ${ganz(laenge - bisher)} insgesamt`
+                  : `${stand?.versuch ?? "Der Dauerlauf"} hat schon alle ${ganz(laenge)} Lastzyklen`}
+              </p>
+            )}
+          </Abschnitt>
+          <Abschnitt titel="Wie schnell">
+            <NumberField
+              label="Dauer je Lastzyklus"
+              value={sekunden}
+              onCommit={(wert) => setSekunden(wert)}
+              min={0}
+              max={600}
+              digits={0}
+              unit="s"
+            />
+            <NumberField
+              label="Pause dazwischen"
+              value={pauseS}
+              onCommit={(wert) => setPauseS(wert)}
+              min={0}
+              max={3600}
+              digits={0}
+              unit="s"
+              disabledReason={mehrere ? undefined : "Nur zwischen mehreren Lastzyklen"}
+            />
+          </Abschnitt>
         </div>
-        <Checkbox
-          label="Neuen Dauerlauf beginnen"
-          description="Ein neuer Versuch, der wieder bei Lastzyklus 1 beginnt"
-          checked={neuerLauf}
-          disabled={!neuerLastzyklus}
-          onChange={(e) => setNeu(e.target.checked)}
-        />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <ToggleGroup<Umfang>
-            label="Umfang"
-            labelPlacement="above"
-            value={umfang}
-            onChange={setUmfang}
-            disabledReason={neuerLastzyklus ? undefined : "Dieser Störfall betrifft nur einen Lastzyklus"}
-            options={[
-              { value: "einzeln", label: "Anzahl" },
-              { value: "ende", label: "bis zum Ende" },
-            ]}
-          />
-          {umfang === "einzeln" ? (
-            <NumberField
-              label="Anzahl"
-              value={einzeln ? 1 : anzahl}
-              onCommit={(wert) => setAnzahl(wert)}
-              min={1}
-              max={1000}
-              digits={0}
-              disabledReason={einzeln ? "Betrifft den letzten Lastzyklus" : undefined}
-            />
-          ) : (
-            <p className="self-end pb-2 text-sm text-muted">
-              {laenge - bisher > 0
-                ? `Lastzyklus ${ganz(bisher + 1)} bis ${ganz(laenge)}, ${ganz(laenge - bisher)} insgesamt`
-                : `${stand?.versuch ?? "Der Dauerlauf"} hat schon alle ${ganz(laenge)} Lastzyklen`}
-            </p>
-          )}
-          {neuerLauf ? (
-            <NumberField
-              label="Geplante Lastzyklen"
-              hint="Steht im Kopf jeder Datei, die Überwachung misst den Fortschritt daran"
-              value={geplant}
-              onCommit={(wert) => setGeplant(wert)}
-              min={1}
-              max={1000}
-              digits={0}
-            />
-          ) : null}
-          {neuerLastzyklus && fall !== "normal" ? (
-            <NumberField
-              nullable
-              label="Störfall ab Lastzyklus"
-              hint="Leer: von Anfang an"
-              value={ab}
-              onCommit={(wert) => setStoerfallAb(wert)}
-              min={1}
-              max={1000}
-              digits={0}
-              disabledReason={mehrere ? undefined : "Nur in einem Lauf über mehrere Lastzyklen"}
-            />
-          ) : null}
-        </div>
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-subtle pt-4">
+          <p className="text-sm text-muted">{stueck > 0 ? zusammenfassung : "Nichts zu schreiben"}</p>
           <Button
+            variant="accent"
             pending={stosseAn.isPending}
-            disabled={!stand}
+            disabled={!stand || stueck < 1}
             disabledReason={stand?.schreibt ? `${stand.name} schreibt schon ${stand.schreibt}` : undefined}
             onClick={() =>
               stosseAn.mutate({
@@ -205,6 +230,16 @@ function Anstoss({ sim }: { sim: Simulation }) {
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** Eine Spalte des Formulars mit Überschrift, für Bildschirmleser als Gruppe. */
+function Abschnitt({ titel, children }: { titel: string; children: ReactNode }) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      <legend className="mb-3 text-sm font-semibold text-primary">{titel}</legend>
+      {children}
+    </fieldset>
   );
 }
 

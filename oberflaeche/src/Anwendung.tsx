@@ -29,6 +29,7 @@ const Quarantaene = lazy(() => import("./seiten/Quarantaene").then((m) => ({ def
 const Rechenvorschriften = lazy(() =>
   import("./seiten/Rechenvorschriften").then((m) => ({ default: m.Rechenvorschriften })),
 );
+const Quelltext = lazy(() => import("./seiten/Quelltext").then((m) => ({ default: m.Quelltext })));
 const Pruefstaende = lazy(() => import("./seiten/Pruefstaende").then((m) => ({ default: m.Pruefstaende })));
 const Regeln = lazy(() => import("./seiten/Regeln").then((m) => ({ default: m.Regeln })));
 const Versuch = lazy(() => import("./seiten/Versuch").then((m) => ({ default: m.Versuch })));
@@ -109,6 +110,7 @@ function Rahmen() {
           <Route path="versuche" element={<Versuche />} />
           <Route path="versuche/:versuchId" element={<Versuch />} />
           <Route path="rechenvorschriften" element={<Rechenvorschriften />} />
+          <Route path="rechenvorschriften/:version" element={<Quelltext />} />
           <Route path="regeln" element={<Regeln />} />
           <Route path="pruefstaende" element={<Pruefstaende />} />
           <Route path="*" element={<Navigate to="/" replace />} />

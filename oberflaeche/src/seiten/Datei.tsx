@@ -30,6 +30,7 @@ import { Geladen } from "../teile/Geladen";
 import { rechnung, vergleiche, type Kennwerte } from "../teile/kennwerte";
 import { KollektivMatrix } from "../teile/KollektivMatrix";
 import { Seite } from "../teile/Seite";
+import { KENNWERTE_IM_QUELLTEXT, zurStelle } from "../teile/stelle";
 import { Status } from "../teile/Status";
 import { statusWort } from "../teile/statusWort";
 import { Verweis } from "../teile/Verweis";
@@ -130,6 +131,21 @@ function Herkunft({ k }: { k: Kennwerte }) {
       Rechenvorschrift {h.version}
       {h.freigegeben_am ? `, freigegeben am ${zeit(h.freigegeben_am)}` : ""}.
     </AlertBanner>
+  );
+}
+
+/** Verweise in den Quelltext der Version, mit der diese Werte gerechnet sind. */
+function SoWirdGerechnet({ version }: { version: string }) {
+  return (
+    <nav aria-label="So wird gerechnet" className="text-sm">
+      <span className="text-muted">So rechnet Version {version}: </span>
+      {KENNWERTE_IM_QUELLTEXT.map(([kennwert, wort], i) => (
+        <span key={kennwert}>
+          {i > 0 ? <span className="text-muted"> · </span> : null}
+          <Verweis zu={zurStelle(version, kennwert)}>{wort}</Verweis>
+        </span>
+      ))}
+    </nav>
   );
 }
 
@@ -297,6 +313,7 @@ function ReiterKennwerte({ d }: { d: Detail }) {
             </Select>
           </div>
           <Herkunft k={k} />
+          <SoWirdGerechnet version={k.herkunft.version} />
           {gegen && anderer.data ? <Vergleich a={k} b={anderer.data} /> : <Kennwerttabelle k={k} />}
         </div>
       )}

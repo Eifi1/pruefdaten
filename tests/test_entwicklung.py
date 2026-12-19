@@ -2,12 +2,14 @@
 
 import re
 import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from infra.entwicklung import Dienst, Entwicklung, dienste
+from infra import entwicklung as modul
+from infra.entwicklung import Dienst, Entwicklung, dienste, laeuft_schon
 from infra.werkzeuge import RUSTFS_ARCHIVE, RUSTFS_VERSION
 
 COMPOSE = (Path(__file__).resolve().parent.parent / "infra/compose.yaml").read_text()
@@ -79,3 +81,26 @@ def test_ein_dienst_mit_503_ist_noch_nicht_bereit() -> None:
         server.shutdown()
 
     assert gefragt == [503, 503, 404]  # 404 heisst: er antwortet, also bereit
+
+
+def test_erkennt_nur_eine_laufende_entwicklung(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Die Kennung allein reicht nicht: Die Nummer kann einem anderen Programm gehören."""
+    kennung = tmp_path / "entwicklung.pid"
+    monkeypatch.setattr(modul, "KENNUNG", kennung)
+    assert laeuft_schon() is None
+
+    andere = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    entwicklung = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)", "infra.entwicklung"]
+    )
+    try:
+        kennung.write_text(str(andere.pid))
+        assert laeuft_schon() is None
+        kennung.write_text(str(entwicklung.pid))
+        assert laeuft_schon() == entwicklung.pid
+    finally:
+        for prozess in (andere, entwicklung):
+            prozess.kill()
+            prozess.wait()

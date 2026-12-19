@@ -1810,6 +1810,80 @@
     "title": "PruefstandAus",
     "type": "object"
    },
+   "Quelldatei": {
+    "properties": {
+     "inhalt": {
+      "title": "Inhalt",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "inhalt"
+    ],
+    "title": "Quelldatei",
+    "type": "object"
+   },
+   "Quelltext": {
+    "properties": {
+     "abgelegt_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abgelegt Am"
+     },
+     "dateien": {
+      "items": {
+       "$ref": "#/components/schemas/Quelldatei"
+      },
+      "title": "Dateien",
+      "type": "array"
+     },
+     "herkunft": {
+      "enum": [
+       "abgelegt",
+       "installiert"
+      ],
+      "title": "Herkunft",
+      "type": "string"
+     },
+     "stellen": {
+      "items": {
+       "$ref": "#/components/schemas/Stelle"
+      },
+      "title": "Stellen",
+      "type": "array"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     },
+     "weicht_ab": {
+      "title": "Weicht Ab",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "version",
+     "herkunft",
+     "abgelegt_am",
+     "weicht_ab",
+     "dateien",
+     "stellen"
+    ],
+    "title": "Quelltext",
+    "type": "object"
+   },
    "Rechenvorschrift": {
     "properties": {
      "bemerkung": {
@@ -1854,6 +1928,10 @@
       "title": "Installiert",
       "type": "boolean"
      },
+     "quelltext": {
+      "title": "Quelltext",
+      "type": "boolean"
+     },
      "version": {
       "title": "Version",
       "type": "string"
@@ -1865,7 +1943,8 @@
      "freigegeben_am",
      "freigegeben_von",
      "bemerkung",
-     "dateien"
+     "dateien",
+     "quelltext"
     ],
     "title": "Rechenvorschrift",
     "type": "object"
@@ -2264,6 +2343,45 @@
      "lokal_geloescht"
     ],
     "title": "StandWeg",
+    "type": "object"
+   },
+   "Stelle": {
+    "description": "Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1.",
+    "properties": {
+     "bezeichnung": {
+      "title": "Bezeichnung",
+      "type": "string"
+     },
+     "bis": {
+      "title": "Bis",
+      "type": "integer"
+     },
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "kennwert": {
+      "title": "Kennwert",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "von": {
+      "title": "Von",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kennwert",
+     "bezeichnung",
+     "datei",
+     "name",
+     "von",
+     "bis"
+    ],
+    "title": "Stelle",
     "type": "object"
    },
    "Ueberschreitung": {
@@ -4095,6 +4213,54 @@
      }
     ],
     "summary": "Freigabe",
+    "tags": [
+     "Rechenvorschriften"
+    ]
+   }
+  },
+  "/api/rechenvorschriften/{version}/quelltext": {
+   "get": {
+    "description": "Wie eine Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht.",
+    "operationId": "quelltext_api_rechenvorschriften__version__quelltext_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Quelltext"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Quelltext",
     "tags": [
      "Rechenvorschriften"
     ]

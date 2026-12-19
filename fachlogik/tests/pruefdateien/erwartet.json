@@ -1,5 +1,6 @@
 {
  "version": "1.0.0",
+ "quelltext_sha256": "a3761d4afb8f88ad89e474eee4af83c8eea75edfc41e76561763ac00e19139e6",
  "bestaetigt_durch": "Nachrechnen von Hand, siehe fachlogik/tests",
  "dateien": {
   "feder_mit_daempfer": {

@@ -52,9 +52,15 @@ Dann:
 
 ## Eine Rechnung ändern
 
-Wie ein neuer Kennwert ab Schritt 3. Eine Änderung, die ein Ergebnis der Prüfdateien
-verschiebt, schlägt in der Pipeline fehl, bis Version und Bestätigung nachgezogen sind.
-Alte Werte bleiben in der Datenbank und lassen sich an jeder Datei neben die neuen stellen.
+Wie ein neuer Kennwert ab Schritt 3. **Jede** Änderung an den rechnenden Dateien
+(`fachlogik/…/herkunft.py`, `DATEIEN`) braucht eine neue Version, auch ein Kommentar: Die
+Prüfdateien halten neben den Ergebnissen den Fingerabdruck des Quelltexts fest, und die
+Pipeline schlägt fehl, bis Version und Bestätigung nachgezogen sind. Grund: Die Oberfläche
+zeigt je Version genau den Quelltext, mit dem sie gerechnet hat. Alte Werte bleiben in der
+Datenbank und lassen sich an jeder Datei neben die neuen stellen.
+
+Eine neue Funktion, auf die die Oberfläche verweisen soll («So wird gerechnet»), kommt in
+`_STELLEN` in `herkunft.py`.
 
 ## Neue Klassengrenzen
 

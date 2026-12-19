@@ -4,6 +4,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DescriptionItem,
+  DescriptionList,
   Chip,
   Table,
   TableBody,
@@ -15,7 +17,7 @@ import {
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
-import { zahl } from "../format";
+import { ganz, zahl } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
 
@@ -78,6 +80,8 @@ function Messprogramm({ p }: { p: Schemas["Messprogramm"] }) {
   );
 }
 
+const SPALTEN = "grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
+
 export function Regeln() {
   const regeln = useAbfrage<Schemas["Regeln"]>("/api/regeln");
   return (
@@ -88,12 +92,14 @@ export function Regeln() {
       <Geladen abfrage={regeln}>
         {(r) => (
           <>
-            <div className="grid gap-4 xl:grid-cols-3">
+            {/* So viele Spalten, wie Karten von 20rem nebeneinander passen: Mit grosser Schrift
+                werden es von selbst weniger, und keine Tabelle muss waagrecht rollen */}
+            <div className={SPALTEN}>
               {r.messprogramme.map((p) => (
                 <Messprogramm key={p.name} p={p} />
               ))}
             </div>
-            <div className="grid gap-4 xl:grid-cols-3">
+            <div className={SPALTEN}>
               <Card>
                 <CardHeader>
                   <CardTitle as="h2">Signale</CardTitle>
@@ -167,34 +173,31 @@ export function Regeln() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Table density="compact" aria-label="Klassierungen">
-                    <TableHead>
-                      <TableRow>
-                        <TableHeaderCell>Messgrösse</TableHeaderCell>
-                        <TableHeaderCell numeric>Fassung</TableHeaderCell>
-                        <TableHeaderCell numeric>Klassenbreite</TableHeaderCell>
-                        <TableHeaderCell numeric>bis</TableHeaderCell>
-                        <TableHeaderCell numeric>Hysterese</TableHeaderCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {r.klassierungen.map((k) => (
-                        <TableRow key={`${k.messgroesse}/${k.fassung}`}>
-                          <TableCell>{k.messgroesse}</TableCell>
-                          <TableCell numeric>{k.fassung}</TableCell>
-                          <TableCell numeric>
+                  {/* Ein bis zwei Klassierungen mit je fünf Angaben: untereinander statt einer
+                      breiten Tabelle, die im schmalen Drittel waagrecht rollen müsste */}
+                  <div className="flex flex-col gap-5">
+                    {r.klassierungen.map((k) => (
+                      <section key={`${k.messgroesse}/${k.fassung}`} aria-label={`${k.messgroesse}, Fassung ${k.fassung}`}>
+                        <h3 className="mb-2 text-sm font-semibold text-primary">
+                          {k.messgroesse}, Fassung {k.fassung}
+                        </h3>
+                        <DescriptionList columns={2} numeric>
+                          <DescriptionItem term="Klassenbreite">
                             {zahl(k.klassenbreite, 6)} {k.einheit}
-                          </TableCell>
-                          <TableCell numeric>
+                          </DescriptionItem>
+                          <DescriptionItem term="Bereich" hint="Mitten der äussersten Klassen. Die Klassen liegen mittig auf Vielfachen der Klassenbreite.">
                             ±{zahl(k.groesster_betrag, 6)} {k.einheit}
-                          </TableCell>
-                          <TableCell numeric>
+                          </DescriptionItem>
+                          <DescriptionItem term="Klassen">
+                            {ganz(2 * Math.round(k.groesster_betrag / k.klassenbreite) + 1)}
+                          </DescriptionItem>
+                          <DescriptionItem term="Hysterese" hint="Kleinere Ausschläge zählen nicht als Schwingspiel">
                             {zahl(k.hysterese, 6)} {k.einheit}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                          </DescriptionItem>
+                        </DescriptionList>
+                      </section>
+                    ))}
+                  </div>
                 </CardContent>
               </Card>
             </div>

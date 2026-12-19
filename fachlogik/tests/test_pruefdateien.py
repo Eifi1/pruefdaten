@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from pruefdaten_fachlogik import VERSION
+from pruefdaten_fachlogik import VERSION, pruefdateien
+from pruefdaten_fachlogik.herkunft import quelltext
 from pruefdaten_fachlogik.pruefdateien import ERWARTET, bestaetige, main, pruefe
 
 ORDNER = Path(__file__).parent / "pruefdateien"
@@ -61,6 +62,22 @@ def test_eine_neue_version_braucht_eine_neue_bestaetigung(tmp_path: Path) -> Non
 
     bestaetige(ordner, "Test")
     assert pruefe(ordner) == []
+
+
+def test_ein_geaenderter_quelltext_braucht_eine_neue_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Auch wenn alle Ergebnisse gleich bleiben: Je Version gibt es genau einen Quelltext."""
+    ordner = kopie(tmp_path)
+    geaendert = {**quelltext(), "spektrum.py": "# nur ein Kommentar dazu\n"}
+    monkeypatch.setattr(pruefdateien, "quelltext", lambda: geaendert)
+
+    (meldung,) = pruefe(ordner)
+
+    assert (
+        meldung
+        == f"Der Quelltext der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
+    )
 
 
 def test_aufruf_von_hand(

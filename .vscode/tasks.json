@@ -6,7 +6,8 @@
     {
       // make entwicklung bringt das Schema auf den neuesten Stand und startet Speicher,
       // Schnittstelle, Steuerung und Oberfläche als Prozesse. Oberfläche und Schnittstelle
-      // laden bei jeder Änderung von selbst neu, ein zweites Ctrl+Shift+B braucht es nicht.
+      // laden bei jeder Änderung von selbst neu. Ein zweites Ctrl+Shift+B startet alles neu,
+      // das braucht es nach Änderungen an Steuerung, Plattform oder Prüfständen.
       // Die Aufgabe läuft, bis sie beendet wird (Mülleimer im Terminal oder «App stoppen»).
       "label": "App starten",
       "type": "shell",

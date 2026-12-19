@@ -6,8 +6,8 @@ tragen Fassung und Version. Dieselbe Fassung mit derselben Version noch einmal z
 schreiben ersetzt die Zeilen. Eine andere Version kommt dazu, die alten Zeilen bleiben.
 """
 
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -34,7 +34,9 @@ from pruefdaten_datenbank.modelle import (
     Rechenvorschrift,
     Versuch,
 )
+from pruefdaten_fachlogik import VERSION
 from pruefdaten_fachlogik.auswertung import Ergebnis
+from pruefdaten_fachlogik.herkunft import fingerabdruck, quelltext, stellen
 from pruefdaten_fachlogik.verzeichnis import (
     KANAELE,
     KENNWERTARTEN,
@@ -89,6 +91,33 @@ def _schreibe_ueber(
 def trage_version_ein(sitzung: Session, version: str) -> None:
     """Eine neue Version ist bekannt, aber nicht freigegeben."""
     sitzung.execute(insert(Rechenvorschrift).values(version=version).on_conflict_do_nothing())
+
+
+class AndererQuelltext(RuntimeError):
+    """Die installierte Fachlogik trägt die Version eines anderen Quelltexts."""
+
+
+def lege_quelltext_ab(sitzung: Session) -> None:
+    """Hält beim ersten Rechnen mit der installierten Version deren Quelltext fest.
+
+    Liegt für sie schon ein anderer, rechnet die Plattform nicht: Sonst trügen Kennwerte
+    eine Version, deren Quelltext nicht der ist, der sie gerechnet hat. Die Prüfdateien
+    fangen das schon in der Pipeline ab, das hier ist die zweite Sicherung.
+    """
+    dateien = quelltext()
+    vorschrift = sitzung.get(Rechenvorschrift, VERSION, with_for_update=True)
+    assert vorschrift is not None, "trage_version_ein zuerst"
+    if vorschrift.quelltext is None:
+        vorschrift.quelltext = dateien
+        vorschrift.stellen = [asdict(s) for s in stellen(dateien)]
+        vorschrift.quelltext_am = datetime.now(UTC)
+        sitzung.flush()
+    elif fingerabdruck(vorschrift.quelltext) != fingerabdruck(dateien):
+        raise AndererQuelltext(
+            f"Die Fachlogik hat sich geändert, ihre Version {VERSION} nicht. Unter dieser "
+            "Version liegt schon ein anderer Quelltext. Version in fachlogik/pyproject.toml "
+            "erhöhen und die Prüfdateien neu bestätigen, dann neu verarbeiten."
+        )
 
 
 def _klassen(sitzung: Session) -> dict[str, list[int]]:
@@ -189,6 +218,8 @@ def schreibe(
 ) -> None:
     """Alle Kennwerte einer Fassung in der Transaktion des Aufrufers."""
     trage_version_ein(sitzung, version)
+    if version == VERSION:
+        lege_quelltext_ab(sitzung)
     verzeichnis = gleiche_verzeichnis_ab(sitzung)
     pruefstand = sitzung.get_one(Pruefstand, datei.pruefstand_id)
     gemeinsam = {

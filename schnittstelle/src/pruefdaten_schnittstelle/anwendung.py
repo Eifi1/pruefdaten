@@ -368,6 +368,11 @@ def anwendung(
     def rechenvorschriften(s: Lesend) -> m.Rechenvorschriften:
         return abfragen.rechenvorschriften(s)
 
+    @api.get("/rechenvorschriften/{version}/quelltext", tags=["Rechenvorschriften"])
+    def quelltext(s: Lesend, version: str) -> m.Quelltext:
+        """Wie eine Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht."""
+        return _oder_404(abfragen.quelltext(s, version), f"Den Quelltext der Version {version}")
+
     @api.post("/rechenvorschriften/{version}/freigabe", tags=["Rechenvorschriften"])
     def freigabe(
         person: Fachlich, s: Lesend, version: str, angaben: m.Freigabe

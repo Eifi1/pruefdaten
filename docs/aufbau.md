@@ -91,7 +91,12 @@ Die Grenzen sind keine Absicht, sondern eine Prüfung: `import-linter` bricht di
 ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
 
 - Die **Fachlogik** lässt sich ohne Dateien, Datenbank und Speicher testen und ausrollen.
-  Ihre Versionsnummer ist die Version der Rechenvorschrift.
+  Ihre Versionsnummer ist die Version der Rechenvorschrift. Beim ersten Rechnen mit einer
+  Version hält die Plattform deren Quelltext fest (`kennwerte.rechenvorschrift`), dazu, wo
+  darin welcher Kennwert entsteht. Die Oberfläche zeigt ihn je Version, und jeder Kennwert
+  einer Datei verweist auf seine Stelle. Je Version gibt es genau einen Quelltext: Die
+  Prüfdateien halten seinen Fingerabdruck fest, und die Plattform rechnet nicht, wenn der
+  installierte vom festgehaltenen abweicht.
 - Der **Übergabedienst** lässt sich auf einem Messrechner installieren, ohne den Rest
   mitzubringen. Was er mit der Plattform teilt, ist die Ablage im Speicher. Ein Test
   prüft, dass beide Seiten dieselbe meinen.
