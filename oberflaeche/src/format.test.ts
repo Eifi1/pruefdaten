@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groesse, kurzePruefsumme, vor, zahl } from "./format";
+import { dauer, groesse, kurzePruefsumme, vor, zahl } from "./format";
 
 describe("zahl", () => {
   it("zeigt so viele geltende Stellen, wie verlangt sind", () => {
@@ -27,6 +27,15 @@ describe("groesse", () => {
     expect(groesse(15)).toBe("15 B");
     expect(groesse(961_973)).toBe("962 kB");
     expect(groesse(1_760_000)).toBe("1.76 MB");
+  });
+});
+
+describe("dauer", () => {
+  it("rundet auf die passende Stufe", () => {
+    expect(dauer(75_000)).toBe("75 s");
+    expect(dauer(15 * 60_000)).toBe("15 min");
+    expect(dauer(5 * 3_600_000)).toBe("5 h");
+    expect(dauer(3 * 86_400_000)).toBe("3 Tage");
   });
 });
 

@@ -6,8 +6,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DescriptionItem,
-  DescriptionList,
   EmptyState,
   Select,
   SeriesChart,
@@ -27,6 +25,8 @@ import { useChartHex } from "../erscheinung";
 import { ganz, zahl, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { KollektivMatrix } from "../teile/KollektivMatrix";
+import { ProfillaufKarte } from "../teile/Profillauf";
+import { Aenderungen, StammdatenKarte } from "../teile/VersuchPflege";
 import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
@@ -56,7 +56,7 @@ function Verlauf({ verlauf }: { verlauf: VerlaufDaten }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="max-w-sm">
-        <Select label="Kennwert" value={groesse.schluessel} onChange={(e) => setSchluessel(e.target.value)}>
+        <Select label="Kennwert" groupInValue value={groesse.schluessel} onChange={(e) => setSchluessel(e.target.value)}>
           {gruppen.map((gruppe) => (
             <optgroup key={gruppe} label={gruppe}>
               {verlauf.groessen
@@ -140,6 +140,8 @@ function Kollektiv({ versuchId }: { versuchId: string }) {
 export function Versuch() {
   const { versuchId = "" } = useParams();
   const verlauf = useAbfrage<VerlaufDaten>(`/api/versuche/${versuchId}/verlauf`, undefined, { alleSekunden: 30 });
+  const profile = useAbfrage<Schemas["Profillaeufe"]>("/api/profillaeufe", undefined, { alleSekunden: 30 });
+  const lauf = profile.data?.laeufe.find((l) => String(l.versuch_id) === versuchId);
   return (
     <Geladen abfrage={verlauf}>
       {(daten) => {
@@ -159,20 +161,8 @@ export function Versuch() {
                 {ganz(v.quarantaene)} Dateien dieses Versuchs stehen in der Quarantäne und fehlen im Verlauf.
               </AlertBanner>
             ) : null}
-            <Card>
-              <CardContent className="pt-6">
-                <DescriptionList layout="cards" columns={6}>
-                  <DescriptionItem term="Prüfstand">{v.pruefstand}</DescriptionItem>
-                  <DescriptionItem term="Messprogramm">{v.messprogramm ?? "–"}</DescriptionItem>
-                  <DescriptionItem term="Auftrag">{v.auftrag ?? "–"}</DescriptionItem>
-                  <DescriptionItem term="Projekt">{v.projekt ?? "–"}</DescriptionItem>
-                  <DescriptionItem term="Prüfling">{v.pruefling ?? "–"}</DescriptionItem>
-                  <DescriptionItem term="Lastzyklen">
-                    {ganz(v.geprueft)} geprüft von {ganz(v.dateien)}
-                  </DescriptionItem>
-                </DescriptionList>
-              </CardContent>
-            </Card>
+            <StammdatenKarte key={`${v.auftrag}/${v.projekt}/${v.pruefling}/${v.lastzyklen_geplant}`} v={v} />
+            {lauf ? <ProfillaufKarte lauf={lauf} jetzt={new Date(profile.dataUpdatedAt)} /> : null}
             <Card>
               <CardHeader>
                 <CardTitle as="h2">Verlauf über den Dauerlauf</CardTitle>
@@ -194,6 +184,7 @@ export function Versuch() {
                 <Kollektiv versuchId={versuchId} />
               </CardContent>
             </Card>
+            <Aenderungen versuchId={v.id} />
           </Seite>
         );
       }}

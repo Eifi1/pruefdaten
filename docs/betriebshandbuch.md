@@ -28,8 +28,9 @@ Messungen laufen weiter und bleiben auf dem Messrechner liegen.
 1. Auf dem Messrechner prüfen, ob der Dienst läuft: `uebergabe <Einstellung> --einmal`
    zeigt in einer Zeile, was er tut, und nennt Fehler mit Datei.
 2. Verbindung zum Speicher prüfen (Netz, Zugangsdaten in der Umgebung des Dienstes).
-3. Freien Platz auf dem Messrechner prüfen. Der Dienst löscht bei Platzmangel nur
-   quittierte Dateien. Was nicht quittiert ist, bleibt, auch wenn die Platte voll läuft.
+3. Freien Platz auf dem Messrechner prüfen. Die Tabelle «Messrechner» zeigt ihn aus dem
+   letzten Lebenszeichen. Der Dienst löscht bei Platzmangel nur quittierte Dateien. Was
+   nicht quittiert ist, bleibt, auch wenn die Platte voll läuft.
 
 Nach der Behebung lädt der Dienst alles nach. Es braucht keinen Eingriff in der Plattform.
 
@@ -50,6 +51,10 @@ Der Grund liegt an der Datei, nicht an der Technik.
 
 Eine neu übergebene Datei mit gleichem Namen wird zur neuen Fassung. Die alte bleibt im
 Speicher, und der Verlauf der Datei zeigt beides.
+
+Nach einer neuen Regel oder Umrechnung: auf «Quarantäne» mit «Alle neu verarbeiten» jede
+Datei noch einmal untersuchen lassen (Rolle Prüfen). Was weiterhin nicht passt, kommt
+wieder in die Quarantäne.
 
 ## 3. Ein Lauf ist fehlgeschlagen
 
@@ -94,9 +99,9 @@ hält fest, dass es sie gab und seit wann sie fehlt. Die Kennwerte bleiben.
 
 **Was zu tun ist.**
 
-1. Im Speicher nachsehen, ob nur ein Löschvermerk des Speichers obenauf liegt. Dann sind
-   die Fassungen noch da: Vermerk im Speicher entfernen, der nächste Abgleich nimmt den
-   Löschvermerk in der Buchführung zurück.
+1. Die Seite der Datei sagt, ob nur ein Löschvermerk des Speichers obenauf liegt. Dann
+   sind die Fassungen noch da: «Zurückholen» (Rolle Verwaltung) entfernt den Vermerk und
+   nimmt den Löschvermerk in der Buchführung sofort zurück.
 2. Sind die Fassungen weg: aus dem Spiegel am zweiten Ort zurückholen (IT).
 3. Liegt die Datei noch auf dem Messrechner, lädt der Übergabedienst sie nicht von selbst
    neu, weil er sie als übergeben kennt. Datei dort kurz umbenennen und zurück: Sie gilt
@@ -120,7 +125,40 @@ geändert. Der Lauf ist vermutlich abgebrochen.
 Der Messrechner führt den Entscheid bei seinem nächsten Durchlauf aus. Schreibt das
 Messprogramm in der Zwischenzeit doch weiter, gilt der Entscheid nicht.
 
-## 7. Eine neue Rechenvorschrift ausrollen
+## 7. Ein Profil stockt oder hält die Regelgüte nicht
+
+**Woran man es sieht.** Stand, Karte «Laufende Profile»: Zustand «stockt». Oder eine
+Meldung an Prüfen: «stockt» mit Verweis auf den Versuch, «Lastzyklus …: kraft: R² … unter …»
+mit Verweis auf die Datei, oder schon während der Messung «… läuft noch: kraft: R² …». Die Seite des Versuchs zeigt den Profillauf mit allen Lastzyklen
+ausserhalb der Grenzen.
+
+**Was es bedeutet.** Stockt: Der Messrechner hat drei Takte lang, mindestens zehn Minuten,
+keinen Lastzyklus begonnen und nichts in den laufenden geschrieben, obwohl der Lauf nicht zu
+Ende ist. Grenze verletzt: Der Prüfstand folgte dem Soll schlechter als erlaubt (R² unter
+0.995 oder grösste Abweichung über 10 % der Soll-Amplitude, je Regelkreis im Verzeichnis
+der Fachlogik).
+
+**Was zu tun ist.**
+
+1. Am Prüfstand nachsehen, ob der Lauf steht: Not-Aus, Störung der Regelung, Probe
+   gebrochen. Ein Lauf, der sich abgebrochen hat, erscheint nach einem Tag als liegen
+   gebliebene Messung (Fall 6).
+2. Bei verletzter Grenze den Lastzyklus öffnen: Kennwerte und Zeitreihe zeigen Soll und Ist.
+   Ob der Lauf weitergehen darf, entscheidet die Fachverantwortung. Sie kann die Grenzen
+   für diesen Versuch auf der Seite des Versuchs anders setzen; jede Änderung steht unter
+   «Berichtigungen».
+
+Meldet sich der Messrechner gar nicht mehr, ist es Fall 1, nicht dieser.
+
+## 8. Stammdaten eines Versuchs sind falsch
+
+Auftrag, Projekt, Prüfling und die geplante Zahl der Lastzyklen kommen aus dem Dateikopf.
+Stimmen sie nicht, auf der Seite des Versuchs «Stammdaten berichtigen» (Rolle Prüfen). Die
+Sichten des Labors zeigen die neuen Angaben sofort, ohne neue Rechnung. Wer was wann
+geändert hat, steht unter «Berichtigungen». Spätere Dateien überschreiben die Berichtigung
+nicht.
+
+## 9. Eine neue Rechenvorschrift ausrollen
 
 1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
    (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl.
@@ -134,7 +172,7 @@ Messprogramm in der Zwischenzeit doch weiter, gilt der Entscheid nicht.
 Zwischen Schritt 2 und 4 erscheinen neu eingegangene Dateien nicht in den Sichten des
 Labors. Die Freigabe sollte deshalb bald auf das Ausrollen folgen.
 
-## 8. Sicherung und Wiederherstellung
+## 10. Sicherung und Wiederherstellung
 
 | Was | Schutz | Wiederherstellen |
 |---|---|---|
@@ -157,7 +195,7 @@ Reihenfolge der Fassungen. Verloren sind der Verlauf der Ereignisse, in der Date
 gepflegte Korrekturen an Auftrag und Projekt und die Zeitpunkte der Freigaben. Ein Test
 prüft diesen Weg bei jedem Lauf der Pipeline.
 
-## 9. Überwachung durch die IT
+## 11. Überwachung durch die IT
 
 `GET /api/ueberwachung` liefert die Grössen des Stands als einzelne Zahlen:
 

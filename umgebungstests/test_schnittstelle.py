@@ -3,16 +3,19 @@
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from umgebungstests.hilfen import Hochladen, Messrechner, Sitzungen
 
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.freigabe import gib_frei
+from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
@@ -113,6 +116,7 @@ def test_datei_im_einzelnen_zeigt_fassungen_und_verlauf(welt: Welt) -> None:
         "auftrag": "A-2026-017",
         "projekt": "PR-101",
         "pruefling": "PL-4711",
+        "lastzyklen_geplant": P1.lastzyklen,
     }
     erste, zweite = d["fassungen_liste"]
     assert (erste["nummer"], erste["gueltig"], zweite["nummer"], zweite["gueltig"]) == (
@@ -133,6 +137,81 @@ def test_datei_im_einzelnen_zeigt_fassungen_und_verlauf(welt: Welt) -> None:
         ("eingegangen", "Nachlieferung: Fassung 2 ersetzt Fassung 1"),
         ("geprueft", f"Kennwerte mit Version {VERSION}"),
     ]
+
+
+def test_weg_der_datei(welt: Welt) -> None:
+    """Die Zeiten, aus denen die Oberfläche den Weg zeichnet, für die gültige Fassung."""
+    d = hole(welt, f"/api/dateien/{welt.dateien[1]}")
+    weg = d["weg"]
+    t = datetime.fromisoformat
+
+    erste, zweite = d["fassungen_liste"]
+    assert t(erste["hochgeladen_am"]) < t(zweite["hochgeladen_am"]) <= t(zweite["eingegangen_am"])
+    assert t(weg["quittiert_am"]) >= t(zweite["eingegangen_am"])
+    assert (weg["gerechnet_mit"], weg["freigegeben_mit"], weg["freigegeben_von"]) == (
+        VERSION,
+        VERSION,
+        "Fachverantwortung",
+    )
+    # Freigegeben wurde nach dem Rechnen: Seit der Freigabe sieht das Labor die Werte
+    assert t(weg["gerechnet_am"]) < t(weg["sichtbar_seit"])
+    assert weg["letzter_kontakt"] is None  # ohne Lebenszeichen
+
+    assert [(u["fassung"], u["ergebnis"]) for u in d["untersuchungen"]] == [
+        (1, "geprueft"),
+        (2, "geprueft"),
+    ]
+    lauf = weg["untersuchung"]
+    assert (lauf["fassung"], lauf["ergebnis"], lauf["schritt"]) == (2, "geprueft", None)
+    assert t(lauf["erkannt_am"]) <= t(lauf["vereinheitlicht_am"]) <= t(lauf["gerechnet_am"])
+
+    fremd = hole(welt, f"/api/dateien/{welt.fremd}")["weg"]
+    assert fremd["quittiert_am"] is not None
+    assert (fremd["gerechnet_am"], fremd["sichtbar_seit"]) == (None, None)
+    assert (fremd["untersuchung"]["ergebnis"], fremd["untersuchung"]["schritt"]) == (
+        "quarantaene",
+        "erkennen",
+    )
+
+
+def test_weg_kennt_den_letzten_kontakt_des_messrechners(welt: Welt) -> None:
+    zeichen = {"pruefstand": "P1", "zeit": "2026-12-19T10:00:00+00:00", "wartet_auf_quittung": 0}
+    welt.speicher.schreibe("lebenszeichen/P1.json", json.dumps(zeichen).encode())
+
+    zeilen = hole(welt, "/api/dateien")["zeilen"]
+
+    kontakt = {z["pruefstand"]: z["weg"]["letzter_kontakt"] for z in zeilen}
+    assert kontakt == {"P1": "2026-12-19T10:00:00Z", "P4": None}  # so, wie er es schrieb
+    assert all(z["weg"]["quittiert_am"] for z in zeilen)
+
+
+def test_weg_traegt_was_der_messrechner_berichtet(welt: Welt) -> None:
+    schluessel_ = schluessel(1)
+    summe = hashlib.sha256(welt.inhalt[1]).hexdigest()  # die gültige, zweite Fassung
+    bericht = {
+        "pruefstand": "P1",
+        "zeit": "2026-12-19T10:00:00+00:00",
+        "ereignisse": [
+            {"art": a, "schluessel": schluessel_, "sha256": summe, "am": am, **mehr}
+            for a, am, mehr in (
+                ("abgeholt", "2026-12-19T10:00:00+00:00", {}),
+                ("geloescht", "2026-12-19T11:00:00+00:00", {"grund": "frist"}),
+            )
+        ],
+    }
+    welt.speicher.schreibe("berichte/P1/2026/12/19/100000000000.json", json.dumps(bericht).encode())
+    verbuche_bericht(welt.sitzungen, welt.speicher, "berichte/P1/2026/12/19/100000000000.json")
+
+    d = hole(welt, f"/api/dateien/{welt.dateien[1]}")
+
+    t = datetime.fromisoformat
+    assert t(d["weg"]["abgeholt_am"]) == t("2026-12-19T10:00:00+00:00")
+    assert t(d["weg"]["lokal_geloescht_am"]) == t("2026-12-19T11:00:00+00:00")
+    assert d["weg"]["lokal_geloescht_grund"] == "frist"
+    erste, zweite = d["fassungen_liste"]
+    assert (erste["abgeholt_am"], zweite["abgeholt_am"] is not None) == (None, True)
+    p1 = next(r for r in hole(welt, "/api/stand")["messrechner"] if r["pruefstand"] == "P1")
+    assert p1["lokal_geloescht"] == 1
 
 
 def test_kennwerte_mit_herkunft(welt: Welt) -> None:
@@ -303,7 +382,15 @@ def test_stand_zeigt_messrechner_fehler_und_abgleich(welt: Welt, messrechner: Me
     assert (s["rueckstau"], s["fehlgeschlagen"], s["mit_loeschvermerk"]) == (0, [], 0)
     p1 = next(r for r in s["messrechner"] if r["pruefstand"] == "P1")
     assert p1["letzter_kontakt"] is not None
-    assert next(r for r in s["messrechner"] if r["pruefstand"] == "P4")["letzter_kontakt"] is None
+    assert (p1["lokal_vorhanden"], p1["aufbewahrung_tage"], p1["lokal_geloescht"]) == (0, 14, 0)
+    assert (p1["wartet_auf_hochladen"], p1["wartend"]) == (0, [])
+    assert p1["freier_platz_byte"] > 0
+    p4 = next(r for r in s["messrechner"] if r["pruefstand"] == "P4")
+    assert (p4["letzter_kontakt"], p4["freier_platz_byte"], p4["lokal_geloescht"]) == (
+        None,
+        None,
+        0,
+    )
     assert [(g["pruefstand"], g["datei"]) for g in s["liegen_geblieben"]] == [
         ("P1", "P1-V001_0009.tdms.tmp")
     ]
@@ -313,7 +400,200 @@ def test_stand_zeigt_messrechner_fehler_und_abgleich(welt: Welt, messrechner: Me
         "messrechner": "verwaltung",  # P4 hat sich nie gemeldet
     }
     assert s["letzter_abgleich"]["id"] == lauf["id"]
+    weg = {k: v for k, v in s["weg"].items() if k != "freigegeben_seit"}
+    assert weg == {
+        "im_speicher": 4,
+        "mehrere_fassungen": 1,  # der erste Lastzyklus wurde nachgeliefert
+        "quittiert": 4,
+        "erkannt": 3,  # die fremde Datei nicht
+        "messprogramme": 1,
+        "gerechnet": 3,
+        "in_untersuchung": 0,
+        "sichtbar": 3,
+        "abgeholt": 0,
+        "lokal_geloescht": 0,
+    }
+    assert s["weg"]["freigegeben_seit"] is not None
     assert s["belegt_byte"] > sum(len(inhalt) for inhalt in welt.inhalt.values())
     assert (s["installierte_version"], s["version_freigegeben"]) == (VERSION, True)
     assert json.dumps(s)  # alles lässt sich als JSON ausgeben
     assert [p["name"] for p in hole(welt, "/api/pruefstaende")] == ["P1", "P4"]
+
+
+def test_profillauf_mit_fortschritt_und_regelguete(welt: Welt) -> None:
+    alle = hole(welt, "/api/profillaeufe")
+    (lauf,) = alle["laeufe"]
+
+    assert alle["grenzen"] == [
+        {
+            "regelkreis": "kraft",
+            "r2_mindestens": 0.995,
+            "abweichung_hoechstens": 0.1,
+            "eigen": False,
+        }
+    ]
+    assert lauf["grenzen"] == alle["grenzen"]  # ohne eigene gelten die üblichen
+    assert (lauf["versuch"], lauf["pruefstand"], lauf["lastzyklen"]) == ("P1-V001", "P1", 3)
+    assert (lauf["letzter_lastzyklus"], lauf["lastzyklen_geplant"]) == (3, P1.lastzyklen)
+    assert lauf["takt_s"] == P1.dauer_s + P1.pause_s
+    assert lauf["zustand"] == "ruht"  # die Lastzyklen begannen im März
+    assert lauf["ueberschreitungen"] == 0
+
+    # Der Messrechner schreibt gerade den vierten Lastzyklus
+    jetzt = datetime.now(UTC)
+    zeichen: dict[str, Any] = {
+        "pruefstand": "P1",
+        "zeit": jetzt.isoformat(),
+        "laufend": [
+            {
+                "datei": "P1-V001_0004.tdms.tmp",
+                "groesse_byte": len(welt.inhalt[2]) // 2,
+                "geaendert": jetzt.isoformat(),
+                "regelguete": [
+                    {"regelkreis": "kraft", "r2": 0.89, "abweichung_anteil": 0.34, "werte": 5000}
+                ],
+            }
+        ],
+    }
+    welt.speicher.schreibe("lebenszeichen/P1.json", json.dumps(zeichen).encode())
+    # Und der dritte hielt das Soll schlecht
+    with welt.sitzungen.begin() as sitzung:
+        sitzung.execute(
+            text(
+                "UPDATE kennwerte.fakt_regelguete SET r2 = 0.98 FROM kennwerte.dim_messdatei d "
+                "WHERE d.messdatei_key = fakt_regelguete.messdatei_key AND d.buch_id = :datei"
+            ),
+            {"datei": welt.dateien[3]},
+        )
+
+    (lauf,) = hole(welt, "/api/profillaeufe")["laeufe"]
+    s = hole(welt, "/api/stand")
+
+    assert lauf["zustand"] == "laeuft"
+    assert lauf["laufend"]["datei"] == "P1-V001_0004.tdms.tmp"
+    assert 0.4 < lauf["laufend"]["anteil"] < 0.6
+    # 16 Lastzyklen fehlen nach dem laufenden noch, je ein Takt
+    rest = datetime.fromisoformat(lauf["voraussichtliches_ende"]) - jetzt
+    assert abs(rest.total_seconds() - 16 * lauf["takt_s"]) < 5
+    assert lauf["ueberschreitungen"] == 1
+    (verletzt,) = lauf["juengste_ueberschreitungen"]
+    assert (verletzt["datei_id"], verletzt["lastzyklus"]) == (welt.dateien[3], 3)
+    assert verletzt["text"] == "kraft: R² 0.9800 unter 0.9950"
+    assert [p["versuch"] for p in s["profillaeufe"]] == ["P1-V001"]
+    assert {m["art"] for m in s["meldungen"]} >= {"regelguete", "regelguete_laufend"}
+    assert lauf["laufend"]["verletzt"] == (
+        "kraft: R² 0.8900 unter 0.9950, grösste Abweichung 34.0 % der Amplitude, erlaubt 10.0 %"
+    )
+
+    # Seit zwanzig Minuten schreibt der Messrechner nichts mehr in den vierten Lastzyklus
+    zeichen["laufend"][0]["geaendert"] = (jetzt - timedelta(minutes=20)).isoformat()
+    welt.speicher.schreibe("lebenszeichen/P1.json", json.dumps(zeichen).encode())
+
+    s = hole(welt, "/api/stand")
+
+    assert [p["zustand"] for p in s["profillaeufe"]] == ["stockt"]
+    stockt = next(m for m in s["meldungen"] if m["art"] == "profil_stockt")
+    assert stockt["text"] == "P1-V001 auf P1 stockt, Lastzyklus 3 von 20"
+    assert (stockt["zustaendig"], stockt["verweis"]) == (
+        "pruefen",
+        f"/versuche/{lauf['versuch_id']}",
+    )
+
+
+# --- Pflege in der Oberfläche -------------------------------------------------------------
+
+
+def test_stammdaten_des_versuchs_berichtigen(welt: Welt) -> None:
+    versuch_id = hole(welt, f"/api/dateien/{welt.dateien[1]}")["versuch_id"]
+    angaben = {"auftrag": "A-2026-099", "lastzyklen_geplant": 40}
+
+    assert (
+        welt.api.patch(f"/api/versuche/{versuch_id}", json=angaben, headers=LEA).status_code == 403
+    )
+    antwort = welt.api.patch(f"/api/versuche/{versuch_id}", json=angaben, headers=PAUL)
+
+    assert antwort.status_code == 200, antwort.text
+    v = antwort.json()
+    assert (v["auftrag"], v["projekt"], v["lastzyklen_geplant"]) == ("A-2026-099", "PR-101", 40)
+    aenderungen = hole(welt, f"/api/versuche/{versuch_id}/aenderungen")
+    assert [(a["wer"], a["feld"], a["alt"], a["neu"]) for a in aenderungen] == [
+        ("Paul", "lastzyklen_geplant", str(P1.lastzyklen), "40"),
+        ("Paul", "auftrag", "A-2026-017", "A-2026-099"),
+    ]
+    with welt.sitzungen() as sitzung:  # die Sicht des Labors folgt sofort
+        auftraege = set(sitzung.scalars(text("SELECT auftrag FROM kennwerte.dim_versuch")))
+    assert auftraege == {"A-2026-099"}
+    # Dasselbe noch einmal ändert nichts
+    welt.api.patch(f"/api/versuche/{versuch_id}", json=angaben, headers=PAUL)
+    assert len(hole(welt, f"/api/versuche/{versuch_id}/aenderungen")) == 2
+
+
+def test_eigene_grenzen_je_versuch(welt: Welt) -> None:
+    versuch_id = hole(welt, f"/api/dateien/{welt.dateien[1]}")["versuch_id"]
+    streng = {"r2_mindestens": 0.9999, "abweichung_hoechstens": 0.01}
+    weg = f"/api/versuche/{versuch_id}/grenzen/kraft"
+
+    assert welt.api.put(weg, json=streng, headers=PAUL).status_code == 403
+    assert welt.api.put(weg, json=streng, headers=FRIEDA).status_code == 200
+    (lauf,) = hole(welt, "/api/profillaeufe")["laeufe"]
+
+    assert lauf["grenzen"] == [{"regelkreis": "kraft", **streng, "eigen": True}]
+    assert lauf["ueberschreitungen"] == 3  # mit so strengen Grenzen reisst jeder Lastzyklus
+
+    assert welt.api.delete(weg, headers=FRIEDA).status_code == 200
+    (lauf,) = hole(welt, "/api/profillaeufe")["laeufe"]
+    assert (lauf["grenzen"][0]["eigen"], lauf["ueberschreitungen"]) == (False, 0)
+    felder = [a["feld"] for a in hole(welt, f"/api/versuche/{versuch_id}/aenderungen")]
+    assert felder.count("Grenze kraft: R² mindestens") == 2
+    assert (
+        welt.api.put(
+            f"/api/versuche/{versuch_id}/grenzen/weg", json=streng, headers=FRIEDA
+        ).status_code
+        == 404
+    )
+
+
+def test_die_ganze_quarantaene_neu_anstossen(welt: Welt) -> None:
+    assert welt.api.post("/api/quarantaene/anstoss", headers=LEA).status_code == 403
+
+    antwort = welt.api.post("/api/quarantaene/anstoss", headers=PAUL)
+
+    assert antwort.json() == {"dateien": [welt.fremd]}
+    d = hole(welt, f"/api/dateien/{welt.fremd}")
+    assert d["status"] == "eingegangen"
+    assert d["ereignisse"][-1]["grund"] == "Mit der ganzen Quarantäne neu angestossen"
+
+
+def test_eine_geloeschte_datei_zurueckholen(welt: Welt) -> None:
+    ziel = schluessel(2)
+    welt.speicher.s3.delete_object(Bucket=welt.speicher.bucket, Key=ziel)  # nur ein Löschvermerk
+    welt.api.post("/api/abgleiche", headers=VERA)
+    d = hole(welt, f"/api/dateien/{welt.dateien[2]}")
+    assert (d["geloescht"], d["zurueckholbar"]) == (True, True)
+
+    assert (
+        welt.api.post(f"/api/dateien/{welt.dateien[2]}/zurueckholen", headers=PAUL).status_code
+        == 403
+    )
+    antwort = welt.api.post(f"/api/dateien/{welt.dateien[2]}/zurueckholen", headers=VERA)
+
+    assert antwort.status_code == 200, antwort.text
+    assert (antwort.json()["geloescht"], antwort.json()["zurueckholbar"]) == (False, False)
+    assert antwort.json()["ereignisse"][-1]["grund"] == "Wieder im Speicher"
+    assert welt.speicher.lies(ziel) == welt.inhalt[2]
+    nochmal = welt.api.post(f"/api/dateien/{welt.dateien[2]}/zurueckholen", headers=VERA)
+    assert (nochmal.status_code, nochmal.json()["detail"]) == (409, "Die Datei liegt im Speicher")
+
+
+def test_die_plattform_legt_die_vorgabe_zum_mitlesen_ab(welt: Welt) -> None:
+    """Nach dem Verarbeiten weiss der Messrechner, welche Kanäle Soll und Ist sind."""
+    roh = welt.speicher.lies("vorgaben/P1.json")
+
+    assert roh is not None
+    assert json.loads(roh) == {
+        "pruefstand": "P1",
+        "messprogramm": "RigControl",
+        "gruppe": "Messung",
+        "regelkreise": [{"name": "kraft", "soll": "Kraft_Soll_N", "ist": "Kraft_Ist_N"}],
+    }
+    assert welt.speicher.lies("vorgaben/P4.json") is None  # fremdes Programm, nichts zu lesen

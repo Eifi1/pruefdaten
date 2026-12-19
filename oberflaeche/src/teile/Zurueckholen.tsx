@@ -1,0 +1,33 @@
+import { Button, useConfirm } from "@eifi1/ui-kit";
+
+import { useAusloesen, useRolle } from "../api/abfragen";
+import type { Schemas } from "../api/client";
+
+/** Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle «verwaltung». */
+export function Zurueckholen({ d }: { d: Schemas["Dateidetail"] }) {
+  const rolle = useRolle("verwaltung");
+  const bestaetige = useConfirm();
+  const holen = useAusloesen<Schemas["Dateidetail"], number>((id) => `/api/dateien/${id}/zurueckholen`);
+  if (!d.zurueckholbar) return null;
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      pending={holen.isPending}
+      disabled={!rolle.darf}
+      disabledReason={rolle.grund}
+      refused={holen.error?.message}
+      onClick={async () => {
+        const ja = await bestaetige({
+          title: `${d.name} zurückholen?`,
+          body: "Im Speicher liegt nur ein Löschvermerk über den Fassungen. Er wird entfernt, die Datei gilt wieder, und die Buchführung nimmt ihren Löschvermerk zurück.",
+          confirmLabel: "Zurückholen",
+          tone: "warning",
+        });
+        if (ja) holen.mutate(d.id);
+      }}
+    >
+      Zurückholen
+    </Button>
+  );
+}

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { merkeKennwort } from "../api/client";
+import { merkeKennwort, type Schemas } from "../api/client";
 import { gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { kontakt } from "../teile/kontakt";
 import { Stand } from "./Stand";
@@ -33,8 +33,37 @@ const STAND = {
     },
   ],
   messrechner: [
-    { pruefstand: "P1", letzter_kontakt: "2026-03-04T11:59:00Z", wartet_auf_quittung: 0 },
-    { pruefstand: "P4", letzter_kontakt: null, wartet_auf_quittung: null },
+    {
+      pruefstand: "P1",
+      letzter_kontakt: "2026-03-04T11:59:00Z",
+      laufend: [],
+      wartet_auf_hochladen: 1,
+      wartend: [
+        {
+          datei: "P1-V001_0005.tdms",
+          fertig_seit: "2026-03-04T10:00:00Z",
+          groesse_byte: 5e9,
+          fehler: "ValueError: P1-V001_0005.tdms ist grösser als 4 GB",
+        },
+      ],
+      wartet_auf_quittung: 0,
+      lokal_vorhanden: 3,
+      freier_platz_byte: 880e9,
+      aufbewahrung_tage: 14,
+      lokal_geloescht: 2,
+    },
+    {
+      pruefstand: "P4",
+      letzter_kontakt: null,
+      laufend: [],
+      wartet_auf_hochladen: null,
+      wartend: [],
+      wartet_auf_quittung: null,
+      lokal_vorhanden: null,
+      freier_platz_byte: null,
+      aufbewahrung_tage: null,
+      lokal_geloescht: 0,
+    },
   ],
   liegen_geblieben: [
     {
@@ -78,7 +107,47 @@ const STAND = {
   installierte_version: "1.1.0",
   version_freigegeben: false,
   nicht_nachgerechnet: 0,
-};
+  profillaeufe: [
+    {
+      versuch_id: 1,
+      versuch: "P1-V001",
+      pruefstand: "P1",
+      zustand: "stockt",
+      seit: "2026-03-04T11:30:00Z",
+      lastzyklen: 7,
+      letzter_lastzyklus: 7,
+      lastzyklen_geplant: 20,
+      erster_start: "2026-03-04T09:00:00Z",
+      letzter_start: "2026-03-04T11:20:00Z",
+      takt_s: 1200,
+      voraussichtliches_ende: "2026-03-04T15:40:00Z",
+      laufend: {
+        datei: "P1-V001_0008.tdms.tmp",
+        groesse_byte: 400e3,
+        geaendert: "2026-03-04T11:30:00Z",
+        anteil: 0.4,
+        regelguete: [{ regelkreis: "kraft", r2: 0.89, abweichung_anteil: 0.34, werte: 8000 }],
+        verletzt: "kraft: R² 0.8900 unter 0.9950",
+      },
+      ueberschreitungen: 1,
+      juengste_ueberschreitungen: [],
+      grenzen: [{ regelkreis: "kraft", r2_mindestens: 0.995, abweichung_hoechstens: 0.1, eigen: false }],
+    },
+  ],
+  weg: {
+    im_speicher: 13,
+    mehrere_fassungen: 1,
+    quittiert: 13,
+    erkannt: 12,
+    messprogramme: 2,
+    gerechnet: 10,
+    in_untersuchung: 1,
+    sichtbar: 0,
+    freigegeben_seit: null,
+    abgeholt: 9,
+    lokal_geloescht: 2,
+  },
+} satisfies Schemas["Stand"];
 
 it("zeigt, wo jemand hinsehen muss", async () => {
   merkeKennwort("lesen-nur-lokal-0000");
@@ -87,13 +156,29 @@ it("zeigt, wo jemand hinsehen muss", async () => {
   stelleAuf(<Stand />);
 
   expect(await screen.findByText(/Rechenvorschrift 1.1.0 ist nicht freigegeben/)).toBeVisible();
+  const weg = screen.getByRole("list", { name: "Weg der Messdateien" });
+  expect(within(weg).getByRole("link", { name: "1 in Quarantäne" })).toHaveAttribute(
+    "href",
+    "/dateien?status=quarantaene",
+  );
+  expect(within(weg).getByText("9 von 13")).toBeVisible();
+  const profil = screen.getByRole("region", { name: "Profillauf P1-V001" });
+  expect(within(profil).getByText("stockt")).toBeVisible();
+  expect(within(profil).getByText("Lastzyklus 7 von 20")).toBeVisible();
+  expect(within(profil).getByText("P1-V001_0008.tdms.tmp wird geschrieben")).toBeVisible();
+  expect(within(profil).getByText("zuletzt geschrieben vor 30 min")).toBeVisible();
+  expect(within(profil).getByText(/Regelgüte bisher, kraft: R² 0.89/)).toBeVisible();
+  expect(within(profil).getByText(/reisst die Grenze: kraft: R² 0.8900 unter 0.9950/)).toBeVisible();
   const fehler = screen.getByRole("table", { name: "Dateien mit technischem Fehler" });
   expect(within(fehler).getByRole("link", { name: "P1-V001_0003.tdms" })).toHaveAttribute("href", "/dateien/9");
   const liegen = screen.getByRole("table", { name: "Liegen gebliebene vorläufige Dateien" });
   expect(within(liegen).getByText("P1-V001_0004.tdms.tmp")).toBeVisible();
-  const rechner = screen.getByRole("table", { name: "Letzter Kontakt je Messrechner" });
+  const rechner = screen.getByRole("table", { name: "Stand der Messrechner" });
   expect(within(rechner).getByText("vor 60 s")).toBeVisible();
   expect(within(rechner).getByText("nie")).toBeVisible();
+  expect(within(rechner).getByText("880 GB")).toBeVisible();
+  const wartend = screen.getByRole("table", { name: "Fertige Dateien, die nicht hochgehen" });
+  expect(within(wartend).getByText(/grösser als 4 GB/)).toBeVisible();
   expect(screen.getByText(/durch steuerung/)).toHaveTextContent("1 nachverbucht");
   // Lesen darf den Abgleich nicht auslösen
   expect(gesperrt(screen.getByRole("button", { name: /Jetzt abgleichen/ }))).toBe(true);

@@ -5,8 +5,9 @@ für die Quarantäne. Dazwischen gibt es nichts: Eine Datei, die sich nur halb a
 lässt, geht in die Quarantäne.
 """
 
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pruefdaten_fachlogik.auswertung import Ergebnis, auswerten
@@ -25,6 +26,27 @@ class Stammdaten:
     pruefling: str | None
     lastzyklus: int | None
     startzeit: datetime | None
+    lastzyklen_geplant: int | None = None  # so lang soll der Dauerlauf werden
+
+
+# Die Schritte der Untersuchung, in dieser Reihenfolge. Laden und Schreiben besorgt das
+# Verarbeiten, die anderen drei diese Datei.
+LADEN, ERKENNEN, VEREINHEITLICHEN, RECHNEN, SCHREIBEN = (
+    "laden",
+    "erkennen",
+    "vereinheitlichen",
+    "rechnen",
+    "schreiben",
+)
+
+
+@dataclass(frozen=True)
+class Zeiten:
+    """Wann die Schritte fertig waren. Leer, was nicht erreicht wurde."""
+
+    erkannt_am: datetime | None = None
+    vereinheitlicht_am: datetime | None = None
+    gerechnet_am: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -32,12 +54,19 @@ class Untersuchung:
     stammdaten: Stammdaten
     kennwerte: Ergebnis
     vorschau: bytes
+    zeiten: Zeiten = field(default_factory=Zeiten)
 
 
 @dataclass(frozen=True)
 class Quarantaene:
     grund: str
     stammdaten: Stammdaten | None = None  # soweit die Datei schon zugeordnet werden konnte
+    schritt: str = ERKENNEN  # wo die Untersuchung anhielt
+    zeiten: Zeiten = field(default_factory=Zeiten)
+
+
+def _jetzt() -> datetime:
+    return datetime.now(UTC)
 
 
 def _text(wert: Wert) -> str | None:
@@ -56,8 +85,22 @@ def _ganzzahl(wert: Wert) -> int | None:
         return None
 
 
-def untersuche(pfad: Path, pruefstand: str) -> Untersuchung | Quarantaene:
-    """pruefstand ist der Prüfstand aus dem Schlüssel, unter dem die Datei abgelegt wurde."""
+def _nichts(_schritt: str) -> None:
+    pass
+
+
+def untersuche(
+    pfad: Path,
+    pruefstand: str,
+    uhr: Callable[[], datetime] = _jetzt,
+    schritt: Callable[[str], None] = _nichts,
+) -> Untersuchung | Quarantaene:
+    """pruefstand ist der Prüfstand aus dem Schlüssel, unter dem die Datei abgelegt wurde.
+
+    schritt erfährt, welcher Schritt beginnt. So kann der Aufrufer einen technischen Fehler,
+    der hier hindurchgeht, dem richtigen Schritt zuordnen.
+    """
+    schritt(ERKENNEN)
     if pruefstand == PRUEFSTAND_UNBEKANNT:
         return Quarantaene(
             "Der Schlüssel hat nicht den Aufbau rohdaten/<Prüfstand>/<Jahr>/<Monat>/<Tag>/<Datei>"
@@ -94,11 +137,22 @@ def untersuche(pfad: Path, pruefstand: str) -> Untersuchung | Quarantaene:
         pruefling=_text(b["pruefling"]),
         lastzyklus=_ganzzahl(b["lastzyklus"]),
         startzeit=als_zeitpunkt(b["startzeit"]),
+        lastzyklen_geplant=_ganzzahl(b["lastzyklen_geplant"]),
     )
 
+    erkannt = uhr()
+
+    schritt(VEREINHEITLICHEN)
     try:
         messung = lies_messung(pfad, programm, struktur)
+    except ValueError as fehler:
+        return Quarantaene(str(fehler), stammdaten, VEREINHEITLICHEN, Zeiten(erkannt))
+    vereinheitlicht = uhr()
+
+    schritt(RECHNEN)
+    try:
         kennwerte = auswerten(messung.signale, messung.abtastrate_hz)
     except ValueError as fehler:
-        return Quarantaene(str(fehler), stammdaten)
-    return Untersuchung(stammdaten, kennwerte, vorschau(messung.signale, messung.abtastrate_hz))
+        return Quarantaene(str(fehler), stammdaten, RECHNEN, Zeiten(erkannt, vereinheitlicht))
+    huellen = vorschau(messung.signale, messung.abtastrate_hz)
+    return Untersuchung(stammdaten, kennwerte, huellen, Zeiten(erkannt, vereinheitlicht, uhr()))

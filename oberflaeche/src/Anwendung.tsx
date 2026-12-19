@@ -1,21 +1,38 @@
-import { AppShell, Button, ThemeToggle, TopBar, TopBarBrand, type AppShellNavItem } from "@eifi1/ui-kit";
+import {
+  AppShell,
+  Button,
+  LiveStatus,
+  Spinner,
+  ThemeToggle,
+  TopBar,
+  TopBarBrand,
+  type AppShellNavItem,
+} from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Calculator, Files, LineChart, ListTree, LogOut, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Activity, Calculator, Files, Gauge, LineChart, ListTree, LogOut, ShieldAlert } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 
 import { useAbfrage, useIch } from "./api/abfragen";
 import { beobachteAbmeldung, kennwort, meldeAb, type Schemas } from "./api/client";
+import { type LiveZustand, useLiveAktualisierung } from "./api/live";
+import { useSimulation } from "./api/simulation";
 import { useApplyContrast, useApplyPalette, useApplyTextSize, useApplyTheme, useTheme } from "./erscheinung";
 import { Anmeldung } from "./seiten/Anmeldung";
-import { Datei } from "./seiten/Datei";
-import { Dateien } from "./seiten/Dateien";
-import { Quarantaene } from "./seiten/Quarantaene";
-import { Rechenvorschriften } from "./seiten/Rechenvorschriften";
-import { Regeln } from "./seiten/Regeln";
 import { Stand } from "./seiten/Stand";
-import { Versuch } from "./seiten/Versuch";
-import { Versuche } from "./seiten/Versuche";
+
+// Jede Seite ausser Anmeldung und Stand wird erst geladen, wenn man sie öffnet. So bleibt
+// der erste Abruf klein, und die Diagramme kommen nur mit den Seiten, die sie zeigen.
+const Datei = lazy(() => import("./seiten/Datei").then((m) => ({ default: m.Datei })));
+const Dateien = lazy(() => import("./seiten/Dateien").then((m) => ({ default: m.Dateien })));
+const Quarantaene = lazy(() => import("./seiten/Quarantaene").then((m) => ({ default: m.Quarantaene })));
+const Rechenvorschriften = lazy(() =>
+  import("./seiten/Rechenvorschriften").then((m) => ({ default: m.Rechenvorschriften })),
+);
+const Pruefstaende = lazy(() => import("./seiten/Pruefstaende").then((m) => ({ default: m.Pruefstaende })));
+const Regeln = lazy(() => import("./seiten/Regeln").then((m) => ({ default: m.Regeln })));
+const Versuch = lazy(() => import("./seiten/Versuch").then((m) => ({ default: m.Versuch })));
+const Versuche = lazy(() => import("./seiten/Versuche").then((m) => ({ default: m.Versuche })));
 
 function Zeichen() {
   return (
@@ -32,11 +49,20 @@ function Zeichen() {
   );
 }
 
+/** Was der Zustand des Live-Stroms für die Seiten heisst, beim Darüberfahren. */
+const LIVE_ERKLAERUNG: Record<LiveZustand, string> = {
+  live: "Änderungen erscheinen sofort",
+  connecting: "Bis dahin fragen die Seiten alle 10 Sekunden neu",
+  disconnected: "Die Seiten fragen alle 10 Sekunden neu",
+};
+
 function Rahmen() {
   const thema = useTheme();
+  const live = useLiveAktualisierung();
   const ich = useIch();
   const stand = useAbfrage<Schemas["Stand"]>("/api/stand", undefined, { alleSekunden: 10 });
   const offen = (stand.data?.dateien.quarantaene ?? 0) + (stand.data?.fehlgeschlagen.length ?? 0);
+  const simulation = useSimulation();
 
   const navigation: AppShellNavItem[] = [
     { to: "/", label: "Stand", icon: Activity, end: true },
@@ -45,6 +71,8 @@ function Rahmen() {
     { to: "/versuche", label: "Versuche", icon: LineChart },
     { to: "/rechenvorschriften", label: "Rechenvorschriften", icon: Calculator },
     { to: "/regeln", label: "Regeln", icon: ListTree },
+    // Nur in der Entwicklung gibt es simulierte Prüfstände
+    ...(simulation.data ? [{ to: "/pruefstaende", label: "Prüfstände", icon: Gauge }] : []),
   ];
 
   return (
@@ -56,6 +84,7 @@ function Rahmen() {
           brand={<TopBarBrand logo={<Zeichen />} name="pruefdaten" to="/" />}
           actions={
             <>
+              <LiveStatus state={live} title={LIVE_ERKLAERUNG[live]} className="text-sm text-muted" />
               {ich.data ? (
                 <span className="hidden text-sm text-muted sm:inline" title={`Rollen: ${ich.data.rollen.join(", ")}`}>
                   {ich.data.name}
@@ -71,17 +100,20 @@ function Rahmen() {
         />
       }
     >
-      <Routes>
-        <Route index element={<Stand />} />
-        <Route path="dateien" element={<Dateien />} />
-        <Route path="dateien/:dateiId" element={<Datei />} />
-        <Route path="quarantaene" element={<Quarantaene />} />
-        <Route path="versuche" element={<Versuche />} />
-        <Route path="versuche/:versuchId" element={<Versuch />} />
-        <Route path="rechenvorschriften" element={<Rechenvorschriften />} />
-        <Route path="regeln" element={<Regeln />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<Spinner label="Wird geladen" showLabel />}>
+        <Routes>
+          <Route index element={<Stand />} />
+          <Route path="dateien" element={<Dateien />} />
+          <Route path="dateien/:dateiId" element={<Datei />} />
+          <Route path="quarantaene" element={<Quarantaene />} />
+          <Route path="versuche" element={<Versuche />} />
+          <Route path="versuche/:versuchId" element={<Versuch />} />
+          <Route path="rechenvorschriften" element={<Rechenvorschriften />} />
+          <Route path="regeln" element={<Regeln />} />
+          <Route path="pruefstaende" element={<Pruefstaende />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </AppShell>
   );
 }

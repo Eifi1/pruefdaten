@@ -32,7 +32,7 @@ def test_stammdaten_kommen_aus_dem_dateikopf(rigcontrol: Schreiber) -> None:
         "PR-101",
         "PL-4711",
     )
-    assert s.lastzyklus == 3
+    assert (s.lastzyklus, s.lastzyklen_geplant) == (3, 20)
     assert s.startzeit == datetime(2026, 3, 4, 8, 1, tzinfo=UTC)  # ohne Zeitzone gilt UTC
 
 
@@ -111,6 +111,9 @@ def test_unbekannte_einheit_wird_nicht_geraten(rigcontrol: Schreiber) -> None:
     assert "«lbf»" in befund.grund
     assert befund.stammdaten is not None  # der Versuch ist trotzdem bekannt
     assert befund.stammdaten.versuch == "P1-V001"
+    assert befund.schritt == "vereinheitlichen"
+    assert befund.zeiten.erkannt_am is not None
+    assert befund.zeiten.vereinheitlicht_am is None
 
 
 def test_pruefstand_in_schluessel_und_dateikopf_muessen_uebereinstimmen(
@@ -134,12 +137,25 @@ def test_kanaele_verschiedener_laenge(rigcontrol: Schreiber) -> None:
     befund = quarantaene(rigcontrol(gekuerzt=frozenset({"weg"})))
 
     assert befund.grund == "Die Kanäle der Datei haben verschieden viele Werte"
+    assert befund.schritt == "vereinheitlichen"
 
 
 def test_fremdes_messprogramm(rigcontrol: Schreiber) -> None:
     befund = quarantaene(rigcontrol(ohne=frozenset({"kraft_ist"})))
 
     assert befund.grund == "Keine Regel passt auf die Datei (Gruppen: Messung)"
+    assert (befund.schritt, befund.zeiten.erkannt_am) == ("erkennen", None)
+
+
+def test_die_schritte_tragen_ihre_zeit(rigcontrol: Schreiber) -> None:
+    uhr = iter(datetime(2026, 3, 4, 8, 0, s, tzinfo=UTC) for s in range(10))
+    begonnen: list[str] = []
+
+    befund = untersuche(rigcontrol(), "P1", uhr=lambda: next(uhr), schritt=begonnen.append)
+
+    assert isinstance(befund, Untersuchung)
+    assert [z.second for z in vars(befund.zeiten).values()] == [0, 1, 2]
+    assert begonnen == ["erkennen", "vereinheitlichen", "rechnen"]
 
 
 def test_keine_messdatei(tmp_path: Path) -> None:

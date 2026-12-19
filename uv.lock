@@ -1484,10 +1484,16 @@ version = "0.1.0"
 source = { editable = "agent" }
 dependencies = [
     { name = "boto3" },
+    { name = "nptdms" },
+    { name = "numpy" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "boto3", specifier = ">=1.40" }]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.40" },
+    { name = "nptdms", specifier = ">=1.10" },
+    { name = "numpy", specifier = ">=2.3" },
+]
 
 [[package]]
 name = "pruefdaten-datenbank"
@@ -1559,7 +1565,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.120" },
+    { name = "fastapi", specifier = ">=0.168" },
     { name = "pruefdaten-datenbank", editable = "datenbank" },
     { name = "pruefdaten-fachlogik", editable = "fachlogik" },
     { name = "pruefdaten-plattform", editable = "plattform" },
@@ -1572,14 +1578,20 @@ name = "pruefdaten-simulation"
 version = "0.1.0"
 source = { editable = "simulation" }
 dependencies = [
+    { name = "fastapi" },
     { name = "nptdms" },
     { name = "numpy" },
+    { name = "pruefdaten-agent" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.168" },
     { name = "nptdms", specifier = ">=1.10" },
     { name = "numpy", specifier = ">=2.3" },
+    { name = "pruefdaten-agent", editable = "agent" },
+    { name = "uvicorn", specifier = ">=0.38" },
 ]
 
 [[package]]

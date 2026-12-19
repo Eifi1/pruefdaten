@@ -2,9 +2,9 @@
 
   uv run python infra/einrichten.py
 
-Der Bucket führt Fassungen und kann einzelne Fassungen vor dem Löschen schützen. Jede neue
-Messdatei unter rohdaten/ wird gemeldet. Quittungen, Vorschauen, Meldungen und
-Lebenszeichen lösen keine Meldung aus.
+Der Bucket führt Fassungen und kann einzelne Fassungen vor dem Löschen schützen. Gemeldet
+werden neue Objekte unter rohdaten/, berichte/, lebenszeichen/ und meldungen/. Quittungen,
+Vorschauen und Entscheide schreibt die Plattform selbst, sie lösen keine Meldung aus.
 
 Der Bucket pruefdaten meldet an den Eingang der Plattform. Die Buckets der Tests melden an
 den Empfänger der Tests.
@@ -16,6 +16,10 @@ from typing import TYPE_CHECKING
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+
+# Wofür der Speicher den Eingang benachrichtigt. Gleich wie VORSAETZE im Eingang der
+# Plattform, ein Test vergleicht beide.
+VORSAETZE = ("rohdaten", "berichte", "lebenszeichen", "meldungen")
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -51,12 +55,17 @@ def richte_ein(s3: S3Client, bucket: str, ziel: str = ZIEL_TESTS) -> None:
     s3.put_bucket_notification_configuration(
         Bucket=bucket,
         NotificationConfiguration={
+            # Messdateien und Berichte werden verbucht, Lebenszeichen und Meldungen liegen
+            # gebliebener Messungen nur an die Oberfläche weitergereicht
             "QueueConfigurations": [
                 {
                     "QueueArn": ziel,
                     "Events": ["s3:ObjectCreated:*"],
-                    "Filter": {"Key": {"FilterRules": [{"Name": "prefix", "Value": "rohdaten/"}]}},
+                    "Filter": {
+                        "Key": {"FilterRules": [{"Name": "prefix", "Value": f"{vorsatz}/"}]}
+                    },
                 }
+                for vorsatz in VORSAETZE
             ]
         },
     )

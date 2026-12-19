@@ -5,15 +5,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from infra import einrichten
 
 import pruefdaten_agent
 import pruefdaten_plattform
+from pruefdaten_agent import journal as agent_journal
 from pruefdaten_agent.dienst import Uebergabe
 from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
+from pruefdaten_agent.mitlesen import Mitlesen
+from pruefdaten_plattform import eingang, rueckweg
 from pruefdaten_plattform.regeln import NACH_NAME
 from pruefdaten_plattform.untersuchen import Untersuchung, untersuche
+from pruefdaten_plattform.vorgabe import vorgabe
 from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
+from pruefdaten_schnittstelle.profillauf import pruefe
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import FORMEN, schreibe_lastzyklus
 
@@ -30,9 +36,24 @@ def test_regeln_kennen_die_kanaele_des_simulierten_pruefstands(programm: str) ->
 
 def test_uebergabedienst_und_plattform_meinen_dieselbe_ablage(tmp_path: Path) -> None:
     """Beide Pakete kennen einander nicht. Die Ablage im Speicher ist ihre Abmachung."""
-    gemeinsam = ("ROHDATEN", "QUITTUNG", "MELDUNGEN", "LEBENSZEICHEN", "ENTSCHEIDE")
-    for ablage in (*gemeinsam, "UEBERGEBEN", "VERWERFEN", "ABGEBROCHEN"):
+    gemeinsam = (
+        "ROHDATEN",
+        "QUITTUNG",
+        "MELDUNGEN",
+        "LEBENSZEICHEN",
+        "ENTSCHEIDE",
+        "BERICHTE",
+        "VORGABEN",
+    )
+    merkmale = ("UEBERGEBEN", "VERWERFEN", "ABGEBROCHEN", "FERTIG_SEIT")
+    for ablage in (*gemeinsam, *merkmale):
         assert getattr(pruefdaten_agent, ablage) == getattr(pruefdaten_plattform, ablage)
+    # Was ein Bericht nennt
+    for art in ("ABGEHOLT", "GELOESCHT", "WIEDER_DA"):
+        assert getattr(agent_journal, art) == getattr(rueckweg, art)
+    assert pruefdaten_agent.schluessel_vorgabe("P1") == pruefdaten_plattform.schluessel_vorgabe(
+        "P1"
+    )
     for schluessel in ("schluessel_meldung", "schluessel_entscheid"):
         assert getattr(pruefdaten_agent, schluessel)("P1", "a.tdms.tmp") == getattr(
             pruefdaten_plattform, schluessel
@@ -82,3 +103,53 @@ def test_oberflaeche_kennt_die_schnittstelle_wie_sie_ist() -> None:
     abgelegt = json.loads(Path("oberflaeche/src/api/openapi.json").read_text())
 
     assert abgelegt == json.loads(json.dumps(beschreibung_ohne_umgebung()))
+
+
+def test_der_speicher_meldet_alles_was_der_eingang_versteht() -> None:
+    assert einrichten.VORSAETZE == eingang.VORSAETZE
+
+
+def test_eine_simulierte_regelabweichung_reisst_die_grenzen(tmp_path: Path) -> None:
+    """Der Störfall des simulierten Prüfstands und die Grenzen der Überwachung passen."""
+    p1 = dauerlaeufe(gesamt=20)[0]
+    normal = untersuche(schreibe_lastzyklus(p1, 1, tmp_path / "a", zufall(1, p1, 1)), "P1")
+    schlecht = untersuche(
+        schreibe_lastzyklus(p1, 1, tmp_path / "b", zufall(1, p1, 1), regelfehler=0.1), "P1"
+    )
+
+    assert isinstance(normal, Untersuchung)
+    assert isinstance(schlecht, Untersuchung)
+
+    def befund(u: Untersuchung) -> str | None:
+        kraft = u.kennwerte.regelguete["kraft"]
+        soll = u.kennwerte.grund["kraft_soll"]
+        return pruefe(
+            "kraft", kraft.r2, kraft.groesste_abweichung / ((soll.maximum - soll.minimum) / 2)
+        )
+
+    assert befund(normal) is None
+    assert befund(schlecht) is not None
+
+
+@pytest.mark.parametrize("nr", [0, 1, 2], ids=["RigControl", "TestSuite", "DuraLab"])
+@pytest.mark.parametrize("fehler", [0.0, 0.1], ids=["gut", "regelabweichung"])
+def test_mitlesen_und_auswertung_rechnen_dieselbe_regelguete(
+    nr: int, fehler: float, tmp_path: Path
+) -> None:
+    """Was der Übergabedienst während der Messung rechnet, stimmt am Ende mit der Fachlogik."""
+    d = dauerlaeufe(gesamt=20)[nr]
+    pfad = schreibe_lastzyklus(d, 1, tmp_path, zufall(1, d, 1), regelfehler=fehler)
+    roh = vorgabe(d.pruefstand, d.programm)
+    assert roh is not None
+
+    (mitgelesen,) = Mitlesen().lies(pfad, json.loads(roh))
+    befund = untersuche(pfad, d.pruefstand)
+
+    assert isinstance(befund, Untersuchung)
+    kraft = befund.kennwerte.regelguete["kraft"]
+    soll = befund.kennwerte.grund["kraft_soll"]
+    assert mitgelesen["r2"] == pytest.approx(kraft.r2, rel=1e-9)
+    assert mitgelesen["abweichung_anteil"] == pytest.approx(
+        kraft.groesste_abweichung / ((soll.maximum - soll.minimum) / 2), rel=1e-9
+    )
+    assert mitgelesen["werte"] == kraft.anzahl_werte

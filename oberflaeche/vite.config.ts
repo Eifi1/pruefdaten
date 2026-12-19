@@ -11,7 +11,8 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "zustand", "recharts", "sonner", "react-router"],
     alias: { "@": "/src" },
   },
-  server: { proxy: { "/api": "http://localhost:9020" } },
+  // /simulation: die simulierten Prüfstände, nur in der Entwicklung (make entwicklung)
+  server: { proxy: { "/api": "http://localhost:9020", "/simulation": "http://localhost:9030" } },
   build: {
     rolldownOptions: {
       output: {

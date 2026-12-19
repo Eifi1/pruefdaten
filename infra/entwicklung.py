@@ -12,6 +12,8 @@ Gestartet werden dann, in dieser Reihenfolge:
   speicher       RustFS aus .werkzeuge/, die Daten in daten/speicher
   steuerung      Dagster, der Arbeitsordner in daten/steuerung
   oberflaeche    Vite, lädt bei jeder Änderung an der Oberfläche neu
+  pruefstaende   simulierte Prüfstände mit Übergabediensten, schreiben auf Anstoss aus der
+                 Oberfläche; nur in der Entwicklung
 
 Der Speicher meldet neue Objekte an Schnittstelle und Empfänger und findet sie nur, wenn
 sie schon laufen. Ist er bereit, wird der Bucket eingerichtet. Neuer Code der Steuerung
@@ -124,7 +126,15 @@ def dienste(programm_speicher: Path) -> list[list[Dienst]]:
         [8080],
         ordner=OBERFLAECHE,
     )
-    return [[ereignisse, schnittstelle], [speicher], [steuerung, oberflaeche]]
+    # Nur hier, nicht in den Containern: Prüfstände, die auf Anstoss aus der Oberfläche
+    # Lastzyklen schreiben, mit ihren Übergabediensten
+    pruefstaende = Dienst(
+        "pruefstaende",
+        ["pruefstaende"],
+        "http://127.0.0.1:9030/simulation/",
+        [9030],
+    )
+    return [[ereignisse, schnittstelle], [speicher], [steuerung, oberflaeche, pruefstaende]]
 
 
 class Entwicklung:
@@ -237,6 +247,7 @@ def uebersicht() -> str:
         "  Oberfläche     http://localhost:8080        Kennwörter: infra/lokal.env\n"
         "  Steuerung      http://localhost:3000\n"
         "  Schnittstelle  http://localhost:9020/docs\n"
+        "  Prüfstände     http://localhost:8080/pruefstaende   simuliert, nur hier\n"
         "  Speicher       http://localhost:9001/rustfs/console/\n\n"
         "  Ctrl+C hält alles an.\n"
     )

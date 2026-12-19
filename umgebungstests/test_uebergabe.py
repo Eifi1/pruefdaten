@@ -143,17 +143,18 @@ def test_unterwegs_veraenderte_datei_lehnt_der_speicher_ab(
     assert dienst.speicher.lies("rohdaten/P1/x.tdms") is None
 
 
-def test_nur_messdateien_loesen_eine_meldung_des_speichers_aus(
+def test_der_speicher_meldet_messdateien_und_lebenszeichen(
     dienst: Uebergabe, s3: S3Client, bucket: str
 ) -> None:
-    """Das Lebenszeichen landet auch im Bucket, soll das Verbuchen aber nicht anstossen."""
+    """Die Messdatei wird verbucht, das Lebenszeichen nur an die Oberfläche weitergesagt."""
     schreibe_lastzyklus(P1, 1, dienst.e.ordner, zufall(1, P1, 1))
     dienst.durchlauf()
     (schluessel,) = fassungen(s3, bucket)
     assert dienst.speicher.lies("lebenszeichen/P1.json") is not None
+    erwartet = {schluessel, "lebenszeichen/P1.json"}
 
     frist = time.monotonic() + 20
-    while schluessel not in gemeldete_schluessel(bucket) and time.monotonic() < frist:
+    while not erwartet <= gemeldete_schluessel(bucket) and time.monotonic() < frist:
         time.sleep(0.5)
 
-    assert gemeldete_schluessel(bucket) == {schluessel}
+    assert gemeldete_schluessel(bucket) == erwartet

@@ -5,7 +5,8 @@ Schlüssel tatsächlich hat. Deshalb schadet es nicht, wenn eine Meldung doppelt
 falscher Reihenfolge oder von jemand anderem als dem Speicher.
 
 Der Abgleich macht dasselbe für alle Schlüssel und fängt so verlorene Meldungen auf. Er
-setzt ausserdem den Löschvermerk, wenn eine verbuchte Datei im Speicher fehlt.
+setzt ausserdem den Löschvermerk, wenn eine verbuchte Datei im Speicher fehlt, und verbucht
+Berichte des Übergabedienstes, deren Meldung verloren ging.
 
 Nach dem Verbuchen geht die Quittung in den Speicher. Sie erlaubt dem Messrechner, die
 Datei nach seiner Frist lokal zu löschen.
@@ -30,12 +31,14 @@ from pruefdaten_datenbank.modelle import (
 )
 from pruefdaten_plattform import (
     ABGEBROCHEN,
+    FERTIG_SEIT,
     PRUEFSTAND_UNBEKANNT,
     QUITTUNG,
     ROHDATEN,
     pruefstand_aus,
     schluessel_quittung,
 )
+from pruefdaten_plattform.rueckweg import berichte_nachholen
 from pruefdaten_plattform.speicher import Bestand, Speicher
 
 type Sitzungen = sessionmaker[Session]
@@ -60,6 +63,7 @@ class Abgleich:
     nachquittiert: list[str] = field(default_factory=list)
     fehlt_im_speicher: list[str] = field(default_factory=list)
     wieder_da: list[str] = field(default_factory=list)
+    berichte: list[str] = field(default_factory=list)  # nachgeholte Berichte vom Messrechner
 
 
 def _pruefstand(sitzung: Session, name: str) -> int:
@@ -85,6 +89,15 @@ def _datei(sitzung: Session, schluessel: str, *, anlegen: bool) -> Datei | None:
         )
         datei = sitzung.scalars(gesucht).one()
     return datei
+
+
+def _zeitpunkt(text: str | None) -> datetime | None:
+    """Eine Zeit aus einem Merkmal. Was sich nicht lesen lässt, bleibt leer."""
+    try:
+        zeit = datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+    return zeit if zeit is None or zeit.tzinfo else zeit.replace(tzinfo=UTC)
 
 
 def _quittung(schluessel: str, fassung: Fassung, jetzt: datetime) -> bytes:
@@ -135,6 +148,7 @@ def verbuche(
             if objekt.kennung in bekannt:
                 continue
             nummer += 1
+            merkmale = speicher.merkmale(schluessel, objekt.kennung)
             neu = Fassung(
                 datei_id=datei.id,
                 nummer=nummer,
@@ -142,7 +156,8 @@ def verbuche(
                 sha256=speicher.pruefsumme(schluessel, objekt.kennung),
                 groesse_byte=objekt.groesse_byte,
                 eingegangen_am=jetzt,
-                abgebrochen=speicher.merkmale(schluessel, objekt.kennung).get(ABGEBROCHEN) == "ja",
+                abgebrochen=merkmale.get(ABGEBROCHEN) == "ja",
+                fertig_am=_zeitpunkt(merkmale.get(FERTIG_SEIT)),
             )
             sitzung.add(neu)
             gebucht.append(neu)
@@ -204,6 +219,21 @@ def verbuche(
     return ergebnis
 
 
+def hole_zurueck(sitzungen: Sitzungen, speicher: Speicher, schluessel: str, wer: str) -> Verbucht:
+    """Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat.
+
+    Der Speicher behält jede Fassung. Liegt obenauf nur ein Löschvermerk, nimmt diese
+    Funktion ihn weg und verbucht neu: Der Löschvermerk der Buchführung fällt dann auch.
+    LookupError, wenn die Fassungen selbst fehlen: Dann hilft nur der Spiegel.
+    """
+    bestand = speicher.bestand(schluessel).get(schluessel, Bestand([]))
+    if not bestand.fassungen:
+        raise LookupError("Im Speicher liegt keine Fassung mehr, nur der Spiegel hat sie noch")
+    if bestand.geloescht:
+        speicher.entferne_loeschvermerk(schluessel)
+    return verbuche(sitzungen, speicher, schluessel, wer=wer)
+
+
 def abgleich(
     sitzungen: Sitzungen,
     speicher: Speicher,
@@ -257,6 +287,7 @@ def abgleich(
             bericht.fehlt_im_speicher.append(schluessel)
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
+    bericht.berichte = berichte_nachholen(sitzungen, speicher)
     with sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
         sitzung.add(
             Abgleichslauf(

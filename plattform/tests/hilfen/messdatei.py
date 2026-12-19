@@ -14,6 +14,7 @@ KOPF: dict[str, Any] = {
     "Versuch": "P1-V001",
     "Pruefling": "PL-4711",
     "Lastzyklus": 3,
+    "Lastzyklen_geplant": 20,
     "Startzeit": "2026-03-04T08:01:00",
 }
 

@@ -18,6 +18,10 @@ der auf dem Messrechner läuft und dieses Paket nicht kennt.
   meldungen/<Prüfstand>/<Datei>.json                   liegen gebliebene vorläufige Dateien
   entscheide/<Prüfstand>/<Datei>.json                  was das Labor dazu entschieden hat
   lebenszeichen/<Prüfstand>.json                       letzter Durchlauf des Übergabedienstes
+  berichte/<Prüfstand>/<Jahr>/<Monat>/<Tag>/<Zeit>.json  was ein Durchlauf abgeholt und
+                                                       gelöscht hat
+  vorgaben/<Prüfstand>.json                            welche Kanäle Soll und Ist sind, für
+                                                       die Regelgüte während der Messung
 """
 
 import re
@@ -30,7 +34,11 @@ ENTSCHEIDE = "entscheide"
 UEBERGEBEN, VERWERFEN = "uebergeben", "verwerfen"
 # Merkmal am Objekt einer Messdatei, deren Lauf abgebrochen ist
 ABGEBROCHEN = "abgebrochen"
+# Merkmal an jeder Messdatei: seit wann sie fertig auf dem Messrechner lag
+FERTIG_SEIT = "fertig-seit"
 LEBENSZEICHEN = "lebenszeichen"
+BERICHTE = "berichte"
+VORGABEN = "vorgaben"
 PRUEFSTAND_UNBEKANNT = "unbekannt"
 
 _AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}/[^/]+")
@@ -56,3 +64,7 @@ def pruefstand_aus(schluessel: str) -> str | None:
     """Der Prüfstand aus dem Schlüssel oder None, wenn der Schlüssel anders aufgebaut ist."""
     treffer = _AUFBAU.fullmatch(schluessel)
     return treffer["pruefstand"] if treffer else None
+
+
+def schluessel_vorgabe(pruefstand: str) -> str:
+    return f"{VORGABEN}/{pruefstand}.json"

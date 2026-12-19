@@ -19,7 +19,21 @@ def bereiche(adresse: str) -> set[str]:
 def test_jede_migration_laesst_sich_zuruecknehmen(leere_datenbank: str) -> None:
     schritte = list(ScriptDirectory.from_config(einstellung()).walk_revisions())
     staende = [schritt.revision for schritt in reversed(schritte)]
-    assert staende == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
+    assert staende == [
+        "0001",
+        "0002",
+        "0003",
+        "0004",
+        "0005",
+        "0006",
+        "0007",
+        "0008",
+        "0009",
+        "0010",
+        "0011",
+        "0012",
+        "0013",
+    ]
 
     vorher = "base"
     for stand in staende:

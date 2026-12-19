@@ -7,24 +7,30 @@ keine Anmeldung: Eine Meldung stösst nur an, verbucht wird der Stand des Speich
 
 import functools
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from pruefdaten_datenbank.aenderungen import VERBUNDEN, hoere, melde
 from pruefdaten_datenbank.modelle import Datei
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_plattform import eingang, schluessel_entscheid, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
+from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
+from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import Speicher
-from pruefdaten_plattform.verarbeiten import stosse_an
-from pruefdaten_plattform.verbuchen import abgleich, verbuche
+from pruefdaten_plattform.verarbeiten import stosse_an, stosse_quarantaene_an
+from pruefdaten_plattform.verbuchen import abgleich, hole_zurueck, verbuche
 from pruefdaten_schnittstelle import abfragen
 from pruefdaten_schnittstelle import modelle as m
+from pruefdaten_schnittstelle.live import Quelle, Verteiler
+from pruefdaten_schnittstelle.profillauf import GRENZEN
 from pruefdaten_schnittstelle.zugang import (
     FACHVERANTWORTUNG,
     PRUEFEN,
@@ -43,15 +49,35 @@ def _oder_404[T](gefunden: T | None, was: str) -> T:
     return gefunden
 
 
+# So lange wartet die Oberfläche, bevor sie nach einem Abbruch neu verbindet
+WIEDER_VERBINDEN_MS = 3000
+
+
 def anwendung(
-    sitzungen: Sitzungen, speicher: Speicher, bucket: str, personen: dict[str, Person]
+    sitzungen: Sitzungen,
+    speicher: Speicher,
+    bucket: str,
+    personen: dict[str, Person],
+    aenderungen: Quelle | None = None,
 ) -> FastAPI:
+    """Die Schnittstelle. aenderungen ersetzt in Tests das Hören auf die Datenbank."""
     app = FastAPI(
         title="pruefdaten: Schnittstelle",
         description="Buchführung und Kennwerte der Messdateien für die Oberfläche",
         version="1",
     )
-    app.include_router(eingang.wege(bucket, functools.partial(verbuche, sitzungen, speicher)))
+    app.include_router(
+        eingang.wege(
+            bucket,
+            functools.partial(verbuche, sitzungen, speicher),
+            functools.partial(verbuche_bericht, sitzungen, speicher),
+            functools.partial(melde, sitzungen),
+        )
+    )
+    verteiler = Verteiler(
+        aenderungen
+        or (lambda: hoere(sitzungen.kw["bind"].url.render_as_string(hide_password=False)))
+    )
 
     def sitzung() -> Iterator[Session]:
         with sitzungen() as offen:
@@ -82,6 +108,24 @@ def anwendung(
     @api.get("/stand", tags=["Stand"])
     def stand(s: Lesend) -> m.Stand:
         return abfragen.stand(s, speicher)
+
+    @api.get("/aenderungen", tags=["Stand"], response_class=EventSourceResponse)
+    async def aenderungen_live() -> AsyncIterator[ServerSentEvent]:
+        """Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.
+
+        Zuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je
+        Änderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:
+        Was davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt
+        nach dem Neuverbinden wieder «bereit».
+        """
+        async with verteiler.abonniere() as schlange:
+            while True:
+                was = await schlange.get()
+                if was == VERBUNDEN:
+                    # Ohne data verwirft ein Empfänger das Ereignis (so will es die Norm)
+                    yield ServerSentEvent(event="bereit", data={}, retry=WIEDER_VERBINDEN_MS)
+                else:
+                    yield ServerSentEvent(event="aenderung", data=m.Aenderung(tabelle=was))
 
     @api.get("/abgleiche", tags=["Stand"])
     def abgleiche(
@@ -122,6 +166,11 @@ def anwendung(
         )
         return abfragen.liegen_geblieben(speicher)
 
+    @api.get("/profillaeufe", tags=["Stand"])
+    def profillaeufe(s: Lesend) -> m.Profillaeufe:
+        """Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte."""
+        return abfragen.alle_profillaeufe(s, speicher)
+
     @api.get("/pruefstaende", tags=["Stand"])
     def pruefstaende(s: Lesend) -> list[m.PruefstandAus]:
         return abfragen.pruefstaende(s)
@@ -141,6 +190,7 @@ def anwendung(
         """status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht»."""
         return abfragen.dateien(
             s,
+            speicher,
             status=status,
             pruefstand=pruefstand,
             versuch_id=versuch_id,
@@ -217,11 +267,83 @@ def anwendung(
         s.expire_all()
         return _oder_404(abfragen.datei(s, speicher, datei_id), "Die Datei")
 
+    @api.post("/dateien/{datei_id}/zurueckholen", tags=["Dateien"])
+    def zurueckholen(person: Verwaltend, s: Lesend, datei_id: int) -> m.Dateidetail:
+        """Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle: verwaltung."""
+        gebucht = _oder_404(s.get(Datei, datei_id), "Die Datei")
+        if not gebucht.deleted:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Die Datei liegt im Speicher")
+        try:
+            hole_zurueck(sitzungen, speicher, gebucht.schluessel, wer=person.name)
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        s.expire_all()
+        return _oder_404(abfragen.datei(s, speicher, datei_id), "Die Datei")
+
+    @api.post("/quarantaene/anstoss", tags=["Dateien"])
+    def quarantaene_anstoss(person: Pruefend) -> m.Angestossen:
+        """Lässt jede Datei in der Quarantäne noch einmal verarbeiten. Rolle: pruefen."""
+        return m.Angestossen(dateien=stosse_quarantaene_an(sitzungen, wer=person.name))
+
     # --- Versuche ------------------------------------------------------------------------
 
     @api.get("/versuche", tags=["Versuche"])
     def versuche(s: Lesend) -> list[m.VersuchZeile]:
         return abfragen.versuche(s)
+
+    @api.patch("/versuche/{versuch_id}", tags=["Versuche"])
+    def versuch_pflegen(
+        person: Pruefend, s: Lesend, versuch_id: int, angaben: m.Stammdaten
+    ) -> m.VersuchZeile:
+        """Berichtigt Auftrag, Projekt, Prüfling oder geplante Länge. Rolle: pruefen.
+
+        Nur genannte Felder ändern sich. Jede Änderung steht in /aenderungen.
+        """
+        try:
+            pflege_versuch(
+                sitzungen,
+                versuch_id,
+                person.name,
+                angaben.model_dump(include=angaben.model_fields_set),
+            )
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
+        s.expire_all()
+        return _oder_404(
+            next(iter(abfragen.versuche(s, versuch_id)), None), f"Der Versuch {versuch_id}"
+        )
+
+    @api.get("/versuche/{versuch_id}/aenderungen", tags=["Versuche"])
+    def versuch_aenderungen(s: Lesend, versuch_id: int) -> list[m.AenderungAus]:
+        return abfragen.aenderungen(s, versuch_id)
+
+    @api.put("/versuche/{versuch_id}/grenzen/{regelkreis}", tags=["Versuche"])
+    def grenze_setzen(
+        person: Fachlich, versuch_id: int, regelkreis: str, angaben: m.GrenzeEin
+    ) -> list[m.AenderungAus]:
+        """Eigene Grenze der Regelgüte für diesen Versuch. Rolle: fachverantwortung."""
+        return _grenze(person, versuch_id, regelkreis, GrenzWerte(**angaben.model_dump()))
+
+    @api.delete("/versuche/{versuch_id}/grenzen/{regelkreis}", tags=["Versuche"])
+    def grenze_zuruecksetzen(
+        person: Fachlich, versuch_id: int, regelkreis: str
+    ) -> list[m.AenderungAus]:
+        """Wieder die übliche Grenze aus dem Verzeichnis. Rolle: fachverantwortung."""
+        return _grenze(person, versuch_id, regelkreis, None)
+
+    def _grenze(
+        person: Person, versuch_id: int, regelkreis: str, werte: GrenzWerte | None
+    ) -> list[m.AenderungAus]:
+        if regelkreis not in {g.regelkreis for g in GRENZEN}:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"Den Regelkreis {regelkreis} gibt es nicht"
+            )
+        try:
+            setze_grenze(sitzungen, versuch_id, regelkreis, person.name, werte)
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
+        with sitzungen() as s:
+            return abfragen.aenderungen(s, versuch_id)
 
     @api.get("/versuche/{versuch_id}/verlauf", tags=["Versuche"])
     def verlauf(s: Lesend, versuch_id: int) -> m.Verlauf:

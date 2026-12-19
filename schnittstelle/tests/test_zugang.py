@@ -76,7 +76,8 @@ def test_regeln_zeigen_was_installiert_ist(schnittstelle: TestClient) -> None:
 
 def test_eingang_braucht_keine_anmeldung(schnittstelle: TestClient) -> None:
     """Der Speicher meldet ohne Kennwort. Eine Meldung ohne Messdatei stösst nichts an."""
-    assert schnittstelle.post("/ereignis", json={"Records": []}).json() == {"verbucht": []}
+    antwort = schnittstelle.post("/ereignis", json={"Records": []}).json()
+    assert antwort == {"verbucht": [], "berichte": []}
 
 
 def test_personen_aus_der_einstellung() -> None:

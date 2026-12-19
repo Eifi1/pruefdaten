@@ -3,10 +3,20 @@ name = "pruefdaten-simulation"
 version = "0.1.0"
 description = "Simulierter Prüfstand: schreibt synthetische Messdateien"
 requires-python = ">=3.14"
-dependencies = ["nptdms>=1.10", "numpy>=2.3"]
+dependencies = [
+    "fastapi>=0.168",
+    "nptdms>=1.10",
+    "numpy>=2.3",
+    "pruefdaten-agent",
+    "uvicorn>=0.38",
+]
 
 [project.scripts]
 daten-erzeugen = "pruefdaten_simulation.generator:main"
+pruefstaende = "pruefdaten_simulation.pruefstaende:main"
+
+[tool.uv.sources]
+pruefdaten-agent = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]

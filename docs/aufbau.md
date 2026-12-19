@@ -97,6 +97,46 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
   prüft, dass beide Seiten dieselbe meinen.
 - **Steuerung und Schnittstelle** kennen einander nicht. Fällt die Steuerung aus, zeigt
   die Oberfläche weiter alles, und umgekehrt.
+- **Die Oberfläche ist live.** Jede Änderung an Dateien, Fassungen, Ereignissen,
+  Versuchen, Abgleichen, Rechenvorschriften und Kennwerten meldet die Datenbank selbst
+  (Migration 0008, `NOTIFY`), gleich ob Steuerung oder Schnittstelle sie geschrieben hat. Die
+  Schnittstelle hört mit einer einzigen Verbindung darauf und reicht jede Meldung über
+  `/api/aenderungen` als Server-Sent Event weiter. Die Oberfläche liest dann neu, was zu
+  sehen ist, und zeigt oben «Live». Bricht der Strom ab, fragen die Seiten wieder alle
+  10 Sekunden. Der Kontakt der Messrechner und liegen gebliebene Messungen stehen im
+  Speicher statt in der Datenbank. Sie kommen darum nicht über den Strom, sondern mit der
+  Abfrage, die bei stehendem Strom einmal pro Minute läuft. Empfang und Anzeige kommen aus
+  dem ui-kit (`useEventStream`, `LiveStatus`).
+- **Der Weg jeder Datei ist zu sehen**, in neun Schritten vom Messen bis zum Löschen auf
+  dem Messrechner: auf der Seite der Datei mit Zeiten, in der Dateiliste als Punkte. Die
+  Schnittstelle liefert dazu je Datei die Zeiten der gültigen Fassung (`weg`).
+- **Die Untersuchung zeigt ihre Schritte.** Jeder Lauf steht in `buch.untersuchung`: Beim
+  Beginn kommt eine Zeile dazu, am Ende tragen Ergebnis und Zeiten von Erkennen,
+  Vereinheitlichen und Rechnen sowie der Schritt, in dem er anhielt. Die Oberfläche sieht so,
+  ob eine Datei gerade untersucht wird oder auf die Steuerung wartet, und wo genau sie in
+  die Quarantäne ging. Ein Lauf ohne Ende nach einer halben Stunde gilt als hängend.
+- **Profillaufüberwachung.** Je Versuch zeigt die Schnittstelle, wie sein Dauerlauf steht
+  (`/api/profillaeufe`): läuft, stockt, beendet oder ruht, Lastzyklus von geplanten (aus dem
+  Dateikopf), Takt und voraussichtliches Ende. Live ist der Lastzyklus, den der Messrechner
+  gerade schreibt: Sein Lebenszeichen nennt die vorläufigen Dateien mit Grösse und letzter
+  Änderung, der Speicher meldet jedes Lebenszeichen, und die Oberfläche schätzt den Anteil
+  aus der Grösse fertiger Lastzyklen. Die Regelgüte jedes fertigen Lastzyklus wird gegen
+  Grenzen je Regelkreis geprüft (R², grösste Abweichung als Anteil der Soll-Amplitude), aus
+  der jüngsten Rechnung, auch vor der Freigabe. Schon während der Messung liest der
+  Übergabedienst mit: Die Plattform legt je Prüfstand eine Vorgabe ab (`vorgaben/`, welche
+  Kanäle Soll und Ist sind, aus den Regeln des Messprogramms), der Dienst liest bei jedem
+  Durchlauf nur die neuen Werte der vorläufigen Datei und schickt R² und Abweichung über
+  alles bisher Geschriebene mit dem Lebenszeichen. Die Grenzen prüft die Plattform. Ein Test
+  über die Paketgrenzen stellt sicher, dass Mitlesen und Auswertung am Ende dasselbe rechnen. Stockt ein Lauf oder verletzt sein jüngster
+  Lastzyklus eine Grenze, geht eine Meldung an Prüfen.
+- **Der Rückweg kommt als Bericht.** Was der Übergabedienst abgeholt, gelöscht oder wieder
+  vorgefunden hat, legt er nach dem Durchlauf als Bericht unter `berichte/` ab. Bis das
+  gelingt, steht es in seinem Journal. Der Speicher meldet den Bericht an den Eingang, der
+  ihn an den Fassungen verbucht (`abgeholt_am`, `lokal_geloescht_am` mit Grund). Jeder
+  Bericht zählt einmal (`buch.bericht`). Kommen zwei in falscher Reihenfolge, entscheidet
+  die Zeit der Ereignisse. Geht eine Meldung verloren, holt der Abgleich den Bericht nach.
+  Den Zustand des Messrechners trägt das Lebenszeichen: wie viele Dateien noch lokal
+  liegen, wie viele auf eine Quittung warten, freier Platz, Aufbewahrungsfrist.
 
 ## Wo die Wahrheit steht
 
@@ -108,17 +148,25 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
 | Was hat ein Lauf getan? | Steuerung. Entbehrlich: Der Stand ergibt sich auch ohne sie |
 | Was hat der Messrechner übergeben? | Journal auf dem Messrechner. Entbehrlich: Der Speicher erkennt Doppeltes an der Prüfsumme |
 
-## Was in der lokalen Umgebung läuft
+## Was lokal läuft
 
-`make umgebung` startet sechs Container:
+Zum Entwickeln startet `make entwicklung` die Dienste als Prozesse, ohne Container
+(`infra/entwicklung.py`). Die Datenbank ist der lokale PostgreSQL 17, der ohnehin läuft.
 
 | Dienst | Port | Was |
 |---|---|---|
-| `datenbank` | 5433 | PostgreSQL mit Buchführung, Kennwerten und der Datenbank der Steuerung |
-| `speicher` | 9000, 9001 | RustFS, Objektspeicher mit S3-Schnittstelle und Konsole |
-| `schnittstelle` | 9020 | Schnittstelle mit Eingang, Beschreibung unter `/docs` |
-| `steuerung` | 3000 | Dagster mit Oberfläche |
-| `oberflaeche` | 8080 | die Oberfläche hinter nginx |
+| PostgreSQL | 5432 | Buchführung, Kennwerte und die Datenbank der Steuerung |
+| `speicher` | 9000, 9001 | RustFS aus `.werkzeuge/`, die Daten in `daten/speicher` |
+| `schnittstelle` | 9020 | Schnittstelle mit Eingang, startet bei jeder Änderung am Code neu |
+| `steuerung` | 3000 | Dagster mit Oberfläche, Arbeitsordner `daten/steuerung` |
+| `oberflaeche` | 8080 | Vite, lädt bei jeder Änderung neu und reicht `/api` an die Schnittstelle |
 | `ereignisse` | 9010 | Empfänger für die Meldungen der Test-Buckets |
+
+Der Speicher meldet an Schnittstelle und Empfänger und startet deshalb nach ihnen. Neuer
+Code der Steuerung wirkt nach «Reload definitions» in Dagster.
+
+`make umgebung` startet dieselben Dienste als sechs Container, so wie sie ausgeliefert
+werden (`infra/compose.yaml`). Dort hat die Datenbank einen eigenen Container auf Port 5433,
+und die Oberfläche kommt fertig gebaut hinter nginx. Die Pipeline prüft damit.
 
 Der Übergabedienst und der simulierte Prüfstand laufen ausserhalb, wie ein Messrechner.

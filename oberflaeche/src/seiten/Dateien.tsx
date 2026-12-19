@@ -15,11 +15,12 @@ import { useSearchParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
-import { ganz, groesse, zeit } from "../format";
+import { ganz, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
 import { Status } from "../teile/Status";
 import { Verweis } from "../teile/Verweis";
+import { WegPunkte } from "../teile/Weg";
 
 const JE_SEITE = 50;
 const STATUSWAHL = [
@@ -108,16 +109,14 @@ export function Dateien() {
                       <TableHeaderCell>Prüfstand</TableHeaderCell>
                       <TableHeaderCell>Versuch</TableHeaderCell>
                       <TableHeaderCell numeric>Lastzyklus</TableHeaderCell>
-                      <TableHeaderCell>Start der Messung</TableHeaderCell>
+                      <TableHeaderCell>Weg</TableHeaderCell>
                       <TableHeaderCell>Status</TableHeaderCell>
-                      <TableHeaderCell numeric>Fassungen</TableHeaderCell>
-                      <TableHeaderCell numeric>Grösse</TableHeaderCell>
                       <TableHeaderCell>Eingegangen</TableHeaderCell>
                     </TableRow>
                   </TableHead>
                   <TableBody empty="Keine Datei passt zu dieser Auswahl.">
                     {daten.zeilen.map((d) => (
-                      <TableRow key={d.id}>
+                      <TableRow key={d.id} valign="middle">
                         <TableCell>
                           <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis>
                         </TableCell>
@@ -126,12 +125,12 @@ export function Dateien() {
                           {d.versuch_id ? <Verweis zu={`/versuche/${d.versuch_id}`}>{d.versuch}</Verweis> : "–"}
                         </TableCell>
                         <TableCell numeric>{ganz(d.lastzyklus)}</TableCell>
-                        <TableCell>{zeit(d.startzeit)}</TableCell>
+                        <TableCell>
+                          <WegPunkte z={d} />
+                        </TableCell>
                         <TableCell>
                           <Status status={d.status} fehler={d.fehler} geloescht={d.geloescht} />
                         </TableCell>
-                        <TableCell numeric>{d.fassungen}</TableCell>
-                        <TableCell numeric>{groesse(d.groesse_byte)}</TableCell>
                         <TableCell>{zeit(d.eingegangen_am)}</TableCell>
                       </TableRow>
                     ))}

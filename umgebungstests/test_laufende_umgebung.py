@@ -1,11 +1,14 @@
-"""Die laufende Umgebung aus make umgebung, ohne dass der Test etwas anstösst.
+"""Die laufende Entwicklung oder Umgebung, ohne dass der Test etwas anstösst.
 
 Der Speicher meldet an den Eingang, der verbucht, und die Steuerung verarbeitet.
 """
 
+import hashlib
+import json
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,7 +16,14 @@ from infra.einrichten import BUCKET
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from pruefdaten_datenbank.modelle import Datei, Ereignis, Fassung, Pruefstand
+from pruefdaten_datenbank.modelle import (
+    Bericht,
+    Datei,
+    Ereignis,
+    Fassung,
+    Pruefstand,
+    Untersuchung,
+)
 from pruefdaten_datenbank.verbindung import motor
 
 if TYPE_CHECKING:
@@ -29,11 +39,13 @@ def pruefstand(s3: S3Client) -> Iterator[str]:
     with sessionmaker(datenbank).begin() as sitzung:
         eigene = select(Datei.id).where(Datei.schluessel.startswith(f"rohdaten/{name}/"))
         sitzung.execute(delete(Ereignis).where(Ereignis.datei_id.in_(eigene)))
+        sitzung.execute(delete(Untersuchung).where(Untersuchung.datei_id.in_(eigene)))
         sitzung.execute(delete(Fassung).where(Fassung.datei_id.in_(eigene)))
         sitzung.execute(delete(Datei).where(Datei.schluessel.startswith(f"rohdaten/{name}/")))
         sitzung.execute(delete(Pruefstand).where(Pruefstand.name == name))
+        sitzung.execute(delete(Bericht).where(Bericht.pruefstand == name))
     datenbank.dispose()
-    for vorsatz in (f"rohdaten/{name}/", f"quittung/rohdaten/{name}/"):
+    for vorsatz in (f"rohdaten/{name}/", f"quittung/rohdaten/{name}/", f"berichte/{name}/"):
         for seite in s3.get_paginator("list_object_versions").paginate(
             Bucket=BUCKET, Prefix=vorsatz
         ):
@@ -81,3 +93,51 @@ def test_eine_abgelegte_datei_wird_von_selbst_verbucht_und_verarbeitet(
     assert status == "quarantaene", "Die Steuerung hat die Datei nicht verarbeitet"
     assert grund is not None
     assert grund.startswith("Die Datei lässt sich nicht als TDMS lesen")
+
+
+def test_ein_bericht_des_messrechners_wird_von_selbst_verbucht(
+    s3: S3Client, pruefstand: str
+) -> None:
+    schluessel = f"rohdaten/{pruefstand}/2026/03/04/lauf.tdms"
+    s3.put_object(Bucket=BUCKET, Key=schluessel, Body=b"keine Messdatei")
+    datenbank = motor()
+
+    def fassung() -> Fassung | None:
+        with Session(datenbank) as sitzung:
+            return sitzung.scalars(
+                select(Fassung)
+                .join(Datei, Datei.id == Fassung.datei_id)
+                .where(Datei.schluessel == schluessel)
+            ).one_or_none()
+
+    frist = time.monotonic() + 30
+    while fassung() is None and time.monotonic() < frist:
+        time.sleep(0.2)
+    assert fassung() is not None, "Der Eingang hat die Datei nicht verbucht"
+
+    abgeholt = "2026-03-04T09:00:00+00:00"
+    bericht = {
+        "pruefstand": pruefstand,
+        "zeit": abgeholt,
+        "ereignisse": [
+            {
+                "art": "abgeholt",
+                "schluessel": schluessel,
+                "sha256": hashlib.sha256(b"keine Messdatei").hexdigest(),
+                "am": abgeholt,
+            }
+        ],
+    }
+    s3.put_object(
+        Bucket=BUCKET,
+        Key=f"berichte/{pruefstand}/2026/03/04/090000000000.json",
+        Body=json.dumps(bericht).encode(),
+    )
+
+    frist = time.monotonic() + 30
+    while (gefunden := fassung()) and gefunden.abgeholt_am is None and time.monotonic() < frist:
+        time.sleep(0.2)
+    datenbank.dispose()
+    assert gefunden is not None
+    assert gefunden.abgeholt_am is not None, "Der Eingang hat den Bericht nicht verbucht"
+    assert gefunden.abgeholt_am == datetime.fromisoformat(abgeholt)

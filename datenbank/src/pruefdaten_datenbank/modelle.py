@@ -78,6 +78,7 @@ class Versuch(Basis):
     auftrag: Mapped[str | None] = mapped_column(String(50))
     projekt: Mapped[str | None] = mapped_column(String(50))
     pruefling: Mapped[str | None] = mapped_column(String(50))
+    lastzyklen_geplant: Mapped[int | None]  # so lang soll der Dauerlauf werden, aus dem Dateikopf
 
 
 class Datei(Basis):
@@ -131,6 +132,79 @@ class Fassung(Basis):
     eingegangen_am: Mapped[datetime] = _zeit(server_default=func.now())
     # Der Lauf ist abgebrochen, das Labor hat die Datei trotzdem übergeben lassen
     abgebrochen: Mapped[bool] = mapped_column(server_default=text("false"))
+    # Seit dann lag die Datei fertig auf dem Messrechner, sagt der Übergabedienst
+    fertig_am: Mapped[datetime | None] = _zeit()
+    # Was der Übergabedienst berichtet: Quittung abgeholt, Datei auf dem Messrechner gelöscht
+    abgeholt_am: Mapped[datetime | None] = _zeit()
+    lokal_geloescht_am: Mapped[datetime | None] = _zeit()
+    lokal_geloescht_grund: Mapped[str | None] = mapped_column(String(20))  # frist, platzmangel
+
+
+class VersuchAenderung(Basis):
+    """Eine Berichtigung am Versuch in der Oberfläche: Stammdaten oder Grenzen."""
+
+    __tablename__ = "versuch_aenderung"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"), index=True)
+    zeit: Mapped[datetime] = _zeit(server_default=func.now())
+    wer: Mapped[str] = mapped_column(String(100))
+    feld: Mapped[str] = mapped_column(String(80))
+    alt: Mapped[str | None]
+    neu: Mapped[str | None]
+
+
+class Grenze(Basis):
+    """Eigene Grenzen der Regelgüte für einen Versuch. Ohne gilt das Verzeichnis."""
+
+    __tablename__ = "grenze"
+    __table_args__ = {"schema": BUCH}
+
+    versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"), primary_key=True)
+    regelkreis: Mapped[str] = mapped_column(String(50), primary_key=True)
+    r2_mindestens: Mapped[float]
+    abweichung_hoechstens: Mapped[float]  # Anteil der Soll-Amplitude
+
+
+class Untersuchung(Basis):
+    """Ein Lauf der Untersuchung einer Fassung. Ohne Ende läuft er noch.
+
+    ergebnis: geprueft, quarantaene, abgebrochen, ueberholt oder fehler.
+    schritt: wo der Lauf anhielt, laden, erkennen, vereinheitlichen, rechnen oder schreiben.
+    """
+
+    __tablename__ = "untersuchung"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    datei_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.datei.id"), index=True)
+    fassung: Mapped[int]
+    version: Mapped[str] = mapped_column(String(30))
+    begonnen_am: Mapped[datetime] = _zeit(server_default=func.now())
+    geladen_am: Mapped[datetime | None] = _zeit()
+    erkannt_am: Mapped[datetime | None] = _zeit()
+    vereinheitlicht_am: Mapped[datetime | None] = _zeit()
+    gerechnet_am: Mapped[datetime | None] = _zeit()
+    beendet_am: Mapped[datetime | None] = _zeit()
+    ergebnis: Mapped[str | None] = mapped_column(String(20))
+    schritt: Mapped[str | None] = mapped_column(String(20))
+    grund: Mapped[str | None]
+
+
+class Bericht(Basis):
+    """Ein verbuchter Bericht des Übergabedienstes. Jeder wird nur einmal verbucht."""
+
+    __tablename__ = "bericht"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    schluessel: Mapped[str] = mapped_column(String(400), unique=True)
+    pruefstand: Mapped[str] = mapped_column(String(50))
+    zeit: Mapped[datetime] = _zeit()  # Beginn des Durchlaufs, nach der Uhr des Messrechners
+    verbucht_am: Mapped[datetime] = _zeit(server_default=func.now())
+    ereignisse: Mapped[int]
+    unbekannt: Mapped[int]  # Ereignisse zu einer Fassung, die die Buchführung nicht kennt
 
 
 class Ereignis(Basis):

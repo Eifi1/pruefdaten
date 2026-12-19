@@ -52,8 +52,14 @@ class Signale:
     schwingspiel: npt.NDArray[np.int32]  # Zähler, läuft über den ganzen Dauerlauf
 
 
-def signale(d: Dauerlauf, nr: int, abtastrate_hz: int, rng: np.random.Generator) -> Signale:
-    """Die Signale des Lastzyklus nr. Über den Dauerlauf altert der Prüfling."""
+def signale(
+    d: Dauerlauf, nr: int, abtastrate_hz: int, rng: np.random.Generator, regelfehler: float = 0.0
+) -> Signale:
+    """Die Signale des Lastzyklus nr. Über den Dauerlauf altert der Prüfling.
+
+    regelfehler lässt den Regler schlechter folgen: Er verliert so viel an Amplitude und
+    hinkt dreimal so viel im Bogenmass nach. 0.1 reisst die Grenzen der Regelgüte.
+    """
     n = int(d.dauer_s * abtastrate_hz)
     zeit = np.arange(n) / abtastrate_hz
     phase = 2 * np.pi * d.frequenz_hz * zeit
@@ -61,7 +67,7 @@ def signale(d: Dauerlauf, nr: int, abtastrate_hz: int, rng: np.random.Generator)
 
     kraft_soll = d.lastamplitude_n * np.sin(phase)
     # Der Regler folgt dem Sollwert mit kleinem Verzug und erreicht die Amplitude nicht ganz
-    kraft_ist = 0.99 * d.lastamplitude_n * np.sin(phase - 0.03)
+    kraft_ist = (0.99 - regelfehler) * d.lastamplitude_n * np.sin(phase - 0.03 - 3 * regelfehler)
     kraft_ist += rng.normal(0, 0.005 * d.lastamplitude_n, n)
 
     # Die Steifigkeit sinkt und das Spiel wächst von Lastzyklus zu Lastzyklus

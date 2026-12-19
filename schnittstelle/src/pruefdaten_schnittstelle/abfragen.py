@@ -1,11 +1,12 @@
 """Liest Buchführung und Kennwerte für die Schnittstelle. Hier wird nichts geändert."""
 
 import json
+import posixpath
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, select, text
+from sqlalchemy import ColumnElement, Select, func, select, text
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
@@ -24,11 +25,19 @@ from pruefdaten_datenbank.modelle import (
     FaktRegelguete,
     Fassung,
     Pruefstand,
+    Untersuchung,
     Versuch,
+    VersuchAenderung,
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_fachlogik import VERSION
-from pruefdaten_fachlogik.verzeichnis import KANAELE, KLASSIERUNGEN
+from pruefdaten_fachlogik.verzeichnis import (
+    KANAELE,
+    KENNWERTNAMEN,
+    KLASSIERUNGEN,
+    NACH_SIGNAL,
+    REGELKREISE,
+)
 from pruefdaten_plattform import (
     LEBENSZEICHEN,
     MELDUNGEN,
@@ -40,10 +49,18 @@ from pruefdaten_plattform import (
 from pruefdaten_plattform.einheiten import UMRECHNUNG
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_schnittstelle import modelle as m
+from pruefdaten_schnittstelle.profillauf import GRENZEN, profillaeufe
 
 FEHLGESCHLAGEN = "fehlgeschlagen"  # kein Status der Buchführung: eine Datei mit vermerktem Fehler
 
 _fassungen = select(func.count()).where(Fassung.datei_id == Datei.id).scalar_subquery()
+# Die Nummer der gültigen Fassung einer Datei, für Abfragen über Fassungen
+_hoechste = (
+    select(func.max(Fassung.nummer))
+    .where(Fassung.datei_id == Datei.id)
+    .correlate(Datei)
+    .scalar_subquery()
+)
 _groesse = (
     select(Fassung.groesse_byte)
     .where(Fassung.datei_id == Datei.id)
@@ -64,7 +81,80 @@ _DATEIZEILE = (
 )
 
 
-def _dateizeile(zeile: Any) -> dict[str, Any]:
+def _wege(sitzung: Session, speicher: Speicher, dateien: Sequence[Datei]) -> dict[int, m.Weg]:
+    """Je Datei, was ihr Weg braucht. Liest den Speicher nur unter dem gemeinsamen Vorsatz."""
+    if not dateien:
+        return {}
+    ids = [d.id for d in dateien]
+    gueltige: dict[int, Fassung] = {}
+    for fassung_ in sitzung.scalars(
+        select(Fassung).where(Fassung.datei_id.in_(ids)).order_by(Fassung.nummer)
+    ):
+        gueltige[fassung_.datei_id] = fassung_  # die höchste Nummer bleibt
+    rechnungen: dict[int, list[Any]] = {}
+    for r in sitzung.execute(
+        select(
+            DimMessdatei.buch_id,
+            FaktKennwertDatei.fassung,
+            FaktKennwertDatei.version,
+            FaktKennwertDatei.berechnet_am,
+            Vorschrift.freigegeben_am,
+            Vorschrift.freigegeben_von,
+        )
+        .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
+        .join(Vorschrift, Vorschrift.version == FaktKennwertDatei.version)
+        .where(DimMessdatei.buch_id.in_(ids))
+    ):
+        rechnungen.setdefault(r.buch_id, []).append(r)
+    juengster: dict[int, Untersuchung] = {}
+    for einer in sitzung.scalars(
+        select(Untersuchung).where(Untersuchung.datei_id.in_(ids)).order_by(Untersuchung.id)
+    ):
+        if (f := gueltige.get(einer.datei_id)) and einer.fassung == f.nummer:
+            juengster[einer.datei_id] = einer
+    ordner = posixpath.commonpath([f"{QUITTUNG}/{d.schluessel}" for d in dateien])
+    quittungen = speicher.bestand(f"{ordner}/")
+    rechner = {r.pruefstand: r for r in messrechner(sitzung, speicher)}
+    # .all(): dict() nähme das Ergebnis sonst als Zuordnung und scheiterte
+    namen = dict(sitzung.execute(select(Pruefstand.id, Pruefstand.name)).all())
+
+    wege = {}
+    for d in dateien:
+        f = gueltige.get(d.id)
+        mr = rechner.get(namen.get(d.pruefstand_id, ""))
+        quittung = quittungen.get(f"{QUITTUNG}/{d.schluessel}/{f.sha256}.json") if f else None
+        passend = [r for r in rechnungen.get(d.id, []) if f and r.fassung == f.nummer]
+        juengste = max(passend, key=lambda r: r.berechnet_am, default=None)
+        # Wie _waehle: Sichtbar ist die zuletzt freigegebene Version der gültigen Fassung
+        frei = max(
+            (r for r in passend if r.freigegeben_am is not None),
+            key=lambda r: (r.freigegeben_am, r.berechnet_am),
+            default=None,
+        )
+        lauf = juengster.get(d.id)
+        wege[d.id] = m.Weg(
+            fertig_am=f.fertig_am if f else None,
+            untersuchung=m.UntersuchungAus.model_validate(lauf, from_attributes=True)
+            if lauf
+            else None,
+            quittiert_am=quittung.fassungen[0].geaendert
+            if quittung and quittung.fassungen and not quittung.geloescht
+            else None,
+            gerechnet_am=juengste.berechnet_am if juengste else None,
+            gerechnet_mit=juengste.version if juengste else None,
+            sichtbar_seit=max(frei.freigegeben_am, frei.berechnet_am) if frei else None,
+            freigegeben_mit=frei.version if frei else None,
+            freigegeben_von=frei.freigegeben_von if frei else None,
+            abgeholt_am=f.abgeholt_am if f else None,
+            lokal_geloescht_am=f.lokal_geloescht_am if f else None,
+            lokal_geloescht_grund=f.lokal_geloescht_grund if f else None,
+            letzter_kontakt=mr.letzter_kontakt if mr else None,
+            aufbewahrung_tage=mr.aufbewahrung_tage if mr else None,
+        )
+    return wege
+
+
+def _dateizeile(zeile: Any, weg: m.Weg) -> dict[str, Any]:
     d: Datei = zeile.Datei
     return {
         "id": d.id,
@@ -82,11 +172,13 @@ def _dateizeile(zeile: Any) -> dict[str, Any]:
         "eingegangen_am": d.eingegangen_am,
         "fassungen": zeile.fassungen,
         "groesse_byte": zeile.groesse_byte or 0,
+        "weg": weg,
     }
 
 
 def dateien(
     sitzung: Session,
+    speicher: Speicher,
     *,
     status: str | None,
     pruefstand: str | None,
@@ -120,7 +212,10 @@ def dateien(
         .limit(je_seite)
         .offset((seite - 1) * je_seite)
     ).all()
-    return m.Dateiliste(gesamt=gesamt, zeilen=[m.Dateizeile(**_dateizeile(z)) for z in zeilen])
+    wege = _wege(sitzung, speicher, [z.Datei for z in zeilen])
+    return m.Dateiliste(
+        gesamt=gesamt, zeilen=[m.Dateizeile(**_dateizeile(z, wege[z.Datei.id])) for z in zeilen]
+    )
 
 
 def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail | None:
@@ -142,13 +237,16 @@ def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail 
         gerechnet.setdefault(fassung, []).append(version)
     quittungen = speicher.schluessel(f"{QUITTUNG}/{d.schluessel}/")
     vorschauen = speicher.schluessel(f"{VORSCHAU}/{d.schluessel}/")
+    im_speicher = speicher.bestand(d.schluessel).get(d.schluessel)
+    hochgeladen = {o.kennung: o.geaendert for o in im_speicher.fassungen} if im_speicher else {}
     hoechste = max((f.nummer for f in fassungen), default=0)
     return m.Dateidetail(
-        **_dateizeile(zeile),
+        **_dateizeile(zeile, _wege(sitzung, speicher, [d])[d.id]),
         messprogramm=sitzung.get_one(Pruefstand, d.pruefstand_id).messprogramm,
         fehler_am=d.fehler_am,
         fehlversuche=d.fehlversuche,
         geloescht_am=d.deleted_at,
+        zurueckholbar=d.deleted and bool(im_speicher and im_speicher.fassungen),
         versuch_daten=m.VersuchKurz.model_validate(versuch, from_attributes=True)
         if versuch
         else None,
@@ -158,9 +256,13 @@ def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail 
                 sha256=f.sha256,
                 groesse_byte=f.groesse_byte,
                 eingegangen_am=f.eingegangen_am,
+                fertig_am=f.fertig_am,
+                hochgeladen_am=hochgeladen.get(f.speicher_fassung),
                 speicher_fassung=f.speicher_fassung,
                 gueltig=f.nummer == hoechste,
                 quittiert=f"{QUITTUNG}/{d.schluessel}/{f.sha256}.json" in quittungen,
+                abgeholt_am=f.abgeholt_am,
+                lokal_geloescht_am=f.lokal_geloescht_am,
                 vorschau=f"{VORSCHAU}/{d.schluessel}/{f.nummer}.json" in vorschauen,
                 versionen=gerechnet.get(f.nummer, []),
             )
@@ -170,6 +272,12 @@ def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail 
             m.EreignisAus.model_validate(e, from_attributes=True)
             for e in sitzung.scalars(
                 select(Ereignis).where(Ereignis.datei_id == d.id).order_by(Ereignis.id)
+            )
+        ],
+        untersuchungen=[
+            m.UntersuchungAus.model_validate(u, from_attributes=True)
+            for u in sitzung.scalars(
+                select(Untersuchung).where(Untersuchung.datei_id == d.id).order_by(Untersuchung.id)
             )
         ],
     )
@@ -437,6 +545,7 @@ def versuche(sitzung: Session, versuch_id: int | None = None) -> list[m.VersuchZ
             auftrag=z.Versuch.auftrag,
             projekt=z.Versuch.projekt,
             pruefling=z.Versuch.pruefling,
+            lastzyklen_geplant=z.Versuch.lastzyklen_geplant,
             pruefstand=z.pruefstand,
             messprogramm=z.messprogramm,
             dateien=z.dateien,
@@ -457,10 +566,23 @@ _JE_DATEI = [
 ]
 _REGELGUETE = [
     ("rmse", "RMSE"),
-    ("mae", "mittlere Abweichung"),
-    ("groesste_abweichung", "grösste Abweichung"),
+    ("mae", "Mittlere Abweichung"),
+    ("groesste_abweichung", "Grösste Abweichung"),
     ("r2", "R²"),
 ]
+
+
+def _signalname(signal: str) -> str:
+    """Der Name eines Signals für Menschen, etwa «Kraft Soll» für kraft_soll."""
+    kanal = NACH_SIGNAL.get(signal)
+    return kanal.bezeichnung if kanal else signal
+
+
+def _regelkreisname(name: str) -> str:
+    """«Regelgüte Kraft» für den Regelkreis kraft: benannt nach der Messgrösse."""
+    kreis = next((r for r in REGELKREISE if r.name == name), None)
+    kanal = NACH_SIGNAL.get(kreis.ist_signal) if kreis else None
+    return f"Regelgüte {kanal.messgroesse if kanal else name}"
 
 
 def verlauf(sitzung: Session, versuch_id: int) -> m.Verlauf | None:
@@ -497,7 +619,10 @@ def verlauf(sitzung: Session, versuch_id: int) -> m.Verlauf | None:
         groessen.setdefault(
             schluessel,
             m.Groesse(
-                schluessel=schluessel, gruppe=z.signal, bezeichnung=z.kennwert, einheit=z.einheit
+                schluessel=schluessel,
+                gruppe=_signalname(z.signal),
+                bezeichnung=KENNWERTNAMEN.get(z.kennwert, z.kennwert),
+                einheit=z.einheit,
             ),
         )
         if z.datei_id in punkte:
@@ -511,7 +636,7 @@ def verlauf(sitzung: Session, versuch_id: int) -> m.Verlauf | None:
                 schluessel,
                 m.Groesse(
                     schluessel=schluessel,
-                    gruppe=f"Regelgüte {z.regelkreis}",
+                    gruppe=_regelkreisname(z.regelkreis),
                     bezeichnung=bezeichnung,
                     einheit="" if spalte == "r2" else z.einheit,
                 ),
@@ -600,11 +725,29 @@ def messrechner(sitzung: Session, speicher: Speicher) -> list[m.Messrechner]:
             inhalt = json.loads(roh)
             zeichen[str(inhalt.get("pruefstand"))] = inhalt
     bekannt = set(sitzung.scalars(select(Pruefstand.name))) - {"unbekannt"}
+    # .all(): dict() nähme das Ergebnis sonst als Zuordnung und scheiterte
+    geloescht: dict[str, int] = dict(
+        sitzung.execute(
+            select(Pruefstand.name, func.count())
+            .select_from(Fassung)
+            .join(Datei, Datei.id == Fassung.datei_id)
+            .join(Pruefstand, Pruefstand.id == Datei.pruefstand_id)
+            .where(Fassung.lokal_geloescht_am.is_not(None), Fassung.nummer == _hoechste)
+            .group_by(Pruefstand.name)
+        ).all()
+    )
     return [
         m.Messrechner(
             pruefstand=name,
             letzter_kontakt=_zeit(zeichen.get(name, {}).get("zeit")),
+            laufend=[m.Laufend.model_validate(x) for x in zeichen.get(name, {}).get("laufend", [])],
+            wartet_auf_hochladen=zeichen.get(name, {}).get("wartet_auf_hochladen"),
+            wartend=[m.Wartend.model_validate(w) for w in zeichen.get(name, {}).get("wartend", [])],
             wartet_auf_quittung=zeichen.get(name, {}).get("wartet_auf_quittung"),
+            lokal_vorhanden=zeichen.get(name, {}).get("lokal_vorhanden"),
+            freier_platz_byte=zeichen.get(name, {}).get("freier_platz_byte"),
+            aufbewahrung_tage=zeichen.get(name, {}).get("aufbewahrung_tage"),
+            lokal_geloescht=geloescht.get(name, 0),
         )
         for name in sorted(bekannt | zeichen.keys())
     ]
@@ -694,6 +837,52 @@ def _meldungen(
                     seit=rechner.letzter_kontakt,
                 )
             )
+        elif rechner.wartet_auf_hochladen:
+            aelteste = rechner.wartend[0] if rechner.wartend else None
+            meldungen.append(
+                m.Meldung(
+                    art="nicht_hochgeladen",
+                    zustaendig="verwaltung",
+                    text=f"{rechner.pruefstand}: {rechner.wartet_auf_hochladen} fertige Dateien "
+                    "gehen nicht hoch" + (f", zuletzt «{aelteste.fehler}»" if aelteste else ""),
+                    verweis="/",
+                    seit=aelteste.fertig_seit if aelteste else None,
+                )
+            )
+    for lauf in s.profillaeufe:
+        if lauf.zustand == "stockt":
+            meldungen.append(
+                m.Meldung(
+                    art="profil_stockt",
+                    zustaendig="pruefen",
+                    text=f"{lauf.versuch} auf {lauf.pruefstand} stockt, Lastzyklus "
+                    f"{lauf.letzter_lastzyklus} von {lauf.lastzyklen_geplant or '?'}",
+                    verweis=f"/versuche/{lauf.versuch_id}",
+                    seit=lauf.seit,
+                )
+            )
+        if lauf.laufend and lauf.laufend.verletzt:
+            meldungen.append(
+                m.Meldung(
+                    art="regelguete_laufend",
+                    zustaendig="pruefen",
+                    text=f"{lauf.versuch}, {lauf.laufend.datei} läuft noch: "
+                    f"{lauf.laufend.verletzt}",
+                    verweis=f"/versuche/{lauf.versuch_id}",
+                    seit=lauf.laufend.geaendert,
+                )
+            )
+        juengste = lauf.juengste_ueberschreitungen[:1]
+        if juengste and juengste[0].lastzyklus == lauf.letzter_lastzyklus:
+            meldungen.append(
+                m.Meldung(
+                    art="regelguete",
+                    zustaendig="pruefen",
+                    text=f"{lauf.versuch}, Lastzyklus {juengste[0].lastzyklus}: {juengste[0].text}",
+                    verweis=f"/dateien/{juengste[0].datei_id}",
+                    seit=lauf.letzter_start,
+                )
+            )
     if s.mit_loeschvermerk:
         meldungen.append(
             m.Meldung(
@@ -753,6 +942,60 @@ def ueberwachung(s: m.Stand) -> m.Ueberwachung:
     )
 
 
+def _stand_weg(sitzung: Session, speicher: Speicher, vorschrift: Vorschrift | None) -> m.StandWeg:
+    """Zahlen je Station des Wegs. Liest dazu die Quittungen aus dem Speicher."""
+    gueltige = sitzung.execute(
+        select(Datei.schluessel, Fassung.sha256, Fassung.abgeholt_am, Fassung.lokal_geloescht_am)
+        .join(Fassung, Fassung.datei_id == Datei.id)
+        .where(~Datei.deleted, Fassung.nummer == _hoechste)
+    ).all()
+    quittungen = speicher.schluessel(f"{QUITTUNG}/")
+
+    def zaehle(abfrage: Select[Any]) -> int:
+        return int(sitzung.scalars(abfrage).one())
+
+    lebend = ~Datei.deleted
+    gerechnet = (
+        select(func.count(func.distinct(DimMessdatei.buch_id)))
+        .select_from(FaktKennwertDatei)
+        .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
+        .join(Datei, Datei.id == DimMessdatei.buch_id)
+        .where(lebend, FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung)
+    )
+    return m.StandWeg(
+        im_speicher=len(gueltige),
+        mehrere_fassungen=zaehle(
+            select(func.count()).select_from(Datei).where(lebend, _fassungen > 1)
+        ),
+        quittiert=sum(
+            1 for g in gueltige if f"{QUITTUNG}/{g.schluessel}/{g.sha256}.json" in quittungen
+        ),
+        erkannt=zaehle(
+            select(func.count()).select_from(Datei).where(lebend, Datei.versuch_id.is_not(None))
+        ),
+        messprogramme=zaehle(
+            select(func.count(func.distinct(Pruefstand.messprogramm)))
+            .select_from(Datei)
+            .join(Pruefstand, Pruefstand.id == Datei.pruefstand_id)
+            .where(lebend, Datei.versuch_id.is_not(None))
+        ),
+        gerechnet=zaehle(gerechnet),
+        in_untersuchung=zaehle(
+            select(func.count(func.distinct(Untersuchung.datei_id))).where(
+                Untersuchung.beendet_am.is_(None)
+            )
+        ),
+        sichtbar=zaehle(
+            gerechnet.join(Vorschrift, Vorschrift.version == FaktKennwertDatei.version).where(
+                Vorschrift.freigegeben_am.is_not(None)
+            )
+        ),
+        freigegeben_seit=vorschrift.freigegeben_am if vorschrift else None,
+        abgeholt=sum(1 for g in gueltige if g.abgeholt_am),
+        lokal_geloescht=sum(1 for g in gueltige if g.lokal_geloescht_am),
+    )
+
+
 def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
     je_status = {
         zeile[0]: zeile[1]
@@ -797,7 +1040,11 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
         installierte_version=VERSION,
         version_freigegeben=bool(vorschrift and vorschrift.freigegeben_am),
         nicht_nachgerechnet=_nicht_nachgerechnet(sitzung),
+        weg=_stand_weg(sitzung, speicher, vorschrift),
+        profillaeufe=[],
     )
+    alle_laeufe = profillaeufe(sitzung, ergebnis.messrechner, ergebnis.zeit)
+    ergebnis.profillaeufe = [p for p in alle_laeufe if p.zustand in ("laeuft", "stockt")]
     quarantaene = list(
         sitzung.scalars(
             select(Datei)
@@ -869,3 +1116,22 @@ def regelwerk() -> m.Regeln:
             for k in KLASSIERUNGEN
         ],
     )
+
+
+def alle_profillaeufe(sitzung: Session, speicher: Speicher) -> m.Profillaeufe:
+    return m.Profillaeufe(
+        grenzen=GRENZEN,
+        laeufe=profillaeufe(sitzung, messrechner(sitzung, speicher), datetime.now(UTC)),
+    )
+
+
+def aenderungen(sitzung: Session, versuch_id: int) -> list[m.AenderungAus]:
+    """Was in der Oberfläche am Versuch berichtigt wurde, das Jüngste zuerst."""
+    return [
+        m.AenderungAus.model_validate(a, from_attributes=True)
+        for a in sitzung.scalars(
+            select(VersuchAenderung)
+            .where(VersuchAenderung.versuch_id == versuch_id)
+            .order_by(VersuchAenderung.id.desc())
+        )
+    ]

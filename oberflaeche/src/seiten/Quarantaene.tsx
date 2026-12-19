@@ -1,4 +1,6 @@
 import {
+  AlertBanner,
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -10,9 +12,10 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  useConfirm,
 } from "@eifi1/ui-kit";
 
-import { useAbfrage } from "../api/abfragen";
+import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
 import { zeit } from "../format";
 import { Anstoss } from "../teile/Anstoss";
@@ -37,7 +40,7 @@ function Liste({ status, grund }: { status: string; grund: (d: Schemas["Dateizei
           </TableHead>
           <TableBody empty="Keine Datei.">
             {daten.zeilen.map((d) => (
-              <TableRow key={d.id}>
+              <TableRow key={d.id} valign="middle">
                 <TableCell>
                   <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis>
                 </TableCell>
@@ -56,11 +59,47 @@ function Liste({ status, grund }: { status: string; grund: (d: Schemas["Dateizei
   );
 }
 
+/** Jede Datei der Quarantäne noch einmal verarbeiten, etwa nach einer neuen Regel. */
+function AlleNeu() {
+  const rolle = useRolle("pruefen");
+  const bestaetige = useConfirm();
+  const anstoss = useAusloesen<Schemas["Angestossen"]>(() => "/api/quarantaene/anstoss");
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        variant="secondary"
+        pending={anstoss.isPending}
+        disabled={!rolle.darf}
+        disabledReason={rolle.grund}
+        refused={anstoss.error?.message}
+        onClick={async () => {
+          const ja = await bestaetige({
+            title: "Die ganze Quarantäne neu verarbeiten?",
+            body: "Jede Datei in der Quarantäne geht noch einmal durch die Untersuchung. Das lohnt sich nach einer neuen Regel oder einer Korrektur. Was weiterhin nicht passt, kommt wieder hierher.",
+            confirmLabel: "Alle neu verarbeiten",
+          });
+          if (ja) anstoss.mutate();
+        }}
+      >
+        Alle neu verarbeiten
+      </Button>
+      {anstoss.data ? (
+        <AlertBanner tone="success" variant="inline">
+          {anstoss.data.dateien.length === 1
+            ? "Eine Datei geht noch einmal durch die Untersuchung."
+            : `${anstoss.data.dateien.length} Dateien gehen noch einmal durch die Untersuchung.`}
+        </AlertBanner>
+      ) : null}
+    </div>
+  );
+}
+
 export function Quarantaene() {
   return (
     <Seite
       titel="Quarantäne"
       beschreibung="Dateien, die sich nicht auswerten liessen. Sie liegen sicher im Speicher und warten auf eine Klärung."
+      aktionen={<AlleNeu />}
     >
       <Card>
         <CardHeader>

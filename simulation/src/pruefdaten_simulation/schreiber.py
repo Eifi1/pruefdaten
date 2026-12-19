@@ -59,6 +59,7 @@ FORMEN = {
             "versuch": "Versuch",
             "pruefling": "Pruefling",
             "lastzyklus": "Lastzyklus",
+            "lastzyklen_geplant": "Lastzyklen_geplant",
             "startzeit": "Startzeit",
         },
         einheit="Einheit",
@@ -87,6 +88,7 @@ FORMEN = {
             "versuch": "test_id",
             "pruefling": "specimen",
             "lastzyklus": "block",
+            "lastzyklen_geplant": "blocks_planned",
         },
         typ=np.float32,
         zeit_als_eigenschaft=True,
@@ -117,6 +119,7 @@ FORMEN = {
             "versuch": "Run",
             "pruefling": "Part",
             "lastzyklus": "Seq",
+            "lastzyklen_geplant": "SeqTotal",
             "startzeit": "Started",
         },
     ),
@@ -135,6 +138,7 @@ def _kopf(form: Form, d: Dauerlauf, nr: int) -> RootObject:
         "versuch": d.versuch,
         "pruefling": d.pruefling,
         "lastzyklus": nr,
+        "lastzyklen_geplant": d.lastzyklen,
         "startzeit": d.beginn(nr).isoformat(),
     }
     return RootObject(
@@ -172,15 +176,17 @@ def schreibe_lastzyklus(
     pause: Callable[[], None] = lambda: None,
     abbruch_nach: int | None = None,
     ohne: frozenset[str] = frozenset(),
+    regelfehler: float = 0.0,
 ) -> Path:
     """Schreibt den Lastzyklus nr in SEGMENTE Stücken und benennt die Datei am Ende um.
 
     pause läuft zwischen zwei Stücken, in dieser Zeit ist die Datei unfertig sichtbar.
     abbruch_nach beendet den Lauf nach so vielen Stücken, die .tmp-Datei bleibt liegen.
     ohne lässt Signale weg, als wäre ein Aufnehmer nicht angeschlossen.
+    regelfehler lässt den Regler schlechter folgen, siehe signale().
     """
     form = FORMEN[d.programm]
-    s = signale(d, nr, form.abtastrate_hz, rng)
+    s = signale(d, nr, form.abtastrate_hz, rng, regelfehler)
     ordner.mkdir(parents=True, exist_ok=True)
     ziel = ordner / dateiname(d, nr)
     vorlaeufig = ziel.with_name(ziel.name + VORLAEUFIG)
@@ -198,10 +204,10 @@ def schreibe_lastzyklus(
     return ziel
 
 
-def schreibe_fremd(ordner: Path, rng: np.random.Generator) -> Path:
+def schreibe_fremd(ordner: Path, rng: np.random.Generator, nr: int = 1) -> Path:
     """Eine Datei eines Messprogramms, das keine Regel kennt. Sie gehört in die Quarantäne."""
     ordner.mkdir(parents=True, exist_ok=True)
-    ziel = ordner / "log_0001.tdms"
+    ziel = ordner / f"log_{nr:04d}.tdms"
     vorlaeufig = ziel.with_name(ziel.name + VORLAEUFIG)
     with TdmsWriter(vorlaeufig) as schreiber:
         schreiber.write_segment(

@@ -28,9 +28,9 @@ export function flach(k: Kennwerte): Wert[] {
   }
   for (const r of k.regelguete) {
     const gruppe = `Regelgüte ${r.regelkreis}`;
-    dazu(gruppe, "mittlere Abweichung", r.mae, r.einheit);
+    dazu(gruppe, "Mittlere Abweichung", r.mae, r.einheit);
     dazu(gruppe, "RMSE", r.rmse, r.einheit);
-    dazu(gruppe, "grösste Abweichung", r.groesste_abweichung, r.einheit);
+    dazu(gruppe, "Grösste Abweichung", r.groesste_abweichung, r.einheit);
     dazu(gruppe, "R²", r.r2, "");
   }
   return werte;

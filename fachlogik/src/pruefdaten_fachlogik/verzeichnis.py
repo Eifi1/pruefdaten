@@ -19,22 +19,32 @@ class Kanal:
     rolle: str | None = None  # "soll" oder "ist"
     art: str = "gemessen"  # oder "berechnet"
 
+    @property
+    def bezeichnung(self) -> str:
+        """Der Name für Menschen: die Messgrösse, bei Soll und Ist mit dem Zusatz."""
+        return f"{self.messgroesse} {_ROLLEN[self.rolle]}" if self.rolle else self.messgroesse
+
 
 @dataclass(frozen=True)
 class Kennwertart:
     """Ein Kennwert der schmalen Tabelle. einheit leer bedeutet: wie der Kanal."""
 
     name: str
+    bezeichnung: str  # der Name für Menschen
     beschreibung: str
     einheit: str | None = None
 
 
 @dataclass(frozen=True)
 class Regelkreis:
+    """Ein Soll-Ist-Paar. Die Grenzen gelten für die Profillaufüberwachung je Lastzyklus."""
+
     name: str
     soll_signal: str
     ist_signal: str
     einheit: str
+    r2_mindestens: float = 0.995
+    abweichung_hoechstens: float = 0.10  # grösste Abweichung, als Anteil der Soll-Amplitude
 
 
 @dataclass(frozen=True)
@@ -68,6 +78,8 @@ class Klassierung:
         return (np.arange(2 * je_seite + 2) - je_seite - 0.5) * self.klassenbreite
 
 
+_ROLLEN = {"soll": "Soll", "ist": "Ist"}
+
 KANAELE = [
     Kanal("kraft_soll", "Kraft", "N", rolle="soll"),
     Kanal("kraft_ist", "Kraft", "N", rolle="ist"),
@@ -79,8 +91,12 @@ KANAELE = [
 NACH_SIGNAL = {k.signal: k for k in KANAELE}
 
 KENNWERTARTEN = [
-    Kennwertart("hauptfrequenz", "Stärkste Frequenz im Signal", einheit="Hz"),
+    Kennwertart("hauptfrequenz", "Hauptfrequenz", "Stärkste Frequenz im Signal", einheit="Hz"),
 ]
+
+# Die Kennwerte, die jeder Kanal hat (breite Tabelle), mit ihren Namen für Menschen
+GRUNDKENNWERTE = {"minimum": "Minimum", "maximum": "Maximum", "mittelwert": "Mittelwert"}
+KENNWERTNAMEN = GRUNDKENNWERTE | {a.name: a.bezeichnung for a in KENNWERTARTEN}
 
 REGELKREISE = [
     Regelkreis("kraft", soll_signal="kraft_soll", ist_signal="kraft_ist", einheit="N"),

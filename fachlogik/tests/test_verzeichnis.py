@@ -4,6 +4,7 @@ from pruefdaten_fachlogik import VERSION
 from pruefdaten_fachlogik.verzeichnis import (
     KANAELE,
     KENNWERTARTEN,
+    KENNWERTNAMEN,
     KLASSIERUNGEN,
     NACH_SIGNAL,
     REGELKREISE,
@@ -18,6 +19,16 @@ def test_je_messgroesse_gilt_eine_einheit() -> None:
     assert all(len(e) == 1 for e in einheiten.values())
     assert len(NACH_SIGNAL) == len(KANAELE)
     assert len({a.name for a in KENNWERTARTEN}) == len(KENNWERTARTEN)
+
+
+def test_namen_fuer_menschen_sind_eindeutig_und_beginnen_gross() -> None:
+    kanalnamen = [k.bezeichnung for k in KANAELE]
+
+    assert len(set(kanalnamen)) == len(kanalnamen)
+    assert NACH_SIGNAL["kraft_soll"].bezeichnung == "Kraft Soll"
+    assert NACH_SIGNAL["weg"].bezeichnung == "Weg"
+    assert all(n[0].isupper() for n in [*kanalnamen, *KENNWERTNAMEN.values()])
+    assert {a.name for a in KENNWERTARTEN} <= KENNWERTNAMEN.keys()
 
 
 def test_regelkreise_verbinden_soll_und_ist_derselben_messgroesse() -> None:

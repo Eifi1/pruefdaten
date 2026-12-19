@@ -6,7 +6,7 @@ import {
   CardDescription,
   CardHeader,
   Chip,
-  CopyButton,
+  CopyableValue,
   DescriptionItem,
   DescriptionList,
   Select,
@@ -24,7 +24,7 @@ import { useParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import { adresse, ladeHerunter, type Schemas } from "../api/client";
-import { ganz, groesse, kurzePruefsumme, zahl, zeit } from "../format";
+import { dauer, ganz, groesse, kurzePruefsumme, zahl, zeit } from "../format";
 import { Anstoss } from "../teile/Anstoss";
 import { Geladen } from "../teile/Geladen";
 import { rechnung, vergleiche, type Kennwerte } from "../teile/kennwerte";
@@ -34,9 +34,26 @@ import { Status } from "../teile/Status";
 import { statusWort } from "../teile/statusWort";
 import { Verweis } from "../teile/Verweis";
 import type { Vorschau } from "../teile/vorschau";
+import { WegDerDatei } from "../teile/Weg";
+import { Zurueckholen } from "../teile/Zurueckholen";
 import { Zeitreihe } from "../teile/Zeitreihe";
 
 type Detail = Schemas["Dateidetail"];
+
+const ERGEBNIS: Record<string, string> = {
+  geprueft: "geprüft",
+  quarantaene: "Quarantäne",
+  abgebrochen: "abgebrochen",
+  ueberholt: "überholt, neue Fassung kam",
+  fehler: "technischer Fehler",
+};
+const SCHRITT: Record<string, string> = {
+  laden: "Laden",
+  erkennen: "Erkennen",
+  vereinheitlichen: "Vereinheitlichen",
+  rechnen: "Rechnen",
+  schreiben: "Schreiben",
+};
 type Reiter = "kennwerte" | "zeitreihe" | "kollektiv" | "fassungen";
 
 function JaNein({ ja }: { ja: boolean }) {
@@ -53,7 +70,7 @@ function Stammdaten({ d }: { d: Detail }) {
       <CardContent className="pt-6">
         <DescriptionList layout="cards" columns={4}>
           <DescriptionItem term="Schlüssel im Speicher" span="full">
-            <span className="break-all">{d.schluessel}</span> <CopyButton text={d.schluessel} size="sm" />
+            <CopyableValue value={d.schluessel} size="sm" mono={false} name="Schlüssel" />
           </DescriptionItem>
           <DescriptionItem term="Prüfstand">{d.pruefstand}</DescriptionItem>
           <DescriptionItem term="Messprogramm">{d.messprogramm ?? "–"}</DescriptionItem>
@@ -75,9 +92,12 @@ function Meldungen({ d }: { d: Detail }) {
   return (
     <>
       {d.geloescht ? (
-        <AlertBanner tone="danger">
+        <AlertBanner tone="danger" action={<Zurueckholen d={d} />}>
           Die Messdatei fehlt im Speicher seit {zeit(d.geloescht_am)}. Die Buchführung hält fest, dass es sie
           gab.
+          {d.zurueckholbar
+            ? " Ihre Fassungen liegen noch unter einem Löschvermerk, sie lässt sich zurückholen."
+            : " Ihre Fassungen sind auch weg: Nur der Spiegel am zweiten Ort hat sie noch."}
         </AlertBanner>
       ) : null}
       {d.status === "quarantaene" ? (
@@ -171,9 +191,9 @@ function Kennwerttabelle({ k }: { k: Kennwerte }) {
           <TableHead>
             <TableRow>
               <TableHeaderCell>Regelkreis</TableHeaderCell>
-              <TableHeaderCell numeric>mittlere Abweichung</TableHeaderCell>
+              <TableHeaderCell numeric>Mittlere Abweichung</TableHeaderCell>
               <TableHeaderCell numeric>RMSE</TableHeaderCell>
-              <TableHeaderCell numeric>grösste Abweichung</TableHeaderCell>
+              <TableHeaderCell numeric>Grösste Abweichung</TableHeaderCell>
               <TableHeaderCell>Einheit</TableHeaderCell>
               <TableHeaderCell numeric>R²</TableHeaderCell>
             </TableRow>
@@ -372,6 +392,8 @@ function ReiterFassungen({ d }: { d: Detail }) {
               <TableHeaderCell numeric>Grösse</TableHeaderCell>
               <TableHeaderCell>SHA-256</TableHeaderCell>
               <TableHeaderCell align="center">Quittung</TableHeaderCell>
+              <TableHeaderCell>Abgeholt</TableHeaderCell>
+              <TableHeaderCell>Lokal gelöscht</TableHeaderCell>
               <TableHeaderCell align="center">Vorschau</TableHeaderCell>
               <TableHeaderCell>Gerechnet mit</TableHeaderCell>
               <TableHeaderCell />
@@ -379,7 +401,7 @@ function ReiterFassungen({ d }: { d: Detail }) {
           </TableHead>
           <TableBody>
             {d.fassungen_liste.map((f) => (
-              <TableRow key={f.nummer}>
+              <TableRow key={f.nummer} valign="middle">
                 <TableCell numeric>
                   {f.nummer}{" "}
                   {f.gueltig ? (
@@ -391,11 +413,13 @@ function ReiterFassungen({ d }: { d: Detail }) {
                 <TableCell>{zeit(f.eingegangen_am)}</TableCell>
                 <TableCell numeric>{groesse(f.groesse_byte)}</TableCell>
                 <TableCell>
-                  <code>{kurzePruefsumme(f.sha256)}</code> <CopyButton text={f.sha256} size="sm" />
+                  <CopyableValue value={f.sha256} overflow="middle" name="SHA-256" className="w-40" />
                 </TableCell>
                 <TableCell align="center">
                   <JaNein ja={f.quittiert} />
                 </TableCell>
+                <TableCell>{zeit(f.abgeholt_am)}</TableCell>
+                <TableCell>{zeit(f.lokal_geloescht_am)}</TableCell>
                 <TableCell align="center">
                   <JaNein ja={f.vorschau} />
                 </TableCell>
@@ -415,6 +439,41 @@ function ReiterFassungen({ d }: { d: Detail }) {
           eine neue Fassung, die alte bleibt im Speicher.
         </p>
       </div>
+      {d.untersuchungen.length > 0 ? (
+        <div>
+          <h3 className="mb-2 font-semibold">Untersuchungen</h3>
+          <Table density="compact" aria-label="Untersuchungen der Messdatei">
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell numeric>Fassung</TableHeaderCell>
+                <TableHeaderCell>Version</TableHeaderCell>
+                <TableHeaderCell>Begonnen</TableHeaderCell>
+                <TableHeaderCell numeric>Dauer</TableHeaderCell>
+                <TableHeaderCell>Ergebnis</TableHeaderCell>
+                <TableHeaderCell>Angehalten beim</TableHeaderCell>
+                <TableHeaderCell>Grund</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {d.untersuchungen.toReversed().map((u, i) => (
+                <TableRow key={i}>
+                  <TableCell numeric>{u.fassung}</TableCell>
+                  <TableCell>{u.version}</TableCell>
+                  <TableCell>{zeit(u.begonnen_am)}</TableCell>
+                  <TableCell numeric>
+                    {u.beendet_am
+                      ? dauer(new Date(u.beendet_am).getTime() - new Date(u.begonnen_am).getTime())
+                      : "läuft"}
+                  </TableCell>
+                  <TableCell>{u.ergebnis ? (ERGEBNIS[u.ergebnis] ?? u.ergebnis) : "–"}</TableCell>
+                  <TableCell>{u.schritt ? (SCHRITT[u.schritt] ?? u.schritt) : "–"}</TableCell>
+                  <TableCell>{u.grund ?? ""}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ) : null}
       <div>
         <h3 className="mb-2 font-semibold">Verlauf</h3>
         <Table density="compact" aria-label="Ereignisse der Messdatei">
@@ -449,11 +508,13 @@ export function Datei() {
   const { dateiId = "" } = useParams();
   const [reiter, setReiter] = useState<Reiter>("kennwerte");
   const datei = useAbfrage<Detail>(`/api/dateien/${dateiId}`, undefined, { alleSekunden: 10 });
+  // Dieselbe Abfrage wie im Reiter Kennwerte: Der Weg nennt daraus Signale und Schwingspiele
+  const gerechnet = datei.data?.fassungen_liste.some((f) => f.versionen.length > 0) ?? false;
+  const kennwerte = useAbfrage<Kennwerte>(gerechnet ? `/api/dateien/${dateiId}/kennwerte` : null);
 
   return (
     <Geladen abfrage={datei}>
       {(d) => {
-        const gerechnet = d.fassungen_liste.some((f) => f.versionen.length > 0);
         return (
           <Seite
             titel={d.name}
@@ -470,6 +531,7 @@ export function Datei() {
             }
           >
             <Meldungen d={d} />
+            <WegDerDatei d={d} kennwerte={kennwerte.data} />
             <Stammdaten d={d} />
             <Card>
               <CardHeader>

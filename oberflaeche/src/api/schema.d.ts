@@ -25,6 +25,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aenderungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aenderungen Live
+         * @description Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.
+         *
+         *     Zuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je
+         *     Änderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:
+         *     Was davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt
+         *     nach dem Neuverbinden wieder «bereit».
+         */
+        get: operations["aenderungen_live_api_aenderungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dateien": {
         parameters: {
             query?: never;
@@ -161,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dateien/{datei_id}/zurueckholen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zurueckholen
+         * @description Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle: verwaltung.
+         */
+        post: operations["zurueckholen_api_dateien__datei_id__zurueckholen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ich": {
         parameters: {
             query?: never;
@@ -201,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profillaeufe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profillaeufe
+         * @description Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte.
+         */
+        get: operations["profillaeufe_api_profillaeufe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pruefstaende": {
         parameters: {
             query?: never;
@@ -212,6 +277,26 @@ export interface paths {
         get: operations["pruefstaende_api_pruefstaende_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quarantaene/anstoss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quarantaene Anstoss
+         * @description Lässt jede Datei in der Quarantäne noch einmal verarbeiten. Rolle: pruefen.
+         */
+        post: operations["quarantaene_anstoss_api_quarantaene_anstoss_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -328,6 +413,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/versuche/{versuch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Versuch Pflegen
+         * @description Berichtigt Auftrag, Projekt, Prüfling oder geplante Länge. Rolle: pruefen.
+         *
+         *     Nur genannte Felder ändern sich. Jede Änderung steht in /aenderungen.
+         */
+        patch: operations["versuch_pflegen_api_versuche__versuch_id__patch"];
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/aenderungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versuch Aenderungen */
+        get: operations["versuch_aenderungen_api_versuche__versuch_id__aenderungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/grenzen/{regelkreis}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grenze Setzen
+         * @description Eigene Grenze der Regelgüte für diesen Versuch. Rolle: fachverantwortung.
+         */
+        put: operations["grenze_setzen_api_versuche__versuch_id__grenzen__regelkreis__put"];
+        post?: never;
+        /**
+         * Grenze Zuruecksetzen
+         * @description Wieder die übliche Grenze aus dem Verzeichnis. Rolle: fachverantwortung.
+         */
+        delete: operations["grenze_zuruecksetzen_api_versuche__versuch_id__grenzen__regelkreis__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/versuche/{versuch_id}/kollektiv": {
         parameters: {
             query?: never;
@@ -413,6 +561,27 @@ export interface components {
              */
             zeit: string;
         };
+        /** AenderungAus */
+        AenderungAus: {
+            /** Alt */
+            alt: string | null;
+            /** Feld */
+            feld: string;
+            /** Neu */
+            neu: string | null;
+            /** Wer */
+            wer: string;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
+        };
+        /** Angestossen */
+        Angestossen: {
+            /** Dateien */
+            dateien: number[];
+        };
         /** Dateidetail */
         Dateidetail: {
             /**
@@ -456,11 +625,16 @@ export interface components {
             startzeit: string | null;
             /** Status */
             status: string;
+            /** Untersuchungen */
+            untersuchungen: components["schemas"]["UntersuchungAus"][];
             /** Versuch */
             versuch: string | null;
             versuch_daten: components["schemas"]["VersuchKurz"] | null;
             /** Versuch Id */
             versuch_id: number | null;
+            weg: components["schemas"]["Weg"];
+            /** Zurueckholbar */
+            zurueckholbar: boolean;
         };
         /** Dateikennwerte */
         Dateikennwerte: {
@@ -517,6 +691,7 @@ export interface components {
             versuch: string | null;
             /** Versuch Id */
             versuch_id: number | null;
+            weg: components["schemas"]["Weg"];
         };
         /** Entscheid */
         Entscheid: {
@@ -548,15 +723,23 @@ export interface components {
         };
         /** FassungAus */
         FassungAus: {
+            /** Abgeholt Am */
+            abgeholt_am: string | null;
             /**
              * Eingegangen Am
              * Format: date-time
              */
             eingegangen_am: string;
+            /** Fertig Am */
+            fertig_am: string | null;
             /** Groesse Byte */
             groesse_byte: number;
             /** Gueltig */
             gueltig: boolean;
+            /** Hochgeladen Am */
+            hochgeladen_am: string | null;
+            /** Lokal Geloescht Am */
+            lokal_geloescht_am: string | null;
             /** Nummer */
             nummer: number;
             /** Quittiert */
@@ -596,6 +779,27 @@ export interface components {
             freigegeben: boolean;
             /** Version */
             version: string;
+        };
+        /** Grenze */
+        Grenze: {
+            /** Abweichung Hoechstens */
+            abweichung_hoechstens: number;
+            /**
+             * Eigen
+             * @default false
+             */
+            eigen: boolean;
+            /** R2 Mindestens */
+            r2_mindestens: number;
+            /** Regelkreis */
+            regelkreis: string;
+        };
+        /** GrenzeEin */
+        GrenzeEin: {
+            /** Abweichung Hoechstens */
+            abweichung_hoechstens: number;
+            /** R2 Mindestens */
+            r2_mindestens: number;
         };
         /** Groesse */
         Groesse: {
@@ -720,6 +924,61 @@ export interface components {
             /** Zellen */
             zellen: components["schemas"]["Zelle"][];
         };
+        /**
+         * Laufend
+         * @description Eine vorläufige Datei, die das Messprogramm gerade schreibt.
+         */
+        Laufend: {
+            /** Datei */
+            datei: string;
+            /**
+             * Geaendert
+             * Format: date-time
+             */
+            geaendert: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+            /**
+             * Regelguete
+             * @default []
+             */
+            regelguete: components["schemas"]["LaufendeRegelguete"][];
+        };
+        /**
+         * LaufendeRegelguete
+         * @description Die Regelgüte über alles bisher Geschriebene, vom Übergabedienst mitgelesen.
+         */
+        LaufendeRegelguete: {
+            /** Abweichung Anteil */
+            abweichung_anteil: number | null;
+            /** R2 */
+            r2: number | null;
+            /** Regelkreis */
+            regelkreis: string;
+            /** Werte */
+            werte: number;
+        };
+        /** LaufenderLastzyklus */
+        LaufenderLastzyklus: {
+            /** Anteil */
+            anteil: number | null;
+            /** Datei */
+            datei: string;
+            /**
+             * Geaendert
+             * Format: date-time
+             */
+            geaendert: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+            /**
+             * Regelguete
+             * @default []
+             */
+            regelguete: components["schemas"]["LaufendeRegelguete"][];
+            /** Verletzt */
+            verletzt: string | null;
+        };
         /** LiegenGeblieben */
         LiegenGeblieben: {
             /** Datei */
@@ -778,12 +1037,73 @@ export interface components {
         };
         /** Messrechner */
         Messrechner: {
+            /** Aufbewahrung Tage */
+            aufbewahrung_tage: number | null;
+            /** Freier Platz Byte */
+            freier_platz_byte: number | null;
+            /** Laufend */
+            laufend: components["schemas"]["Laufend"][];
             /** Letzter Kontakt */
             letzter_kontakt: string | null;
+            /** Lokal Geloescht */
+            lokal_geloescht: number;
+            /** Lokal Vorhanden */
+            lokal_vorhanden: number | null;
             /** Pruefstand */
             pruefstand: string;
+            /** Wartend */
+            wartend: components["schemas"]["Wartend"][];
+            /** Wartet Auf Hochladen */
+            wartet_auf_hochladen: number | null;
             /** Wartet Auf Quittung */
             wartet_auf_quittung: number | null;
+        };
+        /** Profillaeufe */
+        Profillaeufe: {
+            /** Grenzen */
+            grenzen: components["schemas"]["Grenze"][];
+            /** Laeufe */
+            laeufe: components["schemas"]["Profillauf"][];
+        };
+        /**
+         * Profillauf
+         * @description Wie ein Dauerlauf steht: läuft, stockt, beendet oder ruht.
+         */
+        Profillauf: {
+            /** Erster Start */
+            erster_start: string | null;
+            /** Grenzen */
+            grenzen: components["schemas"]["Grenze"][];
+            /** Juengste Ueberschreitungen */
+            juengste_ueberschreitungen: components["schemas"]["Ueberschreitung"][];
+            /** Lastzyklen */
+            lastzyklen: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
+            laufend: components["schemas"]["LaufenderLastzyklus"] | null;
+            /** Letzter Lastzyklus */
+            letzter_lastzyklus: number | null;
+            /** Letzter Start */
+            letzter_start: string | null;
+            /** Pruefstand */
+            pruefstand: string;
+            /** Seit */
+            seit: string | null;
+            /** Takt S */
+            takt_s: number | null;
+            /** Ueberschreitungen */
+            ueberschreitungen: number;
+            /** Versuch */
+            versuch: string;
+            /** Versuch Id */
+            versuch_id: number;
+            /** Voraussichtliches Ende */
+            voraussichtliches_ende: string | null;
+            /**
+             * Zustand
+             * @enum {string}
+             */
+            zustand: "laeuft" | "stockt" | "beendet" | "ruht";
         };
         /** PruefstandAus */
         PruefstandAus: {
@@ -863,6 +1183,20 @@ export interface components {
             /** Signal */
             signal: string;
         };
+        /**
+         * Stammdaten
+         * @description Was sich an einem Versuch berichtigen lässt. Nur genannte Felder ändern sich.
+         */
+        Stammdaten: {
+            /** Auftrag */
+            auftrag?: string | null;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant?: number | null;
+            /** Projekt */
+            projekt?: string | null;
+            /** Pruefling */
+            pruefling?: string | null;
+        };
         /** Stand */
         Stand: {
             /** Belegt Byte */
@@ -886,15 +1220,65 @@ export interface components {
             mit_loeschvermerk: number;
             /** Nicht Nachgerechnet */
             nicht_nachgerechnet: number;
+            /** Profillaeufe */
+            profillaeufe: components["schemas"]["Profillauf"][];
             /** Rueckstau */
             rueckstau: number;
             /** Version Freigegeben */
             version_freigegeben: boolean;
+            weg: components["schemas"]["StandWeg"];
             /**
              * Zeit
              * Format: date-time
              */
             zeit: string;
+        };
+        /**
+         * StandWeg
+         * @description Wie viele Messdateien an jeder Station des Wegs angekommen sind. Ohne Löschvermerk,
+         *     soweit nicht anders gesagt; je Datei zählt die gültige Fassung.
+         */
+        StandWeg: {
+            /** Abgeholt */
+            abgeholt: number;
+            /** Erkannt */
+            erkannt: number;
+            /** Freigegeben Seit */
+            freigegeben_seit: string | null;
+            /** Gerechnet */
+            gerechnet: number;
+            /** Im Speicher */
+            im_speicher: number;
+            /** In Untersuchung */
+            in_untersuchung: number;
+            /** Lokal Geloescht */
+            lokal_geloescht: number;
+            /** Mehrere Fassungen */
+            mehrere_fassungen: number;
+            /** Messprogramme */
+            messprogramme: number;
+            /** Quittiert */
+            quittiert: number;
+            /** Sichtbar */
+            sichtbar: number;
+        };
+        /**
+         * Ueberschreitung
+         * @description Ein Lastzyklus, dessen Regelgüte eine Grenze verletzt.
+         */
+        Ueberschreitung: {
+            /** Abweichung Anteil */
+            abweichung_anteil: number | null;
+            /** Datei Id */
+            datei_id: number;
+            /** Lastzyklus */
+            lastzyklus: number | null;
+            /** R2 */
+            r2: number | null;
+            /** Regelkreis */
+            regelkreis: string;
+            /** Text */
+            text: string;
         };
         /**
          * Ueberwachung
@@ -940,6 +1324,37 @@ export interface components {
             /** Versatz */
             versatz: number;
         };
+        /**
+         * UntersuchungAus
+         * @description Ein Lauf der Untersuchung. Ohne Ende läuft er noch.
+         */
+        UntersuchungAus: {
+            /** Beendet Am */
+            beendet_am: string | null;
+            /**
+             * Begonnen Am
+             * Format: date-time
+             */
+            begonnen_am: string;
+            /** Ergebnis */
+            ergebnis: string | null;
+            /** Erkannt Am */
+            erkannt_am: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Geladen Am */
+            geladen_am: string | null;
+            /** Gerechnet Am */
+            gerechnet_am: string | null;
+            /** Grund */
+            grund: string | null;
+            /** Schritt */
+            schritt: string | null;
+            /** Vereinheitlicht Am */
+            vereinheitlicht_am: string | null;
+            /** Version */
+            version: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -984,6 +1399,8 @@ export interface components {
             auftrag: string | null;
             /** Id */
             id: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
             /** Name */
             name: string;
             /** Projekt */
@@ -1003,6 +1420,8 @@ export interface components {
             geprueft: number;
             /** Id */
             id: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
             /** Letzter Start */
             letzter_start: string | null;
             /** Messprogramm */
@@ -1017,6 +1436,54 @@ export interface components {
             pruefstand: string;
             /** Quarantaene */
             quarantaene: number;
+        };
+        /**
+         * Wartend
+         * @description Eine fertige Datei, die der Übergabedienst nicht hochladen konnte.
+         */
+        Wartend: {
+            /** Datei */
+            datei: string;
+            /** Fehler */
+            fehler: string;
+            /**
+             * Fertig Seit
+             * Format: date-time
+             */
+            fertig_seit: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+        };
+        /**
+         * Weg
+         * @description Woraus die Oberfläche den Weg der gültigen Fassung zeichnet. Leer, was noch nicht war.
+         */
+        Weg: {
+            /** Abgeholt Am */
+            abgeholt_am: string | null;
+            /** Aufbewahrung Tage */
+            aufbewahrung_tage: number | null;
+            /** Fertig Am */
+            fertig_am: string | null;
+            /** Freigegeben Mit */
+            freigegeben_mit: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Gerechnet Am */
+            gerechnet_am: string | null;
+            /** Gerechnet Mit */
+            gerechnet_mit: string | null;
+            /** Letzter Kontakt */
+            letzter_kontakt: string | null;
+            /** Lokal Geloescht Am */
+            lokal_geloescht_am: string | null;
+            /** Lokal Geloescht Grund */
+            lokal_geloescht_grund: string | null;
+            /** Quittiert Am */
+            quittiert_am: string | null;
+            /** Sichtbar Seit */
+            sichtbar_seit: string | null;
+            untersuchung: components["schemas"]["UntersuchungAus"] | null;
         };
         /** Zelle */
         Zelle: {
@@ -1099,6 +1566,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AbgleichAus"];
+                };
+            };
+        };
+    };
+    aenderungen_live_api_aenderungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
         };
@@ -1336,6 +1823,37 @@ export interface operations {
             };
         };
     };
+    zurueckholen_api_dateien__datei_id__zurueckholen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                datei_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dateidetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ich_api_ich_get: {
         parameters: {
             query?: never;
@@ -1389,6 +1907,26 @@ export interface operations {
             };
         };
     };
+    profillaeufe_api_profillaeufe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profillaeufe"];
+                };
+            };
+        };
+    };
     pruefstaende_api_pruefstaende_get: {
         parameters: {
             query?: never;
@@ -1405,6 +1943,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PruefstandAus"][];
+                };
+            };
+        };
+    };
+    quarantaene_anstoss_api_quarantaene_anstoss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angestossen"];
                 };
             };
         };
@@ -1540,6 +2098,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersuchZeile"][];
+                };
+            };
+        };
+    };
+    versuch_pflegen_api_versuche__versuch_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stammdaten"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersuchZeile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    versuch_aenderungen_api_versuche__versuch_id__aenderungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grenze_setzen_api_versuche__versuch_id__grenzen__regelkreis__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+                regelkreis: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrenzeEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grenze_zuruecksetzen_api_versuche__versuch_id__grenzen__regelkreis__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+                regelkreis: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

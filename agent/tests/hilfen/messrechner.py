@@ -6,6 +6,7 @@ import os
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from pruefdaten_agent import schluessel_quittung
 from pruefdaten_agent.dienst import Uebergabe
@@ -22,6 +23,7 @@ class Nachbildung:
         self.fassungen: dict[str, list[bytes]] = {}
         self.merkmale: dict[str, dict[str, str]] = {}
         self.gestoert = False
+        self.gesperrt: tuple[str, ...] = ()  # Vorsätze, unter die nichts geschrieben werden kann
 
     def lege_ab(
         self, schluessel: str, pfad: Path, sha256: str, merkmale: dict[str, str] | None = None
@@ -36,7 +38,7 @@ class Nachbildung:
         return f"v{len(self.fassungen[schluessel])}"
 
     def schreibe(self, schluessel: str, inhalt: bytes) -> None:
-        if self.gestoert:
+        if self.gestoert or schluessel.startswith(self.gesperrt or ("\0",)):
             raise ConnectionError("Speicher nicht erreichbar")
         self.fassungen[schluessel] = [inhalt]
 
@@ -48,6 +50,14 @@ class Nachbildung:
 
     def rohdaten(self) -> list[str]:
         return sorted(k for k in self.fassungen if k.startswith("rohdaten/"))
+
+    def berichte(self) -> list[dict[str, Any]]:
+        """Die Berichte des Übergabedienstes, der älteste zuerst."""
+        return [
+            json.loads(self.fassungen[k][-1])
+            for k in sorted(self.fassungen)
+            if k.startswith("berichte/")
+        ]
 
 
 class Messrechner:

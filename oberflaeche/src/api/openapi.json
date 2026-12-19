@@ -56,6 +56,70 @@
     "title": "AbgleichAus",
     "type": "object"
    },
+   "AenderungAus": {
+    "properties": {
+     "alt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Alt"
+     },
+     "feld": {
+      "title": "Feld",
+      "type": "string"
+     },
+     "neu": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Neu"
+     },
+     "wer": {
+      "title": "Wer",
+      "type": "string"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zeit",
+     "wer",
+     "feld",
+     "alt",
+     "neu"
+    ],
+    "title": "AenderungAus",
+    "type": "object"
+   },
+   "Angestossen": {
+    "properties": {
+     "dateien": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Dateien",
+      "type": "array"
+     }
+    },
+    "required": [
+     "dateien"
+    ],
+    "title": "Angestossen",
+    "type": "object"
+   },
    "Dateidetail": {
     "properties": {
      "eingegangen_am": {
@@ -193,6 +257,13 @@
       "title": "Status",
       "type": "string"
      },
+     "untersuchungen": {
+      "items": {
+       "$ref": "#/components/schemas/UntersuchungAus"
+      },
+      "title": "Untersuchungen",
+      "type": "array"
+     },
      "versuch": {
       "anyOf": [
        {
@@ -224,6 +295,13 @@
        }
       ],
       "title": "Versuch Id"
+     },
+     "weg": {
+      "$ref": "#/components/schemas/Weg"
+     },
+     "zurueckholbar": {
+      "title": "Zurueckholbar",
+      "type": "boolean"
      }
     },
     "required": [
@@ -242,13 +320,16 @@
      "eingegangen_am",
      "fassungen",
      "groesse_byte",
+     "weg",
      "messprogramm",
      "fehler_am",
      "fehlversuche",
      "geloescht_am",
      "versuch_daten",
+     "zurueckholbar",
      "fassungen_liste",
-     "ereignisse"
+     "ereignisse",
+     "untersuchungen"
     ],
     "title": "Dateidetail",
     "type": "object"
@@ -433,6 +514,9 @@
        }
       ],
       "title": "Versuch Id"
+     },
+     "weg": {
+      "$ref": "#/components/schemas/Weg"
      }
     },
     "required": [
@@ -450,7 +534,8 @@
      "geloescht",
      "eingegangen_am",
      "fassungen",
-     "groesse_byte"
+     "groesse_byte",
+     "weg"
     ],
     "title": "Dateizeile",
     "type": "object"
@@ -539,10 +624,34 @@
    },
    "FassungAus": {
     "properties": {
+     "abgeholt_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abgeholt Am"
+     },
      "eingegangen_am": {
       "format": "date-time",
       "title": "Eingegangen Am",
       "type": "string"
+     },
+     "fertig_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fertig Am"
      },
      "groesse_byte": {
       "title": "Groesse Byte",
@@ -551,6 +660,30 @@
      "gueltig": {
       "title": "Gueltig",
       "type": "boolean"
+     },
+     "hochgeladen_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hochgeladen Am"
+     },
+     "lokal_geloescht_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lokal Geloescht Am"
      },
      "nummer": {
       "title": "Nummer",
@@ -585,9 +718,13 @@
      "sha256",
      "groesse_byte",
      "eingegangen_am",
+     "fertig_am",
+     "hochgeladen_am",
      "speicher_fassung",
      "gueltig",
      "quittiert",
+     "abgeholt_am",
+     "lokal_geloescht_am",
      "vorschau",
      "versionen"
     ],
@@ -673,6 +810,56 @@
      "freigegeben"
     ],
     "title": "Gerechnet",
+    "type": "object"
+   },
+   "Grenze": {
+    "properties": {
+     "abweichung_hoechstens": {
+      "title": "Abweichung Hoechstens",
+      "type": "number"
+     },
+     "eigen": {
+      "default": false,
+      "title": "Eigen",
+      "type": "boolean"
+     },
+     "r2_mindestens": {
+      "title": "R2 Mindestens",
+      "type": "number"
+     },
+     "regelkreis": {
+      "title": "Regelkreis",
+      "type": "string"
+     }
+    },
+    "required": [
+     "regelkreis",
+     "r2_mindestens",
+     "abweichung_hoechstens"
+    ],
+    "title": "Grenze",
+    "type": "object"
+   },
+   "GrenzeEin": {
+    "properties": {
+     "abweichung_hoechstens": {
+      "exclusiveMinimum": 0.0,
+      "maximum": 1.0,
+      "title": "Abweichung Hoechstens",
+      "type": "number"
+     },
+     "r2_mindestens": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "R2 Mindestens",
+      "type": "number"
+     }
+    },
+    "required": [
+     "r2_mindestens",
+     "abweichung_hoechstens"
+    ],
+    "title": "GrenzeEin",
     "type": "object"
    },
    "Groesse": {
@@ -1008,6 +1195,138 @@
     "title": "KollektivAus",
     "type": "object"
    },
+   "Laufend": {
+    "description": "Eine vorläufige Datei, die das Messprogramm gerade schreibt.",
+    "properties": {
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "geaendert": {
+      "format": "date-time",
+      "title": "Geaendert",
+      "type": "string"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "regelguete": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LaufendeRegelguete"
+      },
+      "title": "Regelguete",
+      "type": "array"
+     }
+    },
+    "required": [
+     "datei",
+     "groesse_byte",
+     "geaendert"
+    ],
+    "title": "Laufend",
+    "type": "object"
+   },
+   "LaufendeRegelguete": {
+    "description": "Die Regelgüte über alles bisher Geschriebene, vom Übergabedienst mitgelesen.",
+    "properties": {
+     "abweichung_anteil": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abweichung Anteil"
+     },
+     "r2": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "R2"
+     },
+     "regelkreis": {
+      "title": "Regelkreis",
+      "type": "string"
+     },
+     "werte": {
+      "title": "Werte",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "regelkreis",
+     "r2",
+     "abweichung_anteil",
+     "werte"
+    ],
+    "title": "LaufendeRegelguete",
+    "type": "object"
+   },
+   "LaufenderLastzyklus": {
+    "properties": {
+     "anteil": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Anteil"
+     },
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "geaendert": {
+      "format": "date-time",
+      "title": "Geaendert",
+      "type": "string"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     },
+     "regelguete": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LaufendeRegelguete"
+      },
+      "title": "Regelguete",
+      "type": "array"
+     },
+     "verletzt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Verletzt"
+     }
+    },
+    "required": [
+     "datei",
+     "groesse_byte",
+     "geaendert",
+     "anteil",
+     "verletzt"
+    ],
+    "title": "LaufenderLastzyklus",
+    "type": "object"
+   },
    "LiegenGeblieben": {
     "properties": {
      "datei": {
@@ -1167,6 +1486,35 @@
    },
    "Messrechner": {
     "properties": {
+     "aufbewahrung_tage": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aufbewahrung Tage"
+     },
+     "freier_platz_byte": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freier Platz Byte"
+     },
+     "laufend": {
+      "items": {
+       "$ref": "#/components/schemas/Laufend"
+      },
+      "title": "Laufend",
+      "type": "array"
+     },
      "letzter_kontakt": {
       "anyOf": [
        {
@@ -1179,9 +1527,42 @@
       ],
       "title": "Letzter Kontakt"
      },
+     "lokal_geloescht": {
+      "title": "Lokal Geloescht",
+      "type": "integer"
+     },
+     "lokal_vorhanden": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lokal Vorhanden"
+     },
      "pruefstand": {
       "title": "Pruefstand",
       "type": "string"
+     },
+     "wartend": {
+      "items": {
+       "$ref": "#/components/schemas/Wartend"
+      },
+      "title": "Wartend",
+      "type": "array"
+     },
+     "wartet_auf_hochladen": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wartet Auf Hochladen"
      },
      "wartet_auf_quittung": {
       "anyOf": [
@@ -1198,9 +1579,200 @@
     "required": [
      "pruefstand",
      "letzter_kontakt",
-     "wartet_auf_quittung"
+     "laufend",
+     "wartet_auf_hochladen",
+     "wartend",
+     "wartet_auf_quittung",
+     "lokal_vorhanden",
+     "freier_platz_byte",
+     "aufbewahrung_tage",
+     "lokal_geloescht"
     ],
     "title": "Messrechner",
+    "type": "object"
+   },
+   "Profillaeufe": {
+    "properties": {
+     "grenzen": {
+      "items": {
+       "$ref": "#/components/schemas/Grenze"
+      },
+      "title": "Grenzen",
+      "type": "array"
+     },
+     "laeufe": {
+      "items": {
+       "$ref": "#/components/schemas/Profillauf"
+      },
+      "title": "Laeufe",
+      "type": "array"
+     }
+    },
+    "required": [
+     "grenzen",
+     "laeufe"
+    ],
+    "title": "Profillaeufe",
+    "type": "object"
+   },
+   "Profillauf": {
+    "description": "Wie ein Dauerlauf steht: läuft, stockt, beendet oder ruht.",
+    "properties": {
+     "erster_start": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erster Start"
+     },
+     "grenzen": {
+      "items": {
+       "$ref": "#/components/schemas/Grenze"
+      },
+      "title": "Grenzen",
+      "type": "array"
+     },
+     "juengste_ueberschreitungen": {
+      "items": {
+       "$ref": "#/components/schemas/Ueberschreitung"
+      },
+      "title": "Juengste Ueberschreitungen",
+      "type": "array"
+     },
+     "lastzyklen": {
+      "title": "Lastzyklen",
+      "type": "integer"
+     },
+     "lastzyklen_geplant": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklen Geplant"
+     },
+     "laufend": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LaufenderLastzyklus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "letzter_lastzyklus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Lastzyklus"
+     },
+     "letzter_start": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Start"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "seit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seit"
+     },
+     "takt_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Takt S"
+     },
+     "ueberschreitungen": {
+      "title": "Ueberschreitungen",
+      "type": "integer"
+     },
+     "versuch": {
+      "title": "Versuch",
+      "type": "string"
+     },
+     "versuch_id": {
+      "title": "Versuch Id",
+      "type": "integer"
+     },
+     "voraussichtliches_ende": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voraussichtliches Ende"
+     },
+     "zustand": {
+      "enum": [
+       "laeuft",
+       "stockt",
+       "beendet",
+       "ruht"
+      ],
+      "title": "Zustand",
+      "type": "string"
+     }
+    },
+    "required": [
+     "versuch_id",
+     "versuch",
+     "pruefstand",
+     "zustand",
+     "seit",
+     "lastzyklen",
+     "letzter_lastzyklus",
+     "lastzyklen_geplant",
+     "erster_start",
+     "letzter_start",
+     "takt_s",
+     "voraussichtliches_ende",
+     "laufend",
+     "ueberschreitungen",
+     "juengste_ueberschreitungen",
+     "grenzen"
+    ],
+    "title": "Profillauf",
     "type": "object"
    },
    "PruefstandAus": {
@@ -1459,6 +2031,62 @@
     "title": "SignalAus",
     "type": "object"
    },
+   "Stammdaten": {
+    "description": "Was sich an einem Versuch berichtigen lässt. Nur genannte Felder ändern sich.",
+    "properties": {
+     "auftrag": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auftrag"
+     },
+     "lastzyklen_geplant": {
+      "anyOf": [
+       {
+        "maximum": 1000000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklen Geplant"
+     },
+     "projekt": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projekt"
+     },
+     "pruefling": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pruefling"
+     }
+    },
+    "title": "Stammdaten",
+    "type": "object"
+   },
    "Stand": {
     "properties": {
      "belegt_byte": {
@@ -1522,6 +2150,13 @@
       "title": "Nicht Nachgerechnet",
       "type": "integer"
      },
+     "profillaeufe": {
+      "items": {
+       "$ref": "#/components/schemas/Profillauf"
+      },
+      "title": "Profillaeufe",
+      "type": "array"
+     },
      "rueckstau": {
       "title": "Rueckstau",
       "type": "integer"
@@ -1529,6 +2164,9 @@
      "version_freigegeben": {
       "title": "Version Freigegeben",
       "type": "boolean"
+     },
+     "weg": {
+      "$ref": "#/components/schemas/StandWeg"
      },
      "zeit": {
       "format": "date-time",
@@ -1549,9 +2187,143 @@
      "belegt_byte",
      "installierte_version",
      "version_freigegeben",
-     "nicht_nachgerechnet"
+     "nicht_nachgerechnet",
+     "weg",
+     "profillaeufe"
     ],
     "title": "Stand",
+    "type": "object"
+   },
+   "StandWeg": {
+    "description": "Wie viele Messdateien an jeder Station des Wegs angekommen sind. Ohne Löschvermerk,\nsoweit nicht anders gesagt; je Datei zählt die gültige Fassung.",
+    "properties": {
+     "abgeholt": {
+      "title": "Abgeholt",
+      "type": "integer"
+     },
+     "erkannt": {
+      "title": "Erkannt",
+      "type": "integer"
+     },
+     "freigegeben_seit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Seit"
+     },
+     "gerechnet": {
+      "title": "Gerechnet",
+      "type": "integer"
+     },
+     "im_speicher": {
+      "title": "Im Speicher",
+      "type": "integer"
+     },
+     "in_untersuchung": {
+      "title": "In Untersuchung",
+      "type": "integer"
+     },
+     "lokal_geloescht": {
+      "title": "Lokal Geloescht",
+      "type": "integer"
+     },
+     "mehrere_fassungen": {
+      "title": "Mehrere Fassungen",
+      "type": "integer"
+     },
+     "messprogramme": {
+      "title": "Messprogramme",
+      "type": "integer"
+     },
+     "quittiert": {
+      "title": "Quittiert",
+      "type": "integer"
+     },
+     "sichtbar": {
+      "title": "Sichtbar",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "im_speicher",
+     "mehrere_fassungen",
+     "quittiert",
+     "erkannt",
+     "messprogramme",
+     "gerechnet",
+     "in_untersuchung",
+     "sichtbar",
+     "freigegeben_seit",
+     "abgeholt",
+     "lokal_geloescht"
+    ],
+    "title": "StandWeg",
+    "type": "object"
+   },
+   "Ueberschreitung": {
+    "description": "Ein Lastzyklus, dessen Regelgüte eine Grenze verletzt.",
+    "properties": {
+     "abweichung_anteil": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abweichung Anteil"
+     },
+     "datei_id": {
+      "title": "Datei Id",
+      "type": "integer"
+     },
+     "lastzyklus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklus"
+     },
+     "r2": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "R2"
+     },
+     "regelkreis": {
+      "title": "Regelkreis",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datei_id",
+     "lastzyklus",
+     "regelkreis",
+     "r2",
+     "abweichung_anteil",
+     "text"
+    ],
+    "title": "Ueberschreitung",
     "type": "object"
    },
    "Ueberwachung": {
@@ -1664,6 +2436,132 @@
      "versatz"
     ],
     "title": "Umrechnung",
+    "type": "object"
+   },
+   "UntersuchungAus": {
+    "description": "Ein Lauf der Untersuchung. Ohne Ende läuft er noch.",
+    "properties": {
+     "beendet_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Beendet Am"
+     },
+     "begonnen_am": {
+      "format": "date-time",
+      "title": "Begonnen Am",
+      "type": "string"
+     },
+     "ergebnis": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ergebnis"
+     },
+     "erkannt_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Erkannt Am"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "geladen_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Geladen Am"
+     },
+     "gerechnet_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gerechnet Am"
+     },
+     "grund": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Grund"
+     },
+     "schritt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Schritt"
+     },
+     "vereinheitlicht_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vereinheitlicht Am"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "fassung",
+     "version",
+     "begonnen_am",
+     "geladen_am",
+     "erkannt_am",
+     "vereinheitlicht_am",
+     "gerechnet_am",
+     "beendet_am",
+     "ergebnis",
+     "schritt",
+     "grund"
+    ],
+    "title": "UntersuchungAus",
     "type": "object"
    },
    "ValidationError": {
@@ -1814,6 +2712,17 @@
       "title": "Id",
       "type": "integer"
      },
+     "lastzyklen_geplant": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklen Geplant"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -1846,7 +2755,8 @@
      "name",
      "auftrag",
      "projekt",
-     "pruefling"
+     "pruefling",
+     "lastzyklen_geplant"
     ],
     "title": "VersuchKurz",
     "type": "object"
@@ -1887,6 +2797,17 @@
      "id": {
       "title": "Id",
       "type": "integer"
+     },
+     "lastzyklen_geplant": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastzyklen Geplant"
      },
      "letzter_start": {
       "anyOf": [
@@ -1952,6 +2873,7 @@
      "auftrag",
      "projekt",
      "pruefling",
+     "lastzyklen_geplant",
      "pruefstand",
      "messprogramm",
      "dateien",
@@ -1961,6 +2883,207 @@
      "letzter_start"
     ],
     "title": "VersuchZeile",
+    "type": "object"
+   },
+   "Wartend": {
+    "description": "Eine fertige Datei, die der Übergabedienst nicht hochladen konnte.",
+    "properties": {
+     "datei": {
+      "title": "Datei",
+      "type": "string"
+     },
+     "fehler": {
+      "title": "Fehler",
+      "type": "string"
+     },
+     "fertig_seit": {
+      "format": "date-time",
+      "title": "Fertig Seit",
+      "type": "string"
+     },
+     "groesse_byte": {
+      "title": "Groesse Byte",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "datei",
+     "fertig_seit",
+     "groesse_byte",
+     "fehler"
+    ],
+    "title": "Wartend",
+    "type": "object"
+   },
+   "Weg": {
+    "description": "Woraus die Oberfläche den Weg der gültigen Fassung zeichnet. Leer, was noch nicht war.",
+    "properties": {
+     "abgeholt_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abgeholt Am"
+     },
+     "aufbewahrung_tage": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aufbewahrung Tage"
+     },
+     "fertig_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fertig Am"
+     },
+     "freigegeben_mit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Mit"
+     },
+     "freigegeben_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Von"
+     },
+     "gerechnet_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gerechnet Am"
+     },
+     "gerechnet_mit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gerechnet Mit"
+     },
+     "letzter_kontakt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Letzter Kontakt"
+     },
+     "lokal_geloescht_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lokal Geloescht Am"
+     },
+     "lokal_geloescht_grund": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lokal Geloescht Grund"
+     },
+     "quittiert_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quittiert Am"
+     },
+     "sichtbar_seit": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sichtbar Seit"
+     },
+     "untersuchung": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UntersuchungAus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "fertig_am",
+     "quittiert_am",
+     "untersuchung",
+     "gerechnet_am",
+     "gerechnet_mit",
+     "sichtbar_seit",
+     "freigegeben_mit",
+     "freigegeben_von",
+     "abgeholt_am",
+     "lokal_geloescht_am",
+     "lokal_geloescht_grund",
+     "letzter_kontakt",
+     "aufbewahrung_tage"
+    ],
+    "title": "Weg",
     "type": "object"
    },
    "Zelle": {
@@ -2117,6 +3240,48 @@
      }
     ],
     "summary": "Abgleich Jetzt",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/aenderungen": {
+   "get": {
+    "description": "Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.\n\nZuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je\nÄnderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:\nWas davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt\nnach dem Neuverbinden wieder «bereit».",
+    "operationId": "aenderungen_live_api_aenderungen_get",
+    "responses": {
+     "200": {
+      "content": {
+       "text/event-stream": {
+        "itemSchema": {
+         "properties": {
+          "data": {
+           "type": "string"
+          },
+          "event": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "retry": {
+           "minimum": 0,
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Aenderungen Live",
     "tags": [
      "Stand"
     ]
@@ -2636,6 +3801,54 @@
     ]
    }
   },
+  "/api/dateien/{datei_id}/zurueckholen": {
+   "post": {
+    "description": "Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle: verwaltung.",
+    "operationId": "zurueckholen_api_dateien__datei_id__zurueckholen_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "datei_id",
+      "required": true,
+      "schema": {
+       "title": "Datei Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dateidetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Zurueckholen",
+    "tags": [
+     "Dateien"
+    ]
+   }
+  },
   "/api/ich": {
    "get": {
     "operationId": "ich_api_ich_get",
@@ -2713,6 +3926,33 @@
     ]
    }
   },
+  "/api/profillaeufe": {
+   "get": {
+    "description": "Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte.",
+    "operationId": "profillaeufe_api_profillaeufe_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Profillaeufe"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Profillaeufe",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
   "/api/pruefstaende": {
    "get": {
     "operationId": "pruefstaende_api_pruefstaende_get",
@@ -2740,6 +3980,33 @@
     "summary": "Pruefstaende",
     "tags": [
      "Stand"
+    ]
+   }
+  },
+  "/api/quarantaene/anstoss": {
+   "post": {
+    "description": "Lässt jede Datei in der Quarantäne noch einmal verarbeiten. Rolle: pruefen.",
+    "operationId": "quarantaene_anstoss_api_quarantaene_anstoss_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Angestossen"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Quarantaene Anstoss",
+    "tags": [
+     "Dateien"
     ]
    }
   },
@@ -2931,6 +4198,245 @@
      }
     ],
     "summary": "Versuche",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}": {
+   "patch": {
+    "description": "Berichtigt Auftrag, Projekt, Prüfling oder geplante Länge. Rolle: pruefen.\n\nNur genannte Felder ändern sich. Jede Änderung steht in /aenderungen.",
+    "operationId": "versuch_pflegen_api_versuche__versuch_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Stammdaten"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersuchZeile"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Versuch Pflegen",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}/aenderungen": {
+   "get": {
+    "operationId": "versuch_aenderungen_api_versuche__versuch_id__aenderungen_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AenderungAus"
+         },
+         "title": "Response Versuch Aenderungen Api Versuche  Versuch Id  Aenderungen Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Versuch Aenderungen",
+    "tags": [
+     "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}/grenzen/{regelkreis}": {
+   "delete": {
+    "description": "Wieder die übliche Grenze aus dem Verzeichnis. Rolle: fachverantwortung.",
+    "operationId": "grenze_zuruecksetzen_api_versuche__versuch_id__grenzen__regelkreis__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "regelkreis",
+      "required": true,
+      "schema": {
+       "title": "Regelkreis",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AenderungAus"
+         },
+         "title": "Response Grenze Zuruecksetzen Api Versuche  Versuch Id  Grenzen  Regelkreis  Delete",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Grenze Zuruecksetzen",
+    "tags": [
+     "Versuche"
+    ]
+   },
+   "put": {
+    "description": "Eigene Grenze der Regelgüte für diesen Versuch. Rolle: fachverantwortung.",
+    "operationId": "grenze_setzen_api_versuche__versuch_id__grenzen__regelkreis__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "regelkreis",
+      "required": true,
+      "schema": {
+       "title": "Regelkreis",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GrenzeEin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AenderungAus"
+         },
+         "title": "Response Grenze Setzen Api Versuche  Versuch Id  Grenzen  Regelkreis  Put",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Grenze Setzen",
     "tags": [
      "Versuche"
     ]

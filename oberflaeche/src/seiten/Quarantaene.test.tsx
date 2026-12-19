@@ -87,3 +87,29 @@ it("stösst als Prüfer die Datei neu an und liest danach den Stand neu", async 
   expect(gesehen.find((a) => a.art === "POST")?.kennwort).toBe("pruefen-nur-lokal-00");
   await waitFor(() => expect(gesehen.slice(vorher).some((a) => a.weg.startsWith("/api/dateien?status="))).toBe(true));
 });
+
+it("lässt die ganze Quarantäne nach einer Rückfrage neu verarbeiten", async () => {
+  merkeKennwort("pruefen-nur-lokal-00");
+  const gesehen = schnittstelle({ ...antworten(PAUL), "POST /api/quarantaene/anstoss": { dateien: [7, 8] } });
+  stelleAuf(<Quarantaene />);
+
+  await screen.findByRole("button", { name: "Alle neu verarbeiten" });
+  // Der Knopf wird neu gezeichnet, sobald die Rollen der Person bekannt sind
+  const knopf = () => screen.getByRole("button", { name: "Alle neu verarbeiten" });
+  await waitFor(() => expect(gesperrt(knopf())).toBe(false));
+  await userEvent.click(knopf());
+  const rueckfrage = await screen.findByRole("alertdialog");
+  expect(gesehen.filter((a) => a.weg === "/api/quarantaene/anstoss")).toEqual([]);
+  await userEvent.click(within(rueckfrage).getByRole("button", { name: "Alle neu verarbeiten" }));
+
+  expect(await screen.findByText("2 Dateien gehen noch einmal durch die Untersuchung.")).toBeVisible();
+  await waitFor(() => expect(gesehen.some((a) => a.weg === "/api/quarantaene/anstoss")).toBe(true));
+});
+
+it("sperrt die ganze Quarantäne ohne die Rolle pruefen", async () => {
+  merkeKennwort("lesen-nur-lokal-0000");
+  schnittstelle(antworten(LEA));
+  stelleAuf(<Quarantaene />);
+
+  await waitFor(() => expect(gesperrt(screen.getByRole("button", { name: "Alle neu verarbeiten" }))).toBe(true));
+});

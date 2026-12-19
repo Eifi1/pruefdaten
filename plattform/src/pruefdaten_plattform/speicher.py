@@ -62,6 +62,13 @@ class Speicher(Protocol):
         """Der Inhalt der Fassung in Stücken, zum Weiterreichen ohne Zwischenablage."""
         ...
 
+    def entferne_loeschvermerk(self, schluessel: str) -> bool:
+        """Nimmt den Löschvermerk zurück, der obenauf liegt. False, wenn keiner da war.
+
+        Die Fassungen darunter sind dann wieder die gültigen.
+        """
+        ...
+
 
 def _aelteste_zuerst(wie_gelistet: list[Objektfassung]) -> list[Objektfassung]:
     """Der Speicher listet die neueste Fassung zuerst.
@@ -148,3 +155,16 @@ class S3Speicher:
     def stuecke(self, schluessel: str, kennung: str) -> Iterator[bytes]:
         inhalt = self.s3.get_object(Bucket=self.bucket, Key=schluessel, VersionId=kennung)["Body"]
         yield from inhalt.iter_chunks(1024 * 1024)
+
+    def entferne_loeschvermerk(self, schluessel: str) -> bool:
+        seiten = self.s3.get_paginator("list_object_versions").paginate(
+            Bucket=self.bucket, Prefix=schluessel
+        )
+        for seite in seiten:
+            for vermerk in seite.get("DeleteMarkers", []):
+                if vermerk["Key"] == schluessel and vermerk["IsLatest"]:
+                    self.s3.delete_object(
+                        Bucket=self.bucket, Key=schluessel, VersionId=vermerk["VersionId"]
+                    )
+                    return True
+        return False

@@ -25,10 +25,24 @@ Grundsätze:
 
 ## Ausprobieren
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Node, make und ein lokaler PostgreSQL 17
+auf Port 5432 mit einer Rolle für das Projekt:
 
 ```bash
-make umgebung                                           # sechs Container, etwa eine Minute
+sudo -u postgres psql -c "CREATE ROLE pruefdaten LOGIN CREATEDB PASSWORD 'nur-lokal'"
+sudo -u postgres createdb -O pruefdaten pruefdaten
+```
+
+Dann in einem eigenen Terminal, es läuft bis Ctrl+C:
+
+```bash
+make entwicklung   # alle Dienste als Prozesse, Oberfläche und Schnittstelle laden bei Änderungen neu
+```
+
+Beim ersten Start lädt es den Objektspeicher RustFS nach `.werkzeuge/` (gut 100 MB). In einem
+zweiten Terminal:
+
+```bash
 uv run daten-erzeugen --stoerfall unbekannt             # drei Prüfstände schreiben je fünf Lastzyklen
 for p in P1 P2 P3 P4; do                                # je Messrechner ein Übergabedienst
   sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
@@ -46,7 +60,10 @@ Kennwerte über jeden Dauerlauf.
 | http://localhost:8080 | die Oberfläche. Kennwörter der vier Rollen: `infra/lokal.env` |
 | http://localhost:3000 | Steuerung: jeder Lauf mit Protokoll |
 | http://localhost:9020/docs | Beschreibung der Schnittstelle |
-| http://localhost:9001 | Konsole des Objektspeichers |
+| http://localhost:9001/rustfs/console/ | Konsole des Objektspeichers |
+
+Dieselben Adressen gelten für die Umgebung in Containern (`make umgebung`), mit der die
+Pipeline prüft. Dort zeigt die Oberfläche den Stand des letzten Baus.
 
 ## Dokumentation
 
@@ -88,7 +105,9 @@ Alle Befehle. Für die Oberfläche braucht es zusätzlich Node.
 ```bash
 make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
 make oberflaeche        # Oberfläche: Linting, Typen, Tests, Bau
-make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, Steuerung, Oberfläche
+make entwicklung        # Objektspeicher, Schnittstelle, Steuerung, Oberfläche als Prozesse, bis Ctrl+C
+make entwicklung-aus    # eine laufende Entwicklung aus einem anderen Terminal anhalten
+make umgebung           # dasselbe in Containern, mit eigener Datenbank auf Port 5433
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
@@ -99,7 +118,9 @@ make umgebung-aus
 uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
 
-Die Pipeline in GitHub Actions ruft dieselben Befehle auf.
+Speicherprüfung, Datenbanktests, Umgebungstests und Sicherung laufen gegen die laufende
+Entwicklung. Gegen die Container: `make UMGEBUNG=docker datenbanktests` und so weiter. Die
+Pipeline in GitHub Actions ruft dieselben Befehle auf, mit den Containern.
 
 ## Simulierter Prüfstand
 
@@ -118,7 +139,15 @@ Messprogramm, das dieselbe Messung in anderer Form schreibt:
 | P3 | DuraLab | Kurznamen, Zähler der Schwingspiele, keine Geschwindigkeit, 2000 Hz |
 
 Kanäle: Kraft als Soll und Ist, Weg, Geschwindigkeit, Temperatur. Im Dateikopf stehen
-Prüfstand, Auftrag, Projekt, Versuch, Prüfling, Nummer des Lastzyklus und Startzeit.
+Prüfstand, Auftrag, Projekt, Versuch, Prüfling, Nummer des Lastzyklus, geplante Zahl der
+Lastzyklen und Startzeit.
+
+**In der Oberfläche.** In der Entwicklung laufen die Prüfstände P1 bis P4 als eigener Dienst
+mit ihren Übergabediensten (`pruefstaende`, Port 9030). Die Seite «Prüfstände» stösst einen
+oder mehrere Lastzyklen an, wahlweise mit Störfall, langsam geschrieben, oder beginnt einen
+neuen Dauerlauf. Die Datei geht den echten Weg: Übergabedienst, Speicher, Eingang,
+Steuerung. Auf «Stand» ist zu sehen, wie sie durch die Stationen läuft. Im Betrieb gibt es
+weder den Dienst noch die Seite.
 
 Störfälle auf Abruf, mit denen Übergabedienst und Plattform umgehen müssen:
 
@@ -128,6 +157,7 @@ uv run daten-erzeugen --stoerfall nachlieferung   # gleicher Name, anderer Inhal
 uv run daten-erzeugen --stoerfall doppelt         # gleicher Name, gleicher Inhalt
 uv run daten-erzeugen --stoerfall unbekannt       # Messprogramm ohne Regel
 uv run daten-erzeugen --stoerfall kanal-fehlt     # Lastzyklus ohne Temperatur
+# nur in der Oberfläche: regelabweichung, der Regler folgt schlecht und reisst die Grenzen
 uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsam schreiben
 ```
 
@@ -140,13 +170,21 @@ spricht nur mit dem Objektspeicher. Ein Durchlauf:
 
 1. **Hochladen.** Nur Dateien mit endgültigem Namen, mit SHA-256. Der Speicher lehnt ab,
    wenn der Inhalt nicht zur Prüfsumme passt. Der Schlüssel folgt Prüfstand und Datum:
-   `rohdaten/P1/2026/03/04/P1-V001_0002.tdms`.
+   `rohdaten/P1/2026/03/04/P1-V001_0002.tdms`. Jede Datei trägt mit, seit wann sie fertig
+   war (`fertig-seit`). Was nicht hochgeht, nennt das Lebenszeichen mit Grund.
 2. **Quittungen abholen.** Die Plattform legt nach dem Verbuchen eine Quittung in den
    Speicher. Der Messrechner braucht so keinen Zugang zur Datenbank.
 3. **Lokal löschen.** Nur was quittiert ist und noch denselben Inhalt hat, nach einer
    Frist von 14 Tagen. Bei Platzmangel weichen die ältesten quittierten Dateien früher.
 4. **Liegen gebliebene `.tmp`-Dateien melden,** nach 24 Stunden ohne Änderung.
-5. **Lebenszeichen** hinterlassen.
+5. **Entscheide des Labors** zu solchen Dateien ausführen.
+6. **Berichten,** was abgeholt, gelöscht oder wieder da ist, unter `berichte/`. Die
+   Plattform verbucht es an den Fassungen. Bis der Bericht im Speicher liegt, bleibt er im
+   Journal.
+7. **Lebenszeichen** hinterlassen, mit freiem Platz, den Dateien, die noch lokal liegen, und
+   dem Lastzyklus, der gerade geschrieben wird. Für ihn liest der Dienst mit: Nach der
+   Vorgabe der Plattform (`vorgaben/<Prüfstand>.json`) rechnet er die Regelgüte über alles
+   bisher Geschriebene, Stück für Stück, ohne die Datei jedes Mal ganz zu lesen.
 
 Ein Journal (SQLite) auf dem Messrechner merkt sich, was übergeben wurde. Daran erkennt
 der Dienst eine doppelte Lieferung (gleiche Prüfsumme, wird übergangen) und eine
@@ -223,7 +261,7 @@ plattform freigeben 1.0.0 --wer "Name"   # Version der Rechenvorschrift freigebe
 plattform neuberechnen                   # geprüfte Dateien mit der neuen Version nachrechnen
 ```
 
-Der Eingang hängt an der Schnittstelle und läuft mit ihr als Container. Verarbeiten,
+Der Eingang hängt an der Schnittstelle und läuft mit ihr. Verarbeiten,
 Abgleich und Neuberechnung stösst die Steuerung an. Die Befehle bleiben für den Fall, dass
 sie steht.
 
@@ -233,7 +271,7 @@ der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
 ### Den Weg von Hand nachvollziehen
 
 ```bash
-make umgebung
+make entwicklung           # in einem eigenen Terminal, der Rest in einem zweiten
 uv run daten-erzeugen --bis 2 --stoerfall unbekannt --stoerfall abbruch
 for p in P1 P2 P3 P4; do   # je Messrechner ein Übergabedienst
   sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
@@ -250,7 +288,7 @@ Was dabei entstanden ist:
 
 | Wo | Was zu sehen ist |
 |----|------------------|
-| http://localhost:9001 (Zugang in `infra/lokal.env`) | Messdateien mit Fassungen, Quittungen, Vorschauen, Lebenszeichen |
+| http://localhost:9001 (Zugang in `infra/lokal.env`) | Messdateien mit Fassungen, Quittungen, Vorschauen, Lebenszeichen, Berichte |
 | `buch.datei`, `buch.fassung` | jede Datei mit Status, Grund der Quarantäne, Prüfsumme je Fassung |
 | `buch.ereignis` | jede Statusänderung mit Zeit, Grund und Auslöser |
 | `buch.abgleich` | jeder Lauf des Abgleichs mit dem, was er gefunden hat |
@@ -286,8 +324,8 @@ warten als «eingegangen».
 - **Höchstens vier Läufe gleichzeitig,** der Rest wartet in der Reihe.
 
 Dagster hält Läufe und Protokolle in einer eigenen Datenbank, getrennt von der
-Buchführung. In der lokalen Umgebung laufen Oberfläche und Hintergrunddienst in einem
-Container, im Betrieb wären es zwei.
+Buchführung. Lokal laufen Oberfläche und Hintergrunddienst zusammen (`dagster dev`), im
+Betrieb wären es zwei getrennte Dienste.
 
 ## Schnittstelle
 
@@ -484,13 +522,14 @@ SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make sp
 | Python 3.14 | uv, numpy, npTDMS, SQLAlchemy 2, Alembic, psycopg 3, boto3, FastAPI, Dagster |
 | Prüfen | ruff, mypy (strict), vulture, import-linter, pytest, pip-audit |
 | Oberfläche | React 19, TypeScript, Vite, Tailwind, `@eifi1/ui-kit`, vitest, oxlint |
-| Lokale Umgebung | Docker Compose, PostgreSQL 17, RustFS, nginx |
+| Lokale Entwicklung | Prozesse mit Neuladen (uvicorn, Vite), PostgreSQL 17, RustFS |
+| Umgebung in Containern | Docker Compose, PostgreSQL 17, RustFS, nginx |
 | Pipeline | GitHub Actions, ruft dieselben `make`-Befehle auf wie lokal |
 
 | Tests | Anzahl | Brauchen |
 |-------|--------|----------|
-| `make pruefen` | 150 | nichts |
+| `make pruefen` | 157 | nichts |
 | `make oberflaeche` | 34 | Node |
-| `make speicherpruefung` | 7 | die lokale Umgebung |
-| `make datenbanktests` | 15 | die lokale Umgebung |
-| `make umgebungstests` | 55 | die lokale Umgebung |
+| `make speicherpruefung` | 7 | die laufende Entwicklung oder Umgebung |
+| `make datenbanktests` | 15 | die laufende Entwicklung oder Umgebung |
+| `make umgebungstests` | 55 | die laufende Entwicklung oder Umgebung |

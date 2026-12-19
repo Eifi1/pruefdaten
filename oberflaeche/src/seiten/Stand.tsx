@@ -3,10 +3,11 @@ import {
   Button,
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   Chip,
-  StatTile,
+  ProcessSteps,
   StatusDot,
   Table,
   TableBody,
@@ -21,39 +22,41 @@ import type { Schemas } from "../api/client";
 import { ganz, groesse, vor, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { kontakt } from "../teile/kontakt";
+import { LaufendeProfile } from "../teile/Profillauf";
 import { Seite } from "../teile/Seite";
+import { stationen } from "../teile/stationen";
 import { Verweis } from "../teile/Verweis";
 
 type StandDaten = Schemas["Stand"];
 
-function Kacheln({ s }: { s: StandDaten }) {
+function WegDerDateien({ s }: { s: StandDaten }) {
+  const steps = stationen(s).map((st) => ({
+    key: st.key,
+    label: st.label,
+    state: st.state,
+    time: st.time,
+    detail: (
+      <>
+        {st.hinweise.map((h, i) => (
+          <span key={i} className="block">
+            {h.verweis ? <Verweis zu={h.verweis}>{h.text}</Verweis> : h.text}
+          </span>
+        ))}
+      </>
+    ),
+  }));
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-      <StatTile label="Geprüft" value={ganz(s.dateien.geprueft ?? 0)} tone="success" />
-      <StatTile
-        label="Rückstau"
-        value={ganz(s.rueckstau)}
-        tone={s.rueckstau > 0 ? "info" : "neutral"}
-        description="eingegangen, noch nicht ausgewertet"
-      />
-      <StatTile
-        label="Quarantäne"
-        value={ganz(s.dateien.quarantaene ?? 0)}
-        tone={(s.dateien.quarantaene ?? 0) > 0 ? "warning" : "neutral"}
-      />
-      <StatTile
-        label="Fehlgeschlagen"
-        value={ganz(s.fehlgeschlagen.length)}
-        tone={s.fehlgeschlagen.length > 0 ? "danger" : "neutral"}
-        description="technischer Fehler beim Auswerten"
-      />
-      <StatTile
-        label="Fehlt im Speicher"
-        value={ganz(s.mit_loeschvermerk)}
-        tone={s.mit_loeschvermerk > 0 ? "danger" : "neutral"}
-      />
-      <StatTile label="Belegter Speicher" value={groesse(s.belegt_byte)} description="alle Fassungen" />
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2">Weg der Messdateien</CardTitle>
+        <CardDescription>
+          Wie viele Dateien an jeder Station angekommen sind. Ein Verweis zeigt die betroffenen in der Liste.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ProcessSteps aria-label="Weg der Messdateien" steps={steps} />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -65,12 +68,16 @@ function Messrechner({ s }: { s: StandDaten }) {
         <CardTitle as="h2">Messrechner</CardTitle>
       </CardHeader>
       <CardContent>
-        <Table density="compact" aria-label="Letzter Kontakt je Messrechner">
+        <Table density="compact" aria-label="Stand der Messrechner">
           <TableHead>
             <TableRow>
               <TableHeaderCell>Prüfstand</TableHeaderCell>
               <TableHeaderCell>Letzter Kontakt</TableHeaderCell>
+              <TableHeaderCell numeric>Geht nicht hoch</TableHeaderCell>
+              <TableHeaderCell numeric>Auf dem Messrechner</TableHeaderCell>
               <TableHeaderCell numeric>Wartet auf Quittung</TableHeaderCell>
+              <TableHeaderCell numeric>Lokal gelöscht</TableHeaderCell>
+              <TableHeaderCell numeric>Freier Platz</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody empty="Noch kein Messrechner hat sich gemeldet.">
@@ -81,7 +88,11 @@ function Messrechner({ s }: { s: StandDaten }) {
                   <StatusDot status={kontakt(m.letzter_kontakt, jetzt)} label={vor(m.letzter_kontakt, jetzt)} />
                   <span className="ms-2 text-muted">{m.letzter_kontakt ? zeit(m.letzter_kontakt) : ""}</span>
                 </TableCell>
+                <TableCell numeric>{ganz(m.wartet_auf_hochladen)}</TableCell>
+                <TableCell numeric>{ganz(m.lokal_vorhanden)}</TableCell>
                 <TableCell numeric>{ganz(m.wartet_auf_quittung)}</TableCell>
+                <TableCell numeric>{ganz(m.lokal_geloescht)}</TableCell>
+                <TableCell numeric>{m.freier_platz_byte === null ? "–" : groesse(m.freier_platz_byte)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -105,7 +116,11 @@ function Abgleich({ s }: { s: StandDaten }) {
           <p className="text-sm">
             Zuletzt {vor(lauf.zeit, new Date(s.zeit))} durch {lauf.wer} ({zeit(lauf.zeit)}):{" "}
             {ganz(lauf.nachverbucht)} nachverbucht, {ganz(lauf.nachquittiert)} nachquittiert,{" "}
-            {ganz(lauf.fehlt_im_speicher)} fehlen im Speicher, {ganz(lauf.wieder_da)} wieder da.
+            {ganz(lauf.fehlt_im_speicher)} fehlen im Speicher, {ganz(lauf.wieder_da)} wieder da
+            {lauf.schluessel.berichte?.length
+              ? `, ${ganz(lauf.schluessel.berichte.length)} Berichte der Messrechner nachgeholt`
+              : ""}
+            .
           </p>
         ) : (
           <p className="text-sm text-muted">Noch kein Abgleich gelaufen.</p>
@@ -213,6 +228,46 @@ function Meldungen({ s }: { s: StandDaten }) {
 }
 
 const ENTSCHEID: Record<string, string> = { uebergeben: "als abgebrochen übergeben", verwerfen: "verwerfen" };
+
+function NichtHochgeladen({ s }: { s: StandDaten }) {
+  const wartend = s.messrechner.flatMap((m) => m.wartend.map((w) => ({ ...w, pruefstand: m.pruefstand })));
+  if (wartend.length === 0) return null;
+  return (
+    <Card tone="warning">
+      <CardHeader>
+        <CardTitle as="h2">Fertige Dateien, die nicht hochgehen</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="mb-3 text-sm">
+          Der Übergabedienst versucht es bei jedem Durchlauf wieder. Der Grund steht dabei, die ältesten
+          zuerst.
+        </p>
+        <Table density="compact" aria-label="Fertige Dateien, die nicht hochgehen">
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Prüfstand</TableHeaderCell>
+              <TableHeaderCell>Datei</TableHeaderCell>
+              <TableHeaderCell numeric>Grösse</TableHeaderCell>
+              <TableHeaderCell>Fertig seit</TableHeaderCell>
+              <TableHeaderCell>Grund</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {wartend.map((w) => (
+              <TableRow key={`${w.pruefstand}/${w.datei}`}>
+                <TableCell>{w.pruefstand}</TableCell>
+                <TableCell>{w.datei}</TableCell>
+                <TableCell numeric>{groesse(w.groesse_byte)}</TableCell>
+                <TableCell>{zeit(w.fertig_seit)}</TableCell>
+                <TableCell>{w.fehler}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
 
 function LiegenGeblieben({ s }: { s: StandDaten }) {
   const rolle = useRolle("pruefen");
@@ -327,14 +382,14 @@ export function Stand() {
         {(s) => (
           <>
             <Hinweise s={s} />
-            <Kacheln s={s} />
+            <WegDerDateien s={s} />
+            <LaufendeProfile laeufe={s.profillaeufe} zeit={s.zeit} />
             <Meldungen s={s} />
+            <NichtHochgeladen s={s} />
             <LiegenGeblieben s={s} />
             <Fehlgeschlagen s={s} />
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Messrechner s={s} />
-              <Abgleich s={s} />
-            </div>
+            <Messrechner s={s} />
+            <Abgleich s={s} />
           </>
         )}
       </Geladen>

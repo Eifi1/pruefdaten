@@ -15,6 +15,7 @@ from pruefdaten_datenbank.modelle import (
     FaktKennwertKanal,
     FaktKollektiv,
     Pruefstand,
+    Untersuchung,
     Versuch,
 )
 from pruefdaten_fachlogik import VERSION
@@ -323,3 +324,89 @@ def test_technischer_fehler_laesst_die_datei_wartend(
     assert offene(sitzungen) == [erste, zweite]  # nicht in Quarantäne: Der nächste Lauf versucht es
 
     assert verarbeite_alle(sitzungen, speicher, offene(sitzungen)).geprueft == [erste, zweite]
+
+
+# --- Jeder Lauf steht in buch.untersuchung ------------------------------------------------
+
+
+def laeufe(sitzungen: Sitzungen, datei_id: int) -> list[Untersuchung]:
+    with sitzungen() as sitzung:
+        return list(
+            sitzung.scalars(
+                select(Untersuchung)
+                .where(Untersuchung.datei_id == datei_id)
+                .order_by(Untersuchung.id)
+            )
+        )
+
+
+def test_ein_gelungener_lauf_traegt_jeden_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+
+    verarbeite(sitzungen, speicher, nummer)
+
+    (lauf,) = laeufe(sitzungen, nummer)
+    assert (lauf.fassung, lauf.version, lauf.ergebnis, lauf.schritt) == (
+        1,
+        VERSION,
+        "geprueft",
+        None,
+    )
+    zeiten = [
+        lauf.begonnen_am,
+        lauf.geladen_am,
+        lauf.erkannt_am,
+        lauf.vereinheitlicht_am,
+        lauf.gerechnet_am,
+        lauf.beendet_am,
+    ]
+    assert all(zeiten)
+    assert zeiten == sorted(zeiten)  # type: ignore[type-var]
+
+
+def test_ein_lauf_in_die_quarantaene_nennt_den_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1, unter="rohdaten/P7/2026/03/04/P1-V001_0001.tdms")
+
+    verarbeite(sitzungen, speicher, nummer)
+
+    (lauf,) = laeufe(sitzungen, nummer)
+    assert (lauf.ergebnis, lauf.schritt, lauf.erkannt_am) == ("quarantaene", "erkennen", None)
+    assert lauf.grund is not None
+    assert lauf.grund.startswith("Prüfstand im Schlüssel (P7)")
+
+
+def test_ein_technischer_fehler_nennt_den_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+    gestoert = Gestoert(speicher.s3.meta.endpoint_url, bucket, "unbenutzt", "unbenutzt")
+
+    verarbeite_alle(sitzungen, gestoert, [nummer])
+    verarbeite_alle(sitzungen, speicher, [nummer])
+
+    fehler, gelungen = laeufe(sitzungen, nummer)
+    assert (fehler.ergebnis, fehler.schritt, fehler.geladen_am) == ("fehler", "laden", None)
+    assert fehler.grund == "ConnectionError: Speicher nicht erreichbar"
+    assert fehler.beendet_am is not None
+    assert gelungen.ergebnis == "geprueft"
+
+
+def test_ein_ueberholter_lauf_steht_mit_seinem_ergebnis(
+    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+    langsam = MitNachlieferung(speicher.s3.meta.endpoint_url, bucket, "unbenutzt", "unbenutzt")
+    langsam.s3 = speicher.s3
+    langsam.nachlieferung = lambda: liefere(P1, 1, variante=1)
+
+    verarbeite(sitzungen, langsam, nummer)
+    verarbeite(sitzungen, langsam, nummer)
+
+    assert [(lauf.fassung, lauf.ergebnis) for lauf in laeufe(sitzungen, nummer)] == [
+        (1, "ueberholt"),
+        (2, "geprueft"),
+    ]

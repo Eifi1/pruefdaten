@@ -72,9 +72,9 @@ export async function hole<T>(weg: string, angaben?: Angaben, mit?: string): Pro
   return (await (await frage(adresse(weg, angaben), {}, mit)).json()) as T;
 }
 
-export async function sende<T>(weg: string, inhalt?: unknown): Promise<T> {
+export async function sende<T>(weg: string, inhalt?: unknown, art: "POST" | "PATCH" | "PUT" | "DELETE" = "POST"): Promise<T> {
   const antwort = await frage(weg, {
-    method: "POST",
+    method: art,
     headers: { "Content-Type": "application/json" },
     body: inhalt === undefined ? undefined : JSON.stringify(inhalt),
   });

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Ich(BaseModel):
@@ -12,6 +12,42 @@ class Ich(BaseModel):
 
 
 # --- Dateien -----------------------------------------------------------------------------
+
+
+class UntersuchungAus(BaseModel):
+    """Ein Lauf der Untersuchung. Ohne Ende läuft er noch."""
+
+    fassung: int
+    version: str
+    begonnen_am: datetime
+    geladen_am: datetime | None
+    erkannt_am: datetime | None
+    vereinheitlicht_am: datetime | None
+    gerechnet_am: datetime | None
+    beendet_am: datetime | None
+    ergebnis: str | None  # geprueft, quarantaene, abgebrochen, ueberholt, fehler
+    schritt: str | None  # wo er anhielt: laden, erkennen, vereinheitlichen, rechnen, schreiben
+    grund: str | None
+
+
+class Weg(BaseModel):
+    """Woraus die Oberfläche den Weg der gültigen Fassung zeichnet. Leer, was noch nicht war."""
+
+    fertig_am: datetime | None  # seit dann lag die Datei fertig auf dem Messrechner
+    quittiert_am: datetime | None  # seit dann liegt die Quittung für den Messrechner bereit
+    untersuchung: UntersuchungAus | None  # der jüngste Lauf für die gültige Fassung
+    gerechnet_am: datetime | None  # die jüngste Rechnung
+    gerechnet_mit: str | None  # Version der Rechenvorschrift
+    sichtbar_seit: datetime | None  # seit dann sieht das Labor Kennwerte dieser Datei
+    freigegeben_mit: str | None
+    freigegeben_von: str | None
+    # Was der Übergabedienst berichtet hat
+    abgeholt_am: datetime | None
+    lokal_geloescht_am: datetime | None
+    lokal_geloescht_grund: str | None  # frist oder platzmangel, leer wenn unbekannt
+    # Aus dem jüngsten Lebenszeichen des Messrechners
+    letzter_kontakt: datetime | None
+    aufbewahrung_tage: float | None  # so lange bleibt eine abgeholte Datei lokal
 
 
 class Dateizeile(BaseModel):
@@ -30,6 +66,7 @@ class Dateizeile(BaseModel):
     eingegangen_am: datetime
     fassungen: int
     groesse_byte: int  # der gültigen Fassung
+    weg: Weg
 
 
 class Dateiliste(BaseModel):
@@ -42,9 +79,13 @@ class FassungAus(BaseModel):
     sha256: str
     groesse_byte: int
     eingegangen_am: datetime
+    fertig_am: datetime | None  # seit dann lag sie fertig auf dem Messrechner
+    hochgeladen_am: datetime | None  # wann der Speicher sie bekam
     speicher_fassung: str
     gueltig: bool
     quittiert: bool  # die Quittung für den Messrechner liegt im Speicher
+    abgeholt_am: datetime | None  # hat der Messrechner berichtet
+    lokal_geloescht_am: datetime | None
     vorschau: bool
     versionen: list[str]  # Rechenvorschriften, mit denen diese Fassung gerechnet ist
 
@@ -63,6 +104,29 @@ class VersuchKurz(BaseModel):
     auftrag: str | None
     projekt: str | None
     pruefling: str | None
+    lastzyklen_geplant: int | None
+
+
+class Stammdaten(BaseModel):
+    """Was sich an einem Versuch berichtigen lässt. Nur genannte Felder ändern sich."""
+
+    auftrag: str | None = Field(None, max_length=50)
+    projekt: str | None = Field(None, max_length=50)
+    pruefling: str | None = Field(None, max_length=50)
+    lastzyklen_geplant: int | None = Field(None, ge=1, le=1_000_000)
+
+
+class AenderungAus(BaseModel):
+    zeit: datetime
+    wer: str
+    feld: str
+    alt: str | None
+    neu: str | None
+
+
+class GrenzeEin(BaseModel):
+    r2_mindestens: float = Field(ge=0, le=1)
+    abweichung_hoechstens: float = Field(gt=0, le=1)  # Anteil der Soll-Amplitude
 
 
 class Dateidetail(Dateizeile):
@@ -71,8 +135,10 @@ class Dateidetail(Dateizeile):
     fehlversuche: int
     geloescht_am: datetime | None
     versuch_daten: VersuchKurz | None
+    zurueckholbar: bool  # fehlt im Speicher, aber die Fassungen liegen noch unter einem Vermerk
     fassungen_liste: list[FassungAus]
     ereignisse: list[EreignisAus]
+    untersuchungen: list[UntersuchungAus]  # alle Läufe, der älteste zuerst
 
 
 # --- Kennwerte ---------------------------------------------------------------------------
@@ -216,6 +282,10 @@ class Rechenvorschriften(BaseModel):
     versionen: list[Rechenvorschrift]
 
 
+class Angestossen(BaseModel):
+    dateien: list[int]  # die neu angestossenen Dateien
+
+
 class Freigabe(BaseModel):
     bemerkung: str | None = None
 
@@ -223,10 +293,46 @@ class Freigabe(BaseModel):
 # --- Stand -------------------------------------------------------------------------------
 
 
+class Wartend(BaseModel):
+    """Eine fertige Datei, die der Übergabedienst nicht hochladen konnte."""
+
+    datei: str
+    fertig_seit: datetime
+    groesse_byte: int
+    fehler: str
+
+
+class LaufendeRegelguete(BaseModel):
+    """Die Regelgüte über alles bisher Geschriebene, vom Übergabedienst mitgelesen."""
+
+    regelkreis: str
+    r2: float | None
+    abweichung_anteil: float | None
+    werte: int
+
+
+class Laufend(BaseModel):
+    """Eine vorläufige Datei, die das Messprogramm gerade schreibt."""
+
+    datei: str
+    groesse_byte: int
+    geaendert: datetime
+    regelguete: list[LaufendeRegelguete] = []  # leer ohne Vorgabe der Plattform
+
+
 class Messrechner(BaseModel):
     pruefstand: str
+    # Aus dem jüngsten Lebenszeichen, leer ohne eines
     letzter_kontakt: datetime | None
+    laufend: list[Laufend]
+    wartet_auf_hochladen: int | None
+    wartend: list[Wartend]  # die ältesten, höchstens 20
     wartet_auf_quittung: int | None
+    lokal_vorhanden: int | None  # übergeben und noch auf dem Messrechner
+    freier_platz_byte: int | None
+    aufbewahrung_tage: float | None
+    # Aus der Buchführung: gültige Fassungen, die der Messrechner gelöscht hat
+    lokal_geloescht: int
 
 
 class LiegenGeblieben(BaseModel):
@@ -293,6 +399,81 @@ class AbgleichAus(BaseModel):
     schluessel: dict[str, list[str]]
 
 
+class Aenderung(BaseModel):
+    """Eine Änderung der Buchführung, gemeldet über /api/aenderungen."""
+
+    tabelle: str
+
+
+# --- Profillaufüberwachung -----------------------------------------------------------------
+
+
+class Grenze(BaseModel):
+    regelkreis: str
+    r2_mindestens: float
+    abweichung_hoechstens: float  # Anteil der Soll-Amplitude
+    eigen: bool = False  # für diesen Versuch gesetzt, sonst die übliche aus dem Verzeichnis
+
+
+class Ueberschreitung(BaseModel):
+    """Ein Lastzyklus, dessen Regelgüte eine Grenze verletzt."""
+
+    datei_id: int
+    lastzyklus: int | None
+    regelkreis: str
+    r2: float | None
+    abweichung_anteil: float | None  # grösste Abweichung durch Soll-Amplitude
+    text: str
+
+
+class LaufenderLastzyklus(Laufend):
+    anteil: float | None  # geschätzt aus der Grösse der fertigen Lastzyklen
+    verletzt: str | None  # was an der Regelgüte bis jetzt eine Grenze reisst
+
+
+class Profillauf(BaseModel):
+    """Wie ein Dauerlauf steht: läuft, stockt, beendet oder ruht."""
+
+    versuch_id: int
+    versuch: str
+    pruefstand: str
+    zustand: Literal["laeuft", "stockt", "beendet", "ruht"]
+    seit: datetime | None  # letztes Lebenszeichen des Laufs: Start oder Schreiben
+    lastzyklen: int  # angekommen
+    letzter_lastzyklus: int | None
+    lastzyklen_geplant: int | None
+    erster_start: datetime | None
+    letzter_start: datetime | None
+    takt_s: float | None  # üblicher Abstand zweier Lastzyklen
+    voraussichtliches_ende: datetime | None
+    laufend: LaufenderLastzyklus | None
+    ueberschreitungen: int
+    juengste_ueberschreitungen: list[Ueberschreitung]  # die jüngsten zuerst, höchstens 20
+    grenzen: list[Grenze]  # die für diesen Versuch gelten
+
+
+class Profillaeufe(BaseModel):
+    grenzen: list[Grenze]
+    laeufe: list[Profillauf]
+
+
+class StandWeg(BaseModel):
+    """Wie viele Messdateien an jeder Station des Wegs angekommen sind. Ohne Löschvermerk,
+    soweit nicht anders gesagt; je Datei zählt die gültige Fassung."""
+
+    im_speicher: int
+    mehrere_fassungen: int  # mit Nachlieferung
+    quittiert: int  # die Quittung liegt im Speicher
+    erkannt: int  # einem Versuch zugeordnet
+    messprogramme: int  # so viele verschiedene sind erkannt
+    gerechnet: int  # mit Kennwerten
+    in_untersuchung: int  # gerade jetzt
+    sichtbar: int  # Kennwerte einer freigegebenen Version
+    freigegeben_seit: datetime | None  # die installierte Version
+    abgeholt: int  # Quittung abgeholt, sagt der Messrechner
+    lokal_geloescht: int
+
+
 class Stand(BaseModel):
     zeit: datetime
     dateien: dict[str, int]  # je Status
@@ -307,6 +488,8 @@ class Stand(BaseModel):
     installierte_version: str
     version_freigegeben: bool
     nicht_nachgerechnet: int
+    weg: StandWeg
+    profillaeufe: list[Profillauf]  # die laufen oder stocken
 
 
 # --- Regeln ------------------------------------------------------------------------------
