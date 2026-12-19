@@ -2,8 +2,8 @@ import {
   Button,
   Card,
   CardContent,
+  MultiSelect,
   SearchField,
-  Select,
   Table,
   TableBody,
   TableCell,
@@ -24,31 +24,31 @@ import { WegPunkte } from "../teile/Weg";
 
 const JE_SEITE = 50;
 const STATUSWAHL = [
-  ["", "alle"],
-  ["eingegangen", "eingegangen"],
-  ["geprueft", "geprüft"],
-  ["quarantaene", "Quarantäne"],
-  ["abgebrochen", "abgebrochen"],
-  ["fehlgeschlagen", "mit Fehler"],
-  ["geloescht", "fehlt im Speicher"],
-] as const;
+  { value: "eingegangen", label: "eingegangen" },
+  { value: "geprueft", label: "geprüft" },
+  { value: "quarantaene", label: "Quarantäne" },
+  { value: "abgebrochen", label: "abgebrochen" },
+  { value: "fehlgeschlagen", label: "mit Fehler" },
+  { value: "geloescht", label: "fehlt im Speicher" },
+];
 
 export function Dateien() {
   // Die Filter stehen in der Adresse: Eine gefilterte Liste lässt sich weitergeben
   const [suche, setSuche] = useSearchParams();
   const filter = {
-    status: suche.get("status") ?? "",
-    pruefstand: suche.get("pruefstand") ?? "",
+    status: suche.getAll("status"),
+    pruefstand: suche.getAll("pruefstand"),
     versuch_id: suche.get("versuch_id") ?? "",
     suche: suche.get("suche") ?? "",
   };
   const seite = Number(suche.get("seite") ?? "1");
-  const setze = (name: string, wert: string) =>
+  /** Setzt einen Filter. Eine Liste steht als wiederholter Parameter in der Adresse. */
+  const setze = (name: string, wert: string | string[]) =>
     setSuche(
       (vorher) => {
         const neu = new URLSearchParams(vorher);
-        if (wert) neu.set(name, wert);
-        else neu.delete(name);
+        neu.delete(name);
+        for (const einer of Array.isArray(wert) ? wert : [wert]) if (einer) neu.append(name, einer);
         if (name !== "seite") neu.delete("seite");
         return neu;
       },
@@ -67,21 +67,22 @@ export function Dateien() {
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Select label="Status" value={filter.status} onChange={(e) => setze("status", e.target.value)}>
-              {STATUSWAHL.map(([wert, wort]) => (
-                <option key={wert} value={wert}>
-                  {wort}
-                </option>
-              ))}
-            </Select>
-            <Select label="Prüfstand" value={filter.pruefstand} onChange={(e) => setze("pruefstand", e.target.value)}>
-              <option value="">alle</option>
-              {(pruefstaende.data ?? []).map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+            <MultiSelect
+              label="Status"
+              placeholder="alle"
+              itemLabel={(anzahl) => `${anzahl} gewählt`}
+              options={STATUSWAHL}
+              value={filter.status}
+              onChange={(werte) => setze("status", werte)}
+            />
+            <MultiSelect
+              label="Prüfstand"
+              placeholder="alle"
+              itemLabel={(anzahl) => `${anzahl} gewählt`}
+              options={(pruefstaende.data ?? []).map((p) => ({ value: p.name, label: p.name }))}
+              value={filter.pruefstand}
+              onChange={(werte) => setze("pruefstand", werte)}
+            />
             <div className="sm:col-span-2 sm:self-end">
               <SearchField
                 aria-label="Im Schlüssel suchen"

@@ -5,7 +5,7 @@
 // Bricht er ab, fragen sie wieder so oft wie vorher.
 import { type EventStreamState, type StreamEvent, useEventStream } from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { kennwort, meldeAb } from "./client";
 
@@ -62,26 +62,62 @@ export function abstandMs(alleSekunden: number | undefined, live: boolean): numb
   return (live ? Math.max(alleSekunden, NETZ_SEKUNDEN) : alleSekunden) * 1000;
 }
 
+/** Lebenszeichen kommen von jedem Messrechner bei jedem Durchlauf, in der Entwicklung alle
+ *  paar Sekunden. Sie lösen darum höchstens so oft ein Neulesen aus, mit dem jüngsten Stand. */
+export const SPEICHER_BUENDELN_MS = 5000;
+
+type Uhr = { setze: (tun: () => void, ms: number) => unknown; loesche: (zeitgeber: unknown) => void };
+const ECHTE_UHR: Uhr = {
+  setze: (tun, ms) => setTimeout(tun, ms),
+  loesche: (zeitgeber) => clearTimeout(zeitgeber as ReturnType<typeof setTimeout>),
+};
+
+/**
+ * Bündelt Meldungen zu Neulesen: Änderungen der Buchführung nach BUENDELN_MS, Meldungen
+ * aus dem Speicher höchstens alle SPEICHER_BUENDELN_MS. Ein Neulesen von allem nimmt ein
+ * ausstehendes aus dem Speicher mit.
+ */
+export function buendler(lies: (nurSpeicher: boolean) => void, uhr: Uhr = ECHTE_UHR) {
+  let alles: unknown;
+  let speicher: unknown;
+  return {
+    melde(nurSpeicher: boolean): void {
+      if (nurSpeicher) {
+        if (alles !== undefined || speicher !== undefined) return;
+        speicher = uhr.setze(() => {
+          speicher = undefined;
+          lies(true);
+        }, SPEICHER_BUENDELN_MS);
+        return;
+      }
+      if (alles !== undefined) return;
+      alles = uhr.setze(() => {
+        alles = undefined;
+        if (speicher !== undefined) uhr.loesche(speicher);
+        speicher = undefined;
+        lies(false);
+      }, BUENDELN_MS);
+    },
+    schliesse(): void {
+      for (const zeitgeber of [alles, speicher]) if (zeitgeber !== undefined) uhr.loesche(zeitgeber);
+      alles = speicher = undefined;
+    },
+  };
+}
+
 /** Hält den Strom offen, solange jemand angemeldet ist. Einmal im Rahmen der Anwendung. */
 export function useLiveAktualisierung(): LiveZustand {
   const zwischenspeicher = useQueryClient();
-  const gebuendelt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Was seit dem letzten Neulesen gemeldet wurde: «alles» oder nur Dinge aus dem Speicher
-  const gemeldet = useRef<"alles" | "speicher" | undefined>(undefined);
+  const [buendel] = useState(() =>
+    buendler((nurSpeicher) => {
+      void zwischenspeicher.invalidateQueries(
+        nurSpeicher ? { predicate: (q) => zeigtSpeicher(q.queryKey[0]) } : undefined,
+      );
+    }),
+  );
 
   const neuLesen = (event: StreamEvent) => {
-    const nurSpeicher = event.event === "aenderung" && AUS_DEM_SPEICHER.has(tabelle(event.data) ?? "");
-    if (!nurSpeicher || gemeldet.current === undefined) gemeldet.current = nurSpeicher ? "speicher" : "alles";
-    if (gebuendelt.current !== undefined) return;
-    gebuendelt.current = setTimeout(() => {
-      const was = gemeldet.current;
-      gebuendelt.current = undefined;
-      gemeldet.current = undefined;
-      void zwischenspeicher.invalidateQueries(
-        was === "speicher" ? { predicate: (q) => zeigtSpeicher(q.queryKey[0]) } : undefined,
-      );
-    }, BUENDELN_MS);
+    buendel.melde(event.event === "aenderung" && AUS_DEM_SPEICHER.has(tabelle(event.data) ?? ""));
   };
 
   // «bereit» kommt nach jedem Verbinden: Was davor geschah, hat die Oberfläche nicht gehört.
@@ -101,10 +137,10 @@ export function useLiveAktualisierung(): LiveZustand {
   }, [stand]);
   useEffect(
     () => () => {
-      clearTimeout(gebuendelt.current);
+      buendel.schliesse();
       setzeZustand("disconnected");
     },
-    [],
+    [buendel],
   );
 
   return stand;

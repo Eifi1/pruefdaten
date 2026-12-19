@@ -52,3 +52,9 @@ it("lässt bei einem falschen Kennwort an der Anmeldung die Sitzung in Ruhe", as
 
   expect(kennwort()).toBe("noch-gueltig-0000000");
 });
+
+it("schreibt eine Liste als wiederholten Parameter und lässt Leeres weg", () => {
+  expect(adresse("/api/dateien", { status: ["geprueft", "quarantaene"], pruefstand: [], suche: "", seite: 2 })).toBe(
+    "/api/dateien?status=geprueft&status=quarantaene&seite=2",
+  );
+});

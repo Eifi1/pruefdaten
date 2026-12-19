@@ -35,12 +35,16 @@ export class Fehlantwort extends Error {
   }
 }
 
-type Angaben = Record<string, string | number | boolean | null | undefined>;
+type Einzelwert = string | number | boolean | null | undefined;
+/** Eine Liste wird zu wiederholten Parametern: status=a&status=b. */
+export type Angaben = Record<string, Einzelwert | readonly Einzelwert[]>;
 
 export function adresse(weg: string, angaben: Angaben = {}): string {
   const suche = new URLSearchParams();
-  for (const [name, wert] of Object.entries(angaben)) {
-    if (wert !== null && wert !== undefined && wert !== "") suche.set(name, String(wert));
+  for (const [name, werte] of Object.entries(angaben)) {
+    for (const wert of Array.isArray(werte) ? werte : [werte]) {
+      if (wert !== null && wert !== undefined && wert !== "") suche.append(name, String(wert));
+    }
   }
   const text = suche.toString();
   return text ? `${weg}?${text}` : weg;

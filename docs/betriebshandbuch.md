@@ -216,3 +216,11 @@ Fachliche Meldungen (Quarantäne, liegen gebliebene Messungen) gehören nicht in
 Das Projekt ist ein Übungsprojekt. Für einen Betrieb fehlen: die Anmeldung über ein
 Firmenkonto, die Zustellung von Meldungen per E-Mail, der Übergabedienst als
 Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
+
+**Lebenszeichen und Sperrfrist.** Der Bucket führt Fassungen, und jeder Durchlauf eines
+Übergabedienstes überschreibt sein Lebenszeichen. Alte Fassungen darunter löscht eine Regel
+des Speichers nach einem Tag (`infra/einrichten.py`). Ohne sie wüchse der Speicher still, und
+RustFS würde mit jeder Fassung langsamer (gemessen: Schreiben 17 ms bei 100 Fassungen eines
+Objekts, 80 ms bei 10'000). Bekommen die Messdateien einmal eine Sperrfrist für den ganzen
+Bucket, gilt sie auch für die Lebenszeichen, und die Regel kann nicht mehr aufräumen. Vorher
+gehören Lebenszeichen, Meldungen und Vorgaben in einen eigenen Bucket ohne Fassungen.

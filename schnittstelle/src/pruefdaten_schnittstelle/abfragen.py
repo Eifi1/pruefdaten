@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, func, select, text
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
@@ -180,22 +180,27 @@ def dateien(
     sitzung: Session,
     speicher: Speicher,
     *,
-    status: str | None,
-    pruefstand: str | None,
+    status: Sequence[str] = (),
+    pruefstand: Sequence[str] = (),
     versuch_id: int | None,
     suche: str | None,
     seite: int,
     je_seite: int,
 ) -> m.Dateiliste:
+    """Mehrere Werte eines Filters gelten mit «oder», verschiedene Filter mit «und»."""
     bedingungen: list[ColumnElement[bool]] = []
-    if status == FEHLGESCHLAGEN:
-        bedingungen += [Datei.fehler.is_not(None), ~Datei.deleted]
-    elif status == "geloescht":
-        bedingungen.append(Datei.deleted.is_(True))
-    elif status:
-        bedingungen.append(Datei.status == status)
+    je_status: list[ColumnElement[bool]] = []
+    for einer in status:
+        if einer == FEHLGESCHLAGEN:
+            je_status.append(and_(Datei.fehler.is_not(None), ~Datei.deleted))
+        elif einer == "geloescht":
+            je_status.append(Datei.deleted.is_(True))
+        else:
+            je_status.append(Datei.status == einer)
+    if je_status:
+        bedingungen.append(or_(*je_status))
     if pruefstand:
-        bedingungen.append(Pruefstand.name == pruefstand)
+        bedingungen.append(Pruefstand.name.in_(pruefstand))
     if versuch_id is not None:
         bedingungen.append(Datei.versuch_id == versuch_id)
     if suche:

@@ -1,10 +1,9 @@
 // Die Abfragen der Seiten. Der Weg ist zugleich der Schlüssel im Zwischenspeicher.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { hole, sende, type Schemas } from "./client";
+import { type Angaben, hole, sende, type Schemas } from "./client";
 import { abstandMs, useLiveZustand } from "./live";
 
-type Angaben = Record<string, string | number | boolean | null | undefined>;
 
 /** Liest einen Weg der Schnittstelle. `alleSekunden` fragt regelmässig neu, solange keine
  *  Live-Aktualisierung steht (siehe live.ts). */

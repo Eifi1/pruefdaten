@@ -145,7 +145,10 @@ Lastzyklen und Startzeit.
 **In der Oberfläche.** In der Entwicklung laufen die Prüfstände P1 bis P4 als eigener Dienst
 mit ihren Übergabediensten (`pruefstaende`, Port 9030). Die Seite «Prüfstände» stösst einen
 oder mehrere Lastzyklen an, wahlweise mit Störfall, langsam geschrieben, oder beginnt einen
-neuen Dauerlauf. Die Datei geht den echten Weg: Übergabedienst, Speicher, Eingang,
+neuen Dauerlauf. Ein Dauerlauf kann bis zu seiner geplanten Länge durchlaufen, mit Pausen
+zwischen den Lastzyklen, und lässt sich nach dem laufenden Lastzyklus anhalten. Ein Störfall
+kann mitten im Lauf beginnen («ab Lastzyklus»), so zeigt die Profillaufüberwachung, wie ein
+guter Lauf kippt. Die Datei geht den echten Weg: Übergabedienst, Speicher, Eingang,
 Steuerung. Auf «Stand» ist zu sehen, wie sie durch die Stationen läuft. Im Betrieb gibt es
 weder den Dienst noch die Seite.
 

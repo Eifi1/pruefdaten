@@ -59,7 +59,9 @@ export interface paths {
         };
         /**
          * Dateien
-         * @description status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».
+         * @description status: Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».
+         *
+         *     status und pruefstand dürfen mehrfach stehen: Dann gilt jeder der Werte.
          */
         get: operations["dateien_api_dateien_get"];
         put?: never;
@@ -1593,8 +1595,8 @@ export interface operations {
     dateien_api_dateien_get: {
         parameters: {
             query?: {
-                status?: string | null;
-                pruefstand?: string | null;
+                status?: string[] | null;
+                pruefstand?: string[] | null;
                 versuch_id?: number | null;
                 suche?: string | null;
                 seite?: number;

@@ -9,7 +9,9 @@ Nur für die Entwicklung: ohne Anmeldung und nur auf 127.0.0.1. Im Betrieb läuf
 Dienst nicht, und die Oberfläche zeigt die Seite dann nicht.
 
   GET  /simulation/            die Prüfstände, ihr Dauerlauf und was sie gerade schreiben
-  POST /simulation/lastzyklus  einen oder mehrere Lastzyklen schreiben lassen
+  POST /simulation/lastzyklus  einen oder mehrere Lastzyklen schreiben lassen, auch einen
+                               ganzen Dauerlauf bis zur geplanten Länge
+  POST /simulation/anhalten    einen laufenden Dauerlauf nach dem laufenden Lastzyklus anhalten
 """
 
 import contextlib
@@ -29,6 +31,7 @@ from typing import Literal
 import numpy as np
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, status
+from nptdms import TdmsFile
 from pydantic import BaseModel, Field
 
 from pruefdaten_agent.dienst import Uebergabe
@@ -38,6 +41,7 @@ from pruefdaten_agent.speicher import S3Speicher
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.modell import Dauerlauf
 from pruefdaten_simulation.schreiber import (
+    FORMEN,
     SEGMENTE,
     VORLAEUFIG,
     dateiname,
@@ -50,7 +54,8 @@ ORDNER = WURZEL / "daten" / "messrechner"
 JOURNALE = WURZEL / "daten" / "journal"
 PORT = 9030
 PAUSE_S = 5.0  # zwischen zwei Durchläufen eines Übergabedienstes
-GEPLANT = 20  # Lastzyklen eines neuen Dauerlaufs
+GEPLANT = 20  # Lastzyklen eines neuen Dauerlaufs, wenn nichts anderes verlangt ist
+HOECHSTENS = 1000  # Lastzyklen in einem Auftrag
 
 log = logging.getLogger("pruefstaende")
 
@@ -75,9 +80,17 @@ _NAME = re.compile(r"^(?P<versuch>.+-V(?P<nummer>\d{3}))_(?P<nr>\d{4})\.tdms$")
 class Auftrag(BaseModel):
     pruefstand: str
     stoerfall: Stoerfall = "normal"
-    anzahl: int = Field(1, ge=1, le=GEPLANT)
+    stoerfall_ab: int | None = Field(None, ge=1)  # erst ab diesem Lastzyklus, sonst alle
+    anzahl: int = Field(1, ge=1, le=HOECHSTENS)
+    bis_zum_ende: bool = False  # statt anzahl: alle Lastzyklen bis zur geplanten Länge
     sekunden: float = Field(20.0, ge=0, le=600)  # so lange schreibt er an einem Lastzyklus
+    pause_s: float = Field(10.0, ge=0, le=3600)  # zwischen zwei Lastzyklen
     neuer_dauerlauf: bool = False
+    lastzyklen_geplant: int = Field(GEPLANT, ge=1, le=HOECHSTENS)  # für einen neuen Dauerlauf
+
+
+class Anhalten(BaseModel):
+    pruefstand: str
 
 
 class Angestossen(BaseModel):
@@ -93,6 +106,8 @@ class PruefstandAus(BaseModel):
     letzter_lastzyklus: int | None
     lastzyklen_geplant: int | None
     schreibt: str | None  # die Datei, die er gerade schreibt
+    laeuft_bis: int | None  # ein Dauerlauf läuft bis zu diesem Lastzyklus
+    haelt_an: bool  # hält nach dem laufenden Lastzyklus an
     stoerfaelle: list[str]
 
 
@@ -106,7 +121,9 @@ class Pruefstand:
     name: str
     vorlage: Dauerlauf | None  # ohne: nur fremde Dateien
     schreibt: str | None = None
+    laeuft_bis: int | None = None
     sperre: threading.Lock = dataclasses.field(default_factory=threading.Lock)
+    halt: threading.Event = dataclasses.field(default_factory=threading.Event)
 
     @property
     def ordner(self) -> Path:
@@ -135,13 +152,24 @@ class Pruefstand:
         versuch = juengster["versuch"]
         return versuch, max(int(m["nr"]) for m in bisher if m["versuch"] == versuch)
 
-    def dauerlauf(self, versuch: str, nr: int) -> Dauerlauf:
+    def geplant(self, versuch: str | None) -> int:
+        """Die geplante Länge des Dauerlaufs, aus dem Dateikopf seines jüngsten Lastzyklus."""
+        if self.vorlage is None or versuch is None:
+            return GEPLANT
+        eigenschaft = FORMEN[self.vorlage.programm].stammdaten["lastzyklen_geplant"]
+        dateien = sorted(self.ordner.glob(f"{versuch}_*.tdms"))
+        if dateien:
+            with contextlib.suppress(Exception):
+                return int(TdmsFile.read_metadata(dateien[-1]).properties[eigenschaft])
+        return GEPLANT
+
+    def dauerlauf(self, versuch: str, nr: int, geplant: int) -> Dauerlauf:
         """Der Dauerlauf, in dem der Lastzyklus nr jetzt beginnt."""
         assert self.vorlage is not None
         jetzt = datetime.now(UTC).replace(microsecond=0)
         takt = timedelta(seconds=self.vorlage.dauer_s + self.vorlage.pause_s)
         return dataclasses.replace(
-            self.vorlage, versuch=versuch, lastzyklen=GEPLANT, start=jetzt - (nr - 1) * takt
+            self.vorlage, versuch=versuch, lastzyklen=geplant, start=jetzt - (nr - 1) * takt
         )
 
 
@@ -150,8 +178,10 @@ def _pruefstaende() -> dict[str, Pruefstand]:
     return {name: Pruefstand(name, vorlagen.get(name)) for name in ("P1", "P2", "P3", "P4")}
 
 
-def _schreibe(p: Pruefstand, a: Auftrag, versuch: str | None, nummern: list[int]) -> None:
-    """Läuft im eigenen Faden: schreibt die Lastzyklen nacheinander."""
+def _schreibe(
+    p: Pruefstand, a: Auftrag, versuch: str | None, nummern: list[int], geplant: int
+) -> None:
+    """Läuft im eigenen Faden: schreibt die Lastzyklen nacheinander, bis angehalten wird."""
     pause_s = a.sekunden / max(SEGMENTE - 1, 1)
     saat = random.randrange(1 << 30)
 
@@ -160,33 +190,39 @@ def _schreibe(p: Pruefstand, a: Auftrag, versuch: str | None, nummern: list[int]
 
     try:
         for i, nr in enumerate(nummern):
-            if i > 0:
-                time.sleep(max(a.sekunden / 2, 1))  # Pause zwischen zwei Lastzyklen
+            # Anhalten gilt zwischen zwei Lastzyklen: Keiner bleibt halb liegen
+            if i > 0 and (p.halt.wait(a.pause_s) or p.halt.is_set()):
+                break
             if a.stoerfall == "fremd":
                 p.schreibt = f"log_{nr:04d}.tdms"
                 schreibe_fremd(p.ordner, np.random.default_rng([saat, nr]), nr)
                 continue
             assert versuch is not None
-            d = p.dauerlauf(versuch, nr)
+            d = p.dauerlauf(versuch, nr, geplant)
             p.schreibt = dateiname(d, nr)
-            if a.stoerfall == "doppelt":
+            fall = a.stoerfall if a.stoerfall_ab is None or nr >= a.stoerfall_ab else "normal"
+            if fall == "doppelt":
                 _noch_einmal(p.ordner / dateiname(d, nr))
                 continue
-            variante = random.randrange(1, 1 << 20) if a.stoerfall == "nachlieferung" else 0
+            variante = random.randrange(1, 1 << 20) if fall == "nachlieferung" else 0
             schreibe_lastzyklus(
                 d,
                 nr,
                 p.ordner,
                 zufall(saat, d, nr, variante),
                 pause=pause,
-                abbruch_nach=SEGMENTE // 2 if a.stoerfall == "abbruch" else None,
-                ohne=frozenset({"temperatur"}) if a.stoerfall == "kanal-fehlt" else frozenset(),
-                regelfehler=0.1 if a.stoerfall == "regelabweichung" else 0.0,
+                abbruch_nach=SEGMENTE // 2 if fall == "abbruch" else None,
+                ohne=frozenset({"temperatur"}) if fall == "kanal-fehlt" else frozenset(),
+                regelfehler=0.1 if fall == "regelabweichung" else 0.0,
             )
+            if fall == "abbruch":
+                break  # der Lauf ist abgebrochen, wie an einem echten Prüfstand
     except Exception:
         log.exception("%s konnte nicht schreiben", p.name)
     finally:
         p.schreibt = None
+        p.laeuft_bis = None
+        p.halt.clear()
         p.sperre.release()
 
 
@@ -212,8 +248,10 @@ def wege(pruefstaende: dict[str, Pruefstand]) -> APIRouter:
                     programm=p.vorlage.programm if p.vorlage else None,
                     versuch=versuch,
                     letzter_lastzyklus=letzter or None,
-                    lastzyklen_geplant=GEPLANT if p.vorlage else None,
+                    lastzyklen_geplant=p.geplant(versuch) if p.vorlage else None,
                     schreibt=p.schreibt,
+                    laeuft_bis=p.laeuft_bis,
+                    haelt_an=p.halt.is_set(),
                     stoerfaelle=MIT_DAUERLAUF if p.vorlage else ["fremd"],
                 )
             )
@@ -231,10 +269,16 @@ def wege(pruefstaende: dict[str, Pruefstand]) -> APIRouter:
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"{p.name} kennt den Störfall «{a.stoerfall}» nicht",
             )
+        if a.stoerfall_ab is not None and a.stoerfall in ("nachlieferung", "doppelt", "fremd"):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"«{a.stoerfall}» betrifft keinen neuen Lastzyklus und gilt darum nicht ab einem",
+            )
         if not p.sperre.acquire(blocking=False):
             raise HTTPException(status.HTTP_409_CONFLICT, f"{p.name} schreibt schon {p.schreibt}")
         try:
             versuch, letzter = p.stand()
+            geplant = p.geplant(versuch)
             if a.stoerfall == "fremd":
                 fremde = [n for n in p._bekannte_namen() if n.startswith("log_")]
                 nummern = list(range(len(fremde) + 1, len(fremde) + 1 + a.anzahl))
@@ -255,8 +299,15 @@ def wege(pruefstaende: dict[str, Pruefstand]) -> APIRouter:
             else:
                 if a.neuer_dauerlauf and versuch is not None:
                     nummer = int(versuch.rsplit("-V", 1)[1]) + 1
-                    versuch, letzter = f"{p.name}-V{nummer:03d}", 0
-                nummern = list(range(letzter + 1, letzter + 1 + a.anzahl))
+                    versuch, letzter, geplant = f"{p.name}-V{nummer:03d}", 0, a.lastzyklen_geplant
+                anzahl = geplant - letzter if a.bis_zum_ende else a.anzahl
+                if anzahl < 1:
+                    raise HTTPException(
+                        status.HTTP_409_CONFLICT,
+                        f"{versuch} hat schon alle {geplant} Lastzyklen. Einen neuen Dauerlauf "
+                        "beginnen?",
+                    )
+                nummern = list(range(letzter + 1, letzter + 1 + anzahl))
         except BaseException:
             p.sperre.release()
             raise
@@ -264,8 +315,24 @@ def wege(pruefstaende: dict[str, Pruefstand]) -> APIRouter:
         p.schreibt = (
             f"log_{nummern[0]:04d}.tdms" if versuch is None else f"{versuch}_{nummern[0]:04d}.tdms"
         )
-        threading.Thread(target=_schreibe, args=(p, a, versuch, nummern), daemon=True).start()
+        p.laeuft_bis = nummern[-1] if len(nummern) > 1 else None
+        threading.Thread(
+            target=_schreibe, args=(p, a, versuch, nummern, geplant), daemon=True
+        ).start()
         return Angestossen(pruefstand=p.name, versuch=versuch, lastzyklen=nummern)
+
+    @router.post("/anhalten", status_code=status.HTTP_202_ACCEPTED)
+    def anhalten(a: Anhalten) -> PruefstandAus:
+        """Hält einen Dauerlauf nach dem laufenden Lastzyklus an."""
+        p = pruefstaende.get(a.pruefstand)
+        if p is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"Prüfstand {a.pruefstand} gibt es nicht"
+            )
+        if p.schreibt is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"{p.name} schreibt gerade nichts")
+        p.halt.set()
+        return next(z for z in uebersicht().pruefstaende if z.name == p.name)
 
     return router
 

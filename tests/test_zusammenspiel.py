@@ -153,3 +153,11 @@ def test_mitlesen_und_auswertung_rechnen_dieselbe_regelguete(
         kraft.groesste_abweichung / ((soll.maximum - soll.minimum) / 2), rel=1e-9
     )
     assert mitgelesen["werte"] == kraft.anzahl_werte
+
+
+def test_alte_lebenszeichen_raeumt_der_speicher_auf() -> None:
+    """Nur unter lebenszeichen/: Messdateien und Berichte behalten jede Fassung."""
+    (regel,) = einrichten.AUFRAEUMEN["Rules"]
+
+    assert regel["Filter"] == {"Prefix": f"{pruefdaten_plattform.LEBENSZEICHEN}/"}
+    assert regel["NoncurrentVersionExpiration"] == {"NoncurrentDays": 1}

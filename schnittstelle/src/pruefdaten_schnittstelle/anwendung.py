@@ -180,19 +180,22 @@ def anwendung(
     @api.get("/dateien", tags=["Dateien"])
     def dateien(
         s: Lesend,
-        status: str | None = None,
-        pruefstand: str | None = None,
+        status: Annotated[list[str] | None, Query()] = None,
+        pruefstand: Annotated[list[str] | None, Query()] = None,
         versuch_id: int | None = None,
         suche: str | None = None,
         seite: Annotated[int, Query(ge=1)] = 1,
         je_seite: Annotated[int, Query(ge=1, le=200)] = 50,
     ) -> m.Dateiliste:
-        """status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht»."""
+        """status: Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».
+
+        status und pruefstand dürfen mehrfach stehen: Dann gilt jeder der Werte.
+        """
         return abfragen.dateien(
             s,
             speicher,
-            status=status,
-            pruefstand=pruefstand,
+            status=status or (),
+            pruefstand=pruefstand or (),
             versuch_id=versuch_id,
             suche=suche,
             seite=seite,

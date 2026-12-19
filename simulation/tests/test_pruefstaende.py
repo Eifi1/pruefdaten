@@ -120,3 +120,56 @@ def test_ein_pruefstand_schreibt_eins_nach_dem_anderen(api: TestClient) -> None:
     assert antwort.status_code == 409
     assert antwort.json()["detail"] == "P1 schreibt schon P1-V001_0001.tdms"
     fertig(api, "P1")
+
+
+def test_ein_dauerlauf_laeuft_bis_zur_geplanten_laenge(api: TestClient) -> None:
+    angestossen = stosse_an(
+        api,
+        pruefstand="P2",
+        neuer_dauerlauf=True,
+        lastzyklen_geplant=3,
+        bis_zum_ende=True,
+        pause_s=0,
+    )
+
+    assert angestossen["lastzyklen"] == [1, 2, 3]
+    fertig(api, "P2")
+    ordner = ps.ORDNER / "P2"
+    assert len(list(ordner.glob("*.tdms"))) == 3
+    staende = {p["name"]: p for p in api.get("/simulation/").json()["pruefstaende"]}
+    assert (staende["P2"]["letzter_lastzyklus"], staende["P2"]["lastzyklen_geplant"]) == (3, 3)
+    voll = api.post("/simulation/lastzyklus", json={"pruefstand": "P2", "bis_zum_ende": True})
+    assert voll.status_code == 409
+    assert "hat schon alle 3 Lastzyklen" in voll.json()["detail"]
+
+
+def test_ein_dauerlauf_haelt_nach_dem_laufenden_lastzyklus_an(api: TestClient) -> None:
+    stosse_an(api, pruefstand="P1", bis_zum_ende=True, sekunden=1, pause_s=0)
+    laufend = api.get("/simulation/").json()["pruefstaende"][0]
+    assert (laufend["laeuft_bis"], laufend["haelt_an"]) == (20, False)
+
+    antwort = api.post("/simulation/anhalten", json={"pruefstand": "P1"})
+
+    assert (antwort.status_code, antwort.json()["haelt_an"]) == (202, True)
+    fertig(api, "P1")
+    # Der laufende Lastzyklus ist fertig geschrieben, kein weiterer begonnen
+    assert [p.name for p in (ps.ORDNER / "P1").iterdir()] == ["P1-V001_0001.tdms"]
+    danach = api.get("/simulation/").json()["pruefstaende"][0]
+    assert (danach["laeuft_bis"], danach["haelt_an"]) == (None, False)
+    assert api.post("/simulation/anhalten", json={"pruefstand": "P1"}).status_code == 409
+
+
+def test_ein_stoerfall_kann_mitten_im_dauerlauf_beginnen(api: TestClient) -> None:
+    stosse_an(api, pruefstand="P3", anzahl=2, stoerfall="kanal-fehlt", stoerfall_ab=2, pause_s=0)
+    fertig(api, "P3")
+
+    kanaele = [
+        {k.name for g in TdmsFile.read(pfad).groups() for k in g.channels()}
+        for pfad in sorted((ps.ORDNER / "P3").glob("*.tdms"))
+    ]
+    assert len(kanaele[0]) == len(kanaele[1]) + 1
+    falsch = api.post(
+        "/simulation/lastzyklus",
+        json={"pruefstand": "P3", "stoerfall": "doppelt", "stoerfall_ab": 2},
+    )
+    assert falsch.status_code == 422

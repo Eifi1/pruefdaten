@@ -101,6 +101,9 @@ def test_dateiliste_mit_filtern(welt: Welt) -> None:
         welt.fremd
     ]
     assert hole(welt, "/api/dateien", pruefstand="P1")["gesamt"] == 3
+    # Mehrere Werte eines Filters: jeder gilt
+    assert hole(welt, "/api/dateien", status=["geprueft", "quarantaene"])["gesamt"] == 4
+    assert hole(welt, "/api/dateien", pruefstand=["P1", "P4"], status="quarantaene")["gesamt"] == 1
     assert hole(welt, "/api/dateien", suche="_0002")["gesamt"] == 1
     blatt = hole(welt, "/api/dateien", je_seite=3, seite=2)
     assert (blatt["gesamt"], len(blatt["zeilen"])) == (4, 1)

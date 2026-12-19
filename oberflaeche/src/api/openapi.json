@@ -3289,7 +3289,7 @@
   },
   "/api/dateien": {
    "get": {
-    "description": "status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».",
+    "description": "status: Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».\n\nstatus und pruefstand dürfen mehrfach stehen: Dann gilt jeder der Werte.",
     "operationId": "dateien_api_dateien_get",
     "parameters": [
      {
@@ -3299,7 +3299,10 @@
       "schema": {
        "anyOf": [
         {
-         "type": "string"
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
         },
         {
          "type": "null"
@@ -3315,7 +3318,10 @@
       "schema": {
        "anyOf": [
         {
-         "type": "string"
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
         },
         {
          "type": "null"
