@@ -1,4 +1,4 @@
-"""Tests, die die lokale Umgebung brauchen: make umgebung.
+"""Tests, die den laufenden Speicher und die Datenbank brauchen: make entwicklung.
 
 Jeder Test bekommt einen eigenen Bucket und, wenn er die Plattform prüft, eine eigene
 Datenbank. Die Buckets der Tests melden an den Empfänger der Tests und nicht an den

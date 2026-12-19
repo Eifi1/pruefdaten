@@ -2,7 +2,7 @@
 
 Die häufigsten Änderungen und wo sie hingehören. Nach jeder gilt: `make pruefen`, und bei
 Änderungen an Schema oder Weg einer Datei auch `make datenbanktests` und
-`make umgebungstests`.
+`make umgebungstests`, beide bei laufender Entwicklung (`make entwicklung`).
 
 ## Ein neues Messprogramm
 

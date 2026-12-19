@@ -48,8 +48,11 @@ jobs:
           git diff --exit-code src/api/schema.d.ts
 
   umgebung:
-    name: Speicherprüfung, Datenbanktests und der ganze Weg in der lokalen Umgebung
+    name: Speicherprüfung, Datenbanktests und der ganze Weg in der Umgebung in Containern
     runs-on: ubuntu-latest
+    # Die Prüfungen laufen gegen die Container, nicht gegen eine lokale Entwicklung (Makefile)
+    env:
+      UMGEBUNG: docker
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

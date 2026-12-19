@@ -1,5 +1,6 @@
-# Lokale Umgebung für Entwicklung und Pipeline. Die Zugangsdaten gelten nur hier.
-#   docker compose -f infra/compose.yaml up -d --wait
+# Umgebung in Containern, so wie sie ausgeliefert wird. Die Pipeline prüft damit. Die
+# Zugangsdaten gelten nur hier. Zum Entwickeln gibt es make entwicklung, ohne Container.
+#   docker compose -f infra/compose.yaml up -d --wait   (oder make umgebung)
 name: pruefdaten
 
 # Zugang der Dienste zu Datenbank und Speicher

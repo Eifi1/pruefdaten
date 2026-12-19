@@ -1,0 +1,81 @@
+"""Die lokale Entwicklung ohne Container muss zur Umgebung in Containern passen."""
+
+import re
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from infra.entwicklung import Dienst, Entwicklung, dienste
+from infra.werkzeuge import RUSTFS_ARCHIVE, RUSTFS_VERSION
+
+COMPOSE = (Path(__file__).resolve().parent.parent / "infra/compose.yaml").read_text()
+
+
+@pytest.fixture
+def alle(monkeypatch: pytest.MonkeyPatch) -> list[Dienst]:
+    """Die Dienste in der Reihenfolge, in der sie starten."""
+    monkeypatch.setenv("SPEICHER_ZUGANG", "pruefdaten")
+    monkeypatch.setenv("SPEICHER_GEHEIMNIS", "nur-lokal-nur-lokal")
+    return [dienst for stufe in dienste(Path("rustfs")) for dienst in stufe]
+
+
+def test_der_speicher_hat_dieselbe_version_wie_in_den_containern() -> None:
+    abbild = re.search(r"image: rustfs/rustfs:(\S+)", COMPOSE)
+
+    assert abbild is not None
+    assert abbild[1] == RUSTFS_VERSION
+    assert all(RUSTFS_VERSION in archiv for archiv, _ in RUSTFS_ARCHIVE.values())
+
+
+def test_der_speicher_hat_dieselben_einstellungen_wie_in_den_containern(
+    alle: list[Dienst],
+) -> None:
+    speicher = next(d for d in alle if d.name == "speicher")
+
+    assert set(speicher.umgebung) == set(re.findall(r"^\s+(RUSTFS_\w+):", COMPOSE, re.M))
+
+
+def test_der_speicher_startet_nach_den_zielen_seiner_meldungen(alle: list[Dienst]) -> None:
+    namen = [d.name for d in alle]
+
+    assert namen.index("speicher") > namen.index("schnittstelle")
+    assert namen.index("speicher") > namen.index("ereignisse")
+
+
+def test_die_dienste_belegen_dieselben_ports_wie_in_den_containern(alle: list[Dienst]) -> None:
+    ports = [p for d in alle for p in d.ports]
+    in_containern = {int(p) for p in re.findall(r'- "(\d+):\d+"', COMPOSE)}
+
+    assert len(ports) == len(set(ports))
+    # Nur die Datenbank weicht ab: lokal der PostgreSQL auf 5432, im Container 5433
+    assert in_containern - set(ports) == {5433}
+
+
+def test_ein_dienst_mit_503_ist_noch_nicht_bereit() -> None:
+    """RustFS antwortet beim Start eine Weile mit 503, dann erst lässt er den Bucket einrichten."""
+    antworten = [503, 503, 404]
+    gefragt: list[int] = []
+
+    class Antwort(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            code = antworten[min(len(gefragt), len(antworten) - 1)]
+            gefragt.append(code)
+            self.send_response(code)
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Antwort) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        dienst = Dienst("probe", ["sleep"], f"http://127.0.0.1:{server.server_port}/", [])
+        entwicklung = Entwicklung()
+        with subprocess.Popen(["sleep", "30"]) as prozess:
+            entwicklung.laufend.append((dienst, prozess))
+            entwicklung.warte_auf(dienst, frist=10)
+            prozess.kill()
+        server.shutdown()
+
+    assert gefragt == [503, 503, 404]  # 404 heisst: er antwortet, also bereit

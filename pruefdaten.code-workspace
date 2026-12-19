@@ -1,0 +1,57 @@
+{
+  // Arbeitsbereich mit zwei Ordnern: dieses Projekt und das ui-kit, aus dem die Oberfläche
+  // ihre Bausteine bezieht. Öffnen mit «File → Open Workspace from File…».
+  //
+  // Das ui-kit ist hier kein Pfad für den Bau: Die Oberfläche installiert @eifi1/ui-kit von
+  // npm, und der Bau braucht nichts ausserhalb dieses Repositorys. Es steht hier, weil eine
+  // Lücke im ui-kit oft beim Arbeiten an einer Seite auffällt. Fehlt der Klon daneben,
+  // erscheint der Ordner als fehlend, sonst ändert sich nichts.
+  //
+  // Das server-kit fehlt mit Absicht: pruefdaten nutzt es nicht (eigene Schnittstelle mit
+  // FastAPI, siehe schnittstelle/).
+  "folders": [
+    { "name": "pruefdaten", "path": "." },
+    { "name": "@eifi1/ui-kit — Bausteine der Oberfläche", "path": "../ui-kit" }
+  ],
+
+  "settings": {
+    // Für beide Ordner: erzeugte Dateien nicht beobachten und nicht durchsuchen.
+    // daten/ sind die Messdateien des simulierten Prüfstands.
+    "files.watcherExclude": {
+      "**/__pycache__/**": true,
+      "**/.mypy_cache/**": true,
+      "**/.pytest_cache/**": true,
+      "**/.ruff_cache/**": true,
+      "**/.import_linter_cache/**": true,
+      "**/.venv/**": true,
+      "**/node_modules/**": true,
+      "**/dist/**": true,
+      "**/coverage/**": true,
+      "**/daten/**": true
+    },
+    "search.exclude": {
+      "**/.venv": true,
+      "**/node_modules": true,
+      "**/dist": true,
+      "**/coverage": true,
+      "**/daten": true,
+      // Erzeugt aus der Schnittstelle (make typen), passt auf fast jede Suche
+      "**/oberflaeche/src/api/openapi.json": true,
+      "**/oberflaeche/src/api/schema.d.ts": true
+    }
+    // Kein Interpreter: Die .venv liegt oben im Projekt, die Python-Erweiterung findet sie selbst.
+  },
+
+  // Die Werkzeuge, die make pruefen und make oberflaeche aufrufen: ruff und mypy für Python,
+  // oxlint für die Oberfläche. Tailwind, weil viele Klassen aus dem ui-kit kommen (@source in
+  // oberflaeche/src/app.css).
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "charliermarsh.ruff",
+      "ms-python.mypy-type-checker",
+      "oxc.oxc-vscode",
+      "bradlc.vscode-tailwindcss"
+    ]
+  }
+}

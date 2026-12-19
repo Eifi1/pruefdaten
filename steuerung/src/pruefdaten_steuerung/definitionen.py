@@ -1,6 +1,7 @@
 """Was Dagster lädt: Aufträge, Sensor, Zeitplan und der Zugang zur Plattform."""
 
 import functools
+import warnings
 
 import dagster as dg
 from sqlalchemy import Engine
@@ -19,6 +20,15 @@ from pruefdaten_plattform.verarbeiten import (
     wartende,
 )
 from pruefdaten_plattform.verbuchen import abgleich
+
+# Dagster kopiert beim Laden jeden Sensor und reicht dabei selbst `owners=[]` weiter. Dann
+# warnt es vor diesem Parameter, weil er noch Vorabfassung ist (noch in 1.13.34). Wir setzen
+# ihn nicht, die Warnung sagt uns also nichts.
+warnings.filterwarnings(
+    "ignore",
+    message=r"Parameter `owners` of initializer `SensorDefinition\.__init__`",
+    category=dg.BetaWarning,
+)
 
 # Technische Fehler: drei Wiederholungen nach 30, 60 und 120 Sekunden
 WIEDERHOLUNGEN = 3
