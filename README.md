@@ -74,6 +74,7 @@ Pipeline prüft. Dort zeigt die Oberfläche den Stand des letzten Baus.
 | [docs/entscheide.md](docs/entscheide.md) | was festgelegt wurde und warum, mit den Alternativen |
 | [docs/erweitern.md](docs/erweitern.md) | neues Messprogramm, neuer Kennwert, neue Rechenvorschrift, Schemaänderung |
 | [docs/betriebshandbuch.md](docs/betriebshandbuch.md) | die häufigsten Störungen: woran man sie sieht, was zu tun ist |
+| [docs/aufzeichnung.md](docs/aufzeichnung.md) | was eine Aufzeichnung auf dem Messrechner können muss, falls es noch keine gibt |
 
 Die Abschnitte unten beschreiben jeden Baustein im Einzelnen.
 
