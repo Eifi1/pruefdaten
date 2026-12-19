@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { expect, it } from "vitest";
@@ -25,8 +25,25 @@ const QUELLE: Schemas["Quelltext"] = {
   ],
 };
 
+const AELTER: Schemas["Quelltext"] = {
+  ...QUELLE,
+  version: "0.9.0",
+  dateien: [
+    QUELLE.dateien[0]!,
+    { name: "regelguete.py", inhalt: '"""Regelgüte."""\n\n\ndef regelguete(soll, ist):\n    return ist - soll\n' },
+  ],
+};
+
 function oeffne(weg: string, quelle: Schemas["Quelltext"] = QUELLE) {
-  schnittstelle({ "GET /api/rechenvorschriften/1.0.0/quelltext": quelle });
+  const versionen = [
+    { version: "1.0.0", installiert: true, freigegeben_am: null, freigegeben_von: null, bemerkung: null, dateien: 3, quelltext: true },
+    { version: "0.9.0", installiert: false, freigegeben_am: null, freigegeben_von: null, bemerkung: null, dateien: 0, quelltext: true },
+  ];
+  schnittstelle({
+    "GET /api/rechenvorschriften/1.0.0/quelltext": quelle,
+    "GET /api/rechenvorschriften/0.9.0/quelltext": AELTER,
+    "GET /api/rechenvorschriften": { installiert: "1.0.0", geprueft: 3, nicht_nachgerechnet: 0, versionen },
+  });
   stelleAuf(
     <Routes>
       <Route path="/rechenvorschriften/:version" element={<Quelltext />} />
@@ -35,32 +52,49 @@ function oeffne(weg: string, quelle: Schemas["Quelltext"] = QUELLE) {
   );
 }
 
-const markierte = (bereich: HTMLElement) =>
-  [...bereich.querySelectorAll("[data-zeile]")]
-    .filter((z) => z.className.includes("border-brand"))
-    .map((z) => Number(z.getAttribute("data-zeile")));
+/** Der Text des Codes, wie er im Baustein steht: Die Farben teilen eine Zeile in Stücke. */
+const code = () => document.body.textContent ?? "";
+/** Was der Baustein dem Bildschirmleser über die hervorgehobenen Zeilen sagt. Die Testhilfe
+ *  lädt die Texte des Kits nicht, sie stehen darum auf Englisch. */
+const hervorgehoben = (von: number, bis: number) => `Lines ${von} to ${bis} highlighted`;
 
 it("öffnet den Quelltext an der Stelle, an der ein Kennwert gerechnet wird", async () => {
   oeffne("/rechenvorschriften/1.0.0?kennwert=regelguete");
 
-  const code = await screen.findByRole("region", { name: "Quelltext regelguete.py" });
-  expect(within(code).getByText("def regelguete(soll, ist):")).toBeVisible();
-  expect(markierte(code)).toEqual([4, 5, 6]);
+  await waitFor(() => expect(code()).toContain("def regelguete(soll, ist):"));
+  expect(screen.getByRole("region", { name: "regelguete.py" })).toHaveTextContent(hervorgehoben(4, 6));
   expect(screen.getByText(/regelguete, Zeile 4 bis 6, hervorgehoben/)).toBeVisible();
   expect(screen.getByText(/festgehalten am 19.12.26/)).toBeVisible();
 });
 
-it("wechselt mit den Stellen und den Reitern die Datei", async () => {
+it("wechselt mit den Stellen und den Dateien", async () => {
   oeffne("/rechenvorschriften/1.0.0");
 
   // Ohne Wahl die erste Datei, nichts hervorgehoben
-  const erste = await screen.findByRole("region", { name: "Quelltext auswertung.py" });
-  expect(markierte(erste)).toEqual([]);
+  await waitFor(() => expect(code()).toContain("def auswerten(signale):"));
+  expect(code()).not.toContain("highlighted");
   await userEvent.click(screen.getByRole("link", { name: "Alle Kennwerte einer Messdatei" }));
-  expect(markierte(screen.getByRole("region", { name: "Quelltext auswertung.py" }))).toEqual([3, 4]);
+  expect(await screen.findByText(hervorgehoben(3, 4))).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("link", { name: "regelguete.py" }));
-  expect(markierte(screen.getByRole("region", { name: "Quelltext regelguete.py" }))).toEqual([]);
+  await waitFor(() => expect(code()).toContain("fehler = ist - soll"));
+  expect(code()).not.toContain("highlighted");
+});
+
+it("stellt eine ältere Version daneben, die ältere zuerst", async () => {
+  oeffne("/rechenvorschriften/1.0.0?datei=regelguete.py&gegen=0.9.0");
+
+  expect(await screen.findByText("regelguete.py, 0.9.0 → 1.0.0")).toBeVisible();
+  expect(screen.getByText("1 von 2 Dateien unterscheiden sich zwischen Version 0.9.0 und 1.0.0.")).toBeVisible();
+  expect(screen.getByText("geändert")).toBeVisible();
+  // Eine Stelle wählen behält den Vergleich
+  expect(screen.getByRole("link", { name: "Alle Kennwerte einer Messdatei" })).toHaveAttribute(
+    "href",
+    "/rechenvorschriften/1.0.0?kennwert=auswertung&gegen=0.9.0",
+  );
+  await userEvent.selectOptions(screen.getByLabelText("Vergleichen mit"), "");
+  await waitFor(() => expect(screen.queryByText("regelguete.py, 0.9.0 → 1.0.0")).toBeNull());
+  expect(screen.getByRole("region", { name: "regelguete.py" })).toBeVisible();
 });
 
 it("warnt, wenn der installierte Quelltext unter derselben Version anders ist", async () => {
