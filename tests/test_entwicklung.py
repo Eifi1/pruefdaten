@@ -8,8 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from botocore.exceptions import ClientError
 from infra import entwicklung as modul
-from infra.entwicklung import Dienst, Entwicklung, dienste, laeuft_schon
+from infra.entwicklung import Dienst, Entwicklung, dienste, laeuft_schon, richte_speicher_ein
 from infra.werkzeuge import RUSTFS_ARCHIVE, RUSTFS_VERSION
 
 COMPOSE = (Path(__file__).resolve().parent.parent / "infra/compose.yaml").read_text()
@@ -104,3 +105,42 @@ def test_erkennt_nur_eine_laufende_entwicklung(
         for prozess in (andere, entwicklung):
             prozess.kill()
             prozess.wait()
+
+
+def abgelehnt(status: int) -> ClientError:
+    """Eine Antwort des Speichers mit diesem Status, wie botocore sie wirft."""
+    return ClientError(
+        {
+            "Error": {"Code": str(status)},
+            "ResponseMetadata": {
+                "HTTPStatusCode": status,
+                "HTTPHeaders": {},
+                "HostId": "",
+                "RequestId": "",
+                "RetryAttempts": 0,
+            },
+        },
+        "CreateBucket",
+    )
+
+
+def test_der_bucket_wird_eingerichtet_sobald_der_speicher_annimmt() -> None:
+    """Nach einem Neustart meldet RustFS bereit und lehnt trotzdem noch mit 503 ab."""
+    versuche = []
+
+    def einrichten() -> None:
+        versuche.append(1)
+        if len(versuche) < 3:
+            raise abgelehnt(503)
+
+    richte_speicher_ein(threading.Event(), frist=10, einrichten=einrichten)
+
+    assert len(versuche) == 3
+
+
+def test_ein_anderer_fehler_des_speichers_bricht_sofort_ab() -> None:
+    def einrichten() -> None:
+        raise abgelehnt(403)
+
+    with pytest.raises(ClientError):
+        richte_speicher_ein(threading.Event(), frist=10, einrichten=einrichten)

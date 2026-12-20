@@ -36,11 +36,13 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import FrameType
 from typing import IO
 
+from botocore.exceptions import ClientError
 from infra.einrichten import BUCKET, ZIEL_PLATTFORM, richte_ein, verbinde
 from infra.werkzeuge import rustfs
 
@@ -254,6 +256,32 @@ def uebersicht() -> str:
     )
 
 
+def richte_speicher_ein(
+    anhalten: threading.Event,
+    frist: float = 60,
+    einrichten: Callable[[], None] = lambda: richte_ein(verbinde(), BUCKET, ZIEL_PLATTFORM),
+) -> None:
+    """Richtet den Bucket ein, sobald RustFS Anfragen annimmt.
+
+    /health meldet bereit, bevor der Speicher selbst so weit ist, vor allem nach einem
+    Neustart. Bis dahin antwortet er mit 503: dann in einer Sekunde noch einmal.
+    """
+    ende = time.monotonic() + frist
+    gemeldet = False
+    while True:
+        try:
+            einrichten()
+            return
+        except ClientError as fehler:
+            antwort = fehler.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if antwort != 503 or time.monotonic() > ende or anhalten.is_set():
+                raise
+        if not gemeldet:
+            print("Der Speicher nimmt noch keine Anfragen an, warte", flush=True)
+            gemeldet = True
+        time.sleep(1)
+
+
 def laeuft_schon() -> int | None:
     """Der Prozess einer Entwicklung, die schon läuft, sonst None.
 
@@ -298,7 +326,7 @@ def starte_alles() -> int:
             for dienst in stufe:
                 entwicklung.warte_auf(dienst)
             if stufe[0].name == "speicher" and not entwicklung.anhalten.is_set():
-                richte_ein(verbinde(), BUCKET, ZIEL_PLATTFORM)
+                richte_speicher_ein(entwicklung.anhalten)
                 print(f"Bucket {BUCKET} ist eingerichtet und meldet an die Plattform", flush=True)
         if not entwicklung.anhalten.is_set():
             print(uebersicht(), flush=True)
