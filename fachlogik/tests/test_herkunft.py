@@ -1,6 +1,6 @@
 from importlib.resources import files
 
-from pruefdaten_fachlogik.herkunft import DATEIEN, quelltext, stellen
+from pruefdaten_fachlogik.herkunft import DATEIEN, fingerabdruck, quelltext, stellen
 
 
 def test_der_quelltext_umfasst_alles_was_rechnet() -> None:
@@ -23,6 +23,16 @@ def test_jede_stelle_zeigt_auf_ihre_funktion_oder_konstante() -> None:
         assert s.von <= s.bis
     regel = gefunden["regelguete"]
     assert "return Regelguete(" in "\n".join(dateien["regelguete.py"].splitlines()[: regel.bis])
+
+
+def test_der_fingerabdruck_zaehlt_nur_den_code() -> None:
+    code = '"""Datei."""\n\n\ndef f(x):\n    """Tut etwas."""\n    return x + 1\n'
+    umgeschrieben = "# Kommentar\ndef f(x):\n    return (\n        x + 1  # eins dazu\n    )\n"
+    geaendert = "def f(x):\n    return x + 2\n"
+
+    assert fingerabdruck({"a.py": code}) == fingerabdruck({"a.py": umgeschrieben})
+    assert fingerabdruck({"a.py": code}) != fingerabdruck({"a.py": geaendert})
+    assert fingerabdruck({"a.py": code}) != fingerabdruck({"b.py": code})  # der Name zählt
 
 
 def test_eine_fehlende_stelle_faellt_weg() -> None:

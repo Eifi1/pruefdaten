@@ -2,8 +2,9 @@
 
 Die Plattform legt beides mit der Version ab, wenn sie zum ersten Mal mit ihr rechnet. So
 lässt sich später zeigen, wie eine Version gerechnet hat, und zwei Versionen vergleichen.
-Dafür muss eine Version genau einen Quelltext haben: Die Prüfdateien halten seinen
+Dafür muss eine Version genau einen Code haben: Die Prüfdateien halten seinen
 Fingerabdruck fest, und die Plattform rechnet nicht, wenn er vom abgelegten abweicht.
+Kommentare und Docstrings zählen dabei nicht mit.
 Die Stellen werden aus dem Text gelesen, nicht aus dem geladenen Code: So gehören Text und
 Zeilen sicher zusammen.
 """
@@ -59,11 +60,33 @@ def quelltext() -> dict[str, str]:
 
 
 def fingerabdruck(dateien: dict[str, str]) -> str:
-    """SHA-256 über Namen und Inhalt aller Dateien. Gleich heisst: derselbe Code."""
+    """SHA-256 über den Code aller Dateien, ohne Kommentare, Docstrings und Formatierung.
+
+    Gleich heisst: Python führt dasselbe aus. Ein neuer Kommentar oder eine anders
+    umbrochene Zeile braucht so keine neue Version, jede Änderung am Code schon. Grundlage
+    ist der Syntaxbaum. Ein neues Python kann ihn anders darstellen: Dann meldet die
+    Pipeline einen geänderten Fingerabdruck, obwohl der Code gleich ist.
+    """
     summe = hashlib.sha256()
     for name in sorted(dateien):
-        summe.update(f"{name}\0{dateien[name]}\0".encode())
+        baum = _ohne_docstrings(ast.parse(dateien[name]))
+        code = ast.dump(baum, include_attributes=False, show_empty=True)
+        summe.update(f"{name}\0{code}\0".encode())
     return summe.hexdigest()
+
+
+def _ohne_docstrings(baum: ast.Module) -> ast.Module:
+    """Entfernt den Text am Anfang von Datei, Klasse und Funktion. Er ändert nichts am Lauf."""
+    for knoten in ast.walk(baum):
+        if isinstance(knoten, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            erstes = knoten.body[0] if knoten.body else None
+            if (
+                isinstance(erstes, ast.Expr)
+                and isinstance(erstes.value, ast.Constant)
+                and isinstance(erstes.value.value, str)
+            ):
+                knoten.body = knoten.body[1:] or [ast.Pass()]
+    return baum
 
 
 def _bereiche(text: str) -> dict[str, tuple[int, int]]:

@@ -67,17 +67,29 @@ def test_eine_neue_version_braucht_eine_neue_bestaetigung(tmp_path: Path) -> Non
 def test_ein_geaenderter_quelltext_braucht_eine_neue_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Auch wenn alle Ergebnisse gleich bleiben: Je Version gibt es genau einen Quelltext."""
+    """Auch wenn alle Ergebnisse gleich bleiben: Je Version gibt es genau einen Code."""
     ordner = kopie(tmp_path)
-    geaendert = {**quelltext(), "spektrum.py": "# nur ein Kommentar dazu\n"}
+    geaendert = {**quelltext(), "spektrum.py": quelltext()["spektrum.py"] + "\nGRENZE = 1\n"}
     monkeypatch.setattr(pruefdateien, "quelltext", lambda: geaendert)
 
     (meldung,) = pruefe(ordner)
 
     assert (
-        meldung
-        == f"Der Quelltext der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
+        meldung == f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
     )
+
+
+def test_kommentare_brauchen_keine_neue_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ordner = kopie(tmp_path)
+    vorher = quelltext()["regelguete.py"]
+    anders = vorher.replace("import numpy as np", "import numpy as np  # neuer Kommentar")
+    anders = anders.replace('"""', '"""Ein anderer Docstring. ', 1)
+    assert anders != vorher
+    monkeypatch.setattr(pruefdateien, "quelltext", lambda: {**quelltext(), "regelguete.py": anders})
+
+    assert pruefe(ordner) == []
 
 
 def test_aufruf_von_hand(

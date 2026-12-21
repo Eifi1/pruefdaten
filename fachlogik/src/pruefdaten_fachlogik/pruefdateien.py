@@ -2,9 +2,10 @@
 
 Eine Prüfdatei ist eine .npz-Datei mit den Signalen und der Abtastrate. Daneben liegt
 erwartet.json mit den Kennwerten, die für eine Version der Rechenvorschrift bestätigt
-wurden, und dem Fingerabdruck ihres Quelltexts. Weicht ein Ergebnis davon ab, ist das kein
+wurden, und dem Fingerabdruck ihres Codes. Weicht ein Ergebnis davon ab, ist das kein
 Fehler des Tests: Es braucht eine neue Version und eine neue Bestätigung. Dasselbe gilt,
-wenn sich nur der Quelltext ändert: Die Oberfläche zeigt je Version genau einen.
+wenn sich nur der Code ändert, auch ohne anderes Ergebnis. Kommentare, Docstrings und
+Formatierung zählen nicht (herkunft.fingerabdruck).
 
   uv run pruefdateien ORDNER                 vergleicht und meldet Abweichungen
   uv run pruefdateien ORDNER --bestaetigen   schreibt erwartet.json für die aktuelle Version
@@ -81,7 +82,7 @@ def pruefe(ordner: Path) -> list[str]:
     meldungen = []
     if erwartet.get("quelltext_sha256") != fingerabdruck(quelltext()):
         meldungen.append(
-            f"Der Quelltext der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
+            f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
         )
     # Über JSON, damit beide Seiten dieselben Typen haben
     berechnet = json.loads(json.dumps(berechne(ordner)))

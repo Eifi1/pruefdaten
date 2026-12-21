@@ -167,7 +167,7 @@ nicht.
 
 1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
    (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl,
-   auch wenn sich nur der Quelltext ändert und kein Ergebnis.
+   auch wenn sich nur der Code ändert und kein Ergebnis. Kommentare zählen nicht.
 2. Ausrollen. Ab jetzt rechnet die Plattform neue Dateien mit der neuen Version. **Das
    Labor sieht diese Werte noch nicht.**
 3. Prüfen: An einer Datei unter «Vergleichen mit» die neue Version neben die alte stellen.

@@ -52,11 +52,13 @@ Dann:
 
 ## Eine Rechnung ändern
 
-Wie ein neuer Kennwert ab Schritt 3. **Jede** Änderung an den rechnenden Dateien
-(`fachlogik/…/herkunft.py`, `DATEIEN`) braucht eine neue Version, auch ein Kommentar: Die
-Prüfdateien halten neben den Ergebnissen den Fingerabdruck des Quelltexts fest, und die
-Pipeline schlägt fehl, bis Version und Bestätigung nachgezogen sind. Grund: Die Oberfläche
-zeigt je Version genau den Quelltext, mit dem sie gerechnet hat. Alte Werte bleiben in der
+Wie ein neuer Kennwert ab Schritt 3. **Jede** Änderung am Code der rechnenden Dateien
+(`fachlogik/…/herkunft.py`, `DATEIEN`) braucht eine neue Version, auch wenn kein Ergebnis
+anders wird: Die Prüfdateien halten neben den Ergebnissen den Fingerabdruck des Codes fest,
+und die Pipeline schlägt fehl, bis Version und Bestätigung nachgezogen sind. Grund: Die
+Oberfläche zeigt je Version den Code, mit dem sie gerechnet hat. Kommentare, Docstrings und
+Formatierung zählen nicht: Der Fingerabdruck entsteht aus dem Syntaxbaum. Die Codeansicht
+zeigt dann den Text vom ersten Rechnen, neue Kommentare erscheinen mit der nächsten Version. Alte Werte bleiben in der
 Datenbank und lassen sich an jeder Datei neben die neuen stellen.
 
 Eine neue Funktion, auf die die Oberfläche verweisen soll («So wird gerechnet»), kommt in
