@@ -12,17 +12,18 @@ import logging
 
 from pruefdaten_fachlogik.verzeichnis import REGELKREISE
 from pruefdaten_plattform import schluessel_vorgabe
-from pruefdaten_plattform.regeln import NACH_NAME
+from pruefdaten_plattform.regeln import Programm
 from pruefdaten_plattform.speicher import Speicher
 
 log = logging.getLogger(__name__)
 
 
-def vorgabe(pruefstand: str, messprogramm: str) -> bytes | None:
-    """Die Vorgabe für einen Prüfstand mit diesem Messprogramm. None ohne Regelkreis darin."""
-    programm = NACH_NAME.get(messprogramm)
-    if programm is None:
-        return None
+def vorgabe(pruefstand: str, programm: Programm) -> bytes | None:
+    """Die Vorgabe für einen Prüfstand mit dieser Regel. None ohne Regelkreis darin.
+
+    Die Regel ist die, wie sie an diesem Prüfstand gilt, mit seinen Ausnahmen.
+    """
+    messprogramm = programm.name
     kanal_von = {signal: kanal for kanal, signal in programm.kanaele.items()}
     kreise = [
         {"name": k.name, "soll": kanal_von[k.soll_signal], "ist": kanal_von[k.ist_signal]}
@@ -40,10 +41,10 @@ def vorgabe(pruefstand: str, messprogramm: str) -> bytes | None:
     return json.dumps(inhalt, ensure_ascii=False, indent=1).encode()
 
 
-def lege_vorgabe_ab(speicher: Speicher, pruefstand: str, messprogramm: str) -> None:
+def lege_vorgabe_ab(speicher: Speicher, pruefstand: str, programm: Programm) -> None:
     """Schreibt die Vorgabe, wenn sie sich geändert hat. Ein Fehler hält nichts auf: Ohne
     Vorgabe fehlt nur die Regelgüte während der Messung."""
-    neu = vorgabe(pruefstand, messprogramm)
+    neu = vorgabe(pruefstand, programm)
     if neu is None:
         return
     try:

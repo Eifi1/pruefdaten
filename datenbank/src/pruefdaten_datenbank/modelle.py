@@ -12,6 +12,7 @@ Historisierung geführt: Eine geänderte Eigenschaft wird überschrieben.
 """
 
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -138,6 +139,9 @@ class Fassung(Basis):
     abgeholt_am: Mapped[datetime | None] = _zeit()
     lokal_geloescht_am: Mapped[datetime | None] = _zeit()
     lokal_geloescht_grund: Mapped[str | None] = mapped_column(String(20))  # frist, platzmangel
+    # Dateikopf, Gruppen und Kanäle, wie die Untersuchung sie fand. Damit lässt sich eine neue
+    # Regel an der Datei prüfen, ohne sie zu laden.
+    aufbau: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class VersuchAenderung(Basis):
@@ -190,6 +194,57 @@ class Untersuchung(Basis):
     ergebnis: Mapped[str | None] = mapped_column(String(20))
     schritt: Mapped[str | None] = mapped_column(String(20))
     grund: Mapped[str | None]
+    # Mit welcher Regel des Messprogramms und welcher Ausnahme des Prüfstands er lief
+    regel_id: Mapped[int | None] = mapped_column(ForeignKey(f"{BUCH}.regel.id"))
+    ausnahme_id: Mapped[int | None] = mapped_column(ForeignKey(f"{BUCH}.regel.id"))
+
+
+class Regel(Basis):
+    """Eine Fassung einer Regel: wie ein Messprogramm erkannt und gelesen wird.
+
+    Ohne Prüfstand die Grundregel des Programms, mit Prüfstand eine Ausnahme dafür.
+    stand: vorschlag, freigegeben, abgeloest oder verworfen. Je Programm und Prüfstand ist
+    höchstens eine Fassung freigegeben.
+    """
+
+    __tablename__ = "regel"
+    __table_args__ = (
+        CheckConstraint(
+            "stand IN ('vorschlag', 'freigegeben', 'abgeloest', 'verworfen')", name="stand"
+        ),
+        CheckConstraint(
+            "(stand IN ('freigegeben', 'abgeloest')) = (freigegeben_am IS NOT NULL)",
+            name="freigabe",
+        ),
+        Index(
+            "ux_regel_fassung",
+            "messprogramm",
+            text("coalesce(pruefstand, '')"),
+            "fassung",
+            unique=True,
+        ),
+        # Je Programm und Prüfstand gilt höchstens eine Fassung
+        Index(
+            "ux_regel_gilt",
+            "messprogramm",
+            text("coalesce(pruefstand, '')"),
+            unique=True,
+            postgresql_where=text("stand = 'freigegeben'"),
+        ),
+        {"schema": BUCH},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    messprogramm: Mapped[str] = mapped_column(String(80))
+    pruefstand: Mapped[str | None] = mapped_column(String(40))
+    fassung: Mapped[int]
+    inhalt: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    stand: Mapped[str] = mapped_column(String(20))
+    vorgeschlagen_von: Mapped[str] = mapped_column(String(100))
+    vorgeschlagen_am: Mapped[datetime] = _zeit(server_default=func.now())
+    freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    freigegeben_am: Mapped[datetime | None] = _zeit()
+    bemerkung: Mapped[str | None]
 
 
 class Bericht(Basis):

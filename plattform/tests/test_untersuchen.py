@@ -7,17 +7,18 @@ from pathlib import Path
 import pytest
 
 from messdatei import KOPF, STEIFIGKEIT_N_JE_MM, Schreiber
+from pruefdaten_plattform.regeln import GRUNDSTOCK
 from pruefdaten_plattform.untersuchen import Quarantaene, Untersuchung, untersuche
 
 
 def geprueft(pfad: Path, pruefstand: str = "P1") -> Untersuchung:
-    befund = untersuche(pfad, pruefstand)
+    befund = untersuche(pfad, pruefstand, GRUNDSTOCK)
     assert isinstance(befund, Untersuchung), befund
     return befund
 
 
 def quarantaene(pfad: Path, pruefstand: str = "P1") -> Quarantaene:
-    befund = untersuche(pfad, pruefstand)
+    befund = untersuche(pfad, pruefstand, GRUNDSTOCK)
     assert isinstance(befund, Quarantaene), befund
     return befund
 
@@ -151,7 +152,9 @@ def test_die_schritte_tragen_ihre_zeit(rigcontrol: Schreiber) -> None:
     uhr = iter(datetime(2026, 3, 4, 8, 0, s, tzinfo=UTC) for s in range(10))
     begonnen: list[str] = []
 
-    befund = untersuche(rigcontrol(), "P1", uhr=lambda: next(uhr), schritt=begonnen.append)
+    befund = untersuche(
+        rigcontrol(), "P1", GRUNDSTOCK, uhr=lambda: next(uhr), schritt=begonnen.append
+    )
 
     assert isinstance(befund, Untersuchung)
     assert [z.second for z in vars(befund.zeiten).values()] == [0, 1, 2]

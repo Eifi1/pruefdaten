@@ -125,6 +125,79 @@
     "title": "Angestossen",
     "type": "object"
    },
+   "AusnahmeAus": {
+    "description": "Was an einem Prüfstand anders ist als in der Regel seines Programms.",
+    "properties": {
+     "feste_einheiten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Feste Einheiten",
+      "type": "object"
+     },
+     "herkunft": {
+      "$ref": "#/components/schemas/Fassungsangaben"
+     },
+     "kanaele": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Kanaele",
+      "type": "object"
+     },
+     "ohne": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ohne",
+      "type": "array"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pruefstand",
+     "kanaele",
+     "ohne",
+     "feste_einheiten",
+     "herkunft"
+    ],
+    "title": "AusnahmeAus",
+    "type": "object"
+   },
+   "AusnahmeInhalt": {
+    "description": "Was an einem Prüfstand anders ist.",
+    "properties": {
+     "feste_einheiten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {},
+      "title": "Feste Einheiten",
+      "type": "object"
+     },
+     "kanaele": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {},
+      "title": "Kanaele",
+      "type": "object"
+     },
+     "ohne": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Ohne",
+      "type": "array"
+     }
+    },
+    "title": "AusnahmeInhalt",
+    "type": "object"
+   },
    "Dateidetail": {
     "properties": {
      "eingegangen_am": {
@@ -736,6 +809,62 @@
     "title": "FassungAus",
     "type": "object"
    },
+   "Fassungsangaben": {
+    "description": "Woher eine Regel kommt: ihre Fassung und wer sie freigegeben hat.",
+    "properties": {
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "freigegeben_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Am"
+     },
+     "freigegeben_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Von"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "fassung",
+     "freigegeben_von",
+     "freigegeben_am",
+     "bemerkung"
+    ],
+    "title": "Fassungsangaben",
+    "type": "object"
+   },
    "Fehlgeschlagen": {
     "properties": {
      "datei_id": {
@@ -792,6 +921,42 @@
      }
     },
     "title": "Freigabe",
+    "type": "object"
+   },
+   "Gelesen": {
+    "properties": {
+     "aendert": {
+      "title": "Aendert",
+      "type": "boolean"
+     },
+     "datei_id": {
+      "title": "Datei Id",
+      "type": "integer"
+     },
+     "nachher": {
+      "$ref": "#/components/schemas/Lesart"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "schluessel": {
+      "title": "Schluessel",
+      "type": "string"
+     },
+     "vorher": {
+      "$ref": "#/components/schemas/Lesart"
+     }
+    },
+    "required": [
+     "datei_id",
+     "schluessel",
+     "pruefstand",
+     "vorher",
+     "nachher",
+     "aendert"
+    ],
+    "title": "Gelesen",
     "type": "object"
    },
    "Gerechnet": {
@@ -893,6 +1058,71 @@
      "einheit"
     ],
     "title": "Groesse",
+    "type": "object"
+   },
+   "GrundregelInhalt": {
+    "description": "Woran ein Messprogramm erkannt wird und was seine Kanäle bedeuten.",
+    "properties": {
+     "einheit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Einheit"
+     },
+     "feste_einheiten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {},
+      "title": "Feste Einheiten",
+      "type": "object"
+     },
+     "gruppe": {
+      "title": "Gruppe",
+      "type": "string"
+     },
+     "kanaele": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Kanaele",
+      "type": "object"
+     },
+     "ohne": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Ohne",
+      "type": "array"
+     },
+     "pflicht": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Pflicht",
+      "type": "array"
+     },
+     "stammdaten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Stammdaten",
+      "type": "object"
+     }
+    },
+    "required": [
+     "gruppe",
+     "kanaele",
+     "pflicht",
+     "stammdaten"
+    ],
+    "title": "GrundregelInhalt",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -1332,6 +1562,81 @@
     "title": "LaufenderLastzyklus",
     "type": "object"
    },
+   "Lesart": {
+    "description": "Wie eine Regel den Aufbau einer Datei liest.",
+    "properties": {
+     "einheiten": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Einheiten",
+      "type": "object"
+     },
+     "fehler": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler"
+     },
+     "ohne_zuordnung": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ohne Zuordnung",
+      "type": "array"
+     },
+     "programm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Programm"
+     },
+     "signale": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Signale",
+      "type": "array"
+     },
+     "stammdaten": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Stammdaten",
+      "type": "object"
+     }
+    },
+    "required": [
+     "programm",
+     "fehler",
+     "signale",
+     "ohne_zuordnung",
+     "einheiten",
+     "stammdaten"
+    ],
+    "title": "Lesart",
+    "type": "object"
+   },
    "LiegenGeblieben": {
     "properties": {
      "datei": {
@@ -1445,6 +1750,13 @@
    },
    "Messprogramm": {
     "properties": {
+     "ausnahmen": {
+      "items": {
+       "$ref": "#/components/schemas/AusnahmeAus"
+      },
+      "title": "Ausnahmen",
+      "type": "array"
+     },
      "einheit_steht_in": {
       "anyOf": [
        {
@@ -1460,6 +1772,9 @@
       "title": "Gruppe",
       "type": "string"
      },
+     "herkunft": {
+      "$ref": "#/components/schemas/Fassungsangaben"
+     },
      "kanaele": {
       "items": {
        "$ref": "#/components/schemas/Zuordnung"
@@ -1470,6 +1785,13 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "ohne": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ohne",
+      "type": "array"
      },
      "stammdaten": {
       "additionalProperties": {
@@ -1484,7 +1806,10 @@
      "gruppe",
      "einheit_steht_in",
      "kanaele",
-     "stammdaten"
+     "ohne",
+     "stammdaten",
+     "herkunft",
+     "ausnahmen"
     ],
     "title": "Messprogramm",
     "type": "object"
@@ -1594,6 +1919,65 @@
      "lokal_geloescht"
     ],
     "title": "Messrechner",
+    "type": "object"
+   },
+   "OhneZuordnung": {
+    "description": "Ein Kanal, den keine Regel kennt, oder eine Gruppe ohne Regel (messprogramm leer).",
+    "properties": {
+     "dateien": {
+      "title": "Dateien",
+      "type": "integer"
+     },
+     "gruppe": {
+      "title": "Gruppe",
+      "type": "string"
+     },
+     "kanaele": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Kanaele",
+      "type": "array"
+     },
+     "kanal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kanal"
+     },
+     "messprogramm": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Messprogramm"
+     },
+     "pruefstaende": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Pruefstaende",
+      "type": "array"
+     }
+    },
+    "required": [
+     "messprogramm",
+     "gruppe",
+     "kanal",
+     "pruefstaende",
+     "dateien",
+     "kanaele"
+    ],
+    "title": "OhneZuordnung",
     "type": "object"
    },
    "Profillaeufe": {
@@ -1985,6 +2369,156 @@
     "title": "Rechenvorschriften",
     "type": "object"
    },
+   "RegelFassung": {
+    "properties": {
+     "ausnahme": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AusnahmeInhalt"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "freigegeben_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Am"
+     },
+     "freigegeben_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Von"
+     },
+     "grundregel": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GrundregelInhalt"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "messprogramm": {
+      "title": "Messprogramm",
+      "type": "string"
+     },
+     "pruefstand": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pruefstand"
+     },
+     "stand": {
+      "enum": [
+       "vorschlag",
+       "freigegeben",
+       "abgeloest",
+       "verworfen"
+      ],
+      "title": "Stand",
+      "type": "string"
+     },
+     "vorgeschlagen_am": {
+      "format": "date-time",
+      "title": "Vorgeschlagen Am",
+      "type": "string"
+     },
+     "vorgeschlagen_von": {
+      "title": "Vorgeschlagen Von",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "messprogramm",
+     "pruefstand",
+     "fassung",
+     "stand",
+     "grundregel",
+     "ausnahme",
+     "vorgeschlagen_von",
+     "vorgeschlagen_am",
+     "freigegeben_von",
+     "freigegeben_am",
+     "bemerkung"
+    ],
+    "title": "RegelFassung",
+    "type": "object"
+   },
+   "RegelFreigabe": {
+    "properties": {
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     }
+    },
+    "title": "RegelFreigabe",
+    "type": "object"
+   },
+   "RegelFreigegeben": {
+    "properties": {
+     "angestossen": {
+      "title": "Angestossen",
+      "type": "integer"
+     },
+     "regel": {
+      "$ref": "#/components/schemas/RegelFassung"
+     }
+    },
+    "required": [
+     "regel",
+     "angestossen"
+    ],
+    "title": "RegelFreigegeben",
+    "type": "object"
+   },
    "RegelgueteAus": {
     "properties": {
      "anzahl_werte": {
@@ -2051,11 +2585,25 @@
       "title": "Messprogramme",
       "type": "array"
      },
+     "ohne_zuordnung": {
+      "items": {
+       "$ref": "#/components/schemas/OhneZuordnung"
+      },
+      "title": "Ohne Zuordnung",
+      "type": "array"
+     },
      "signale": {
       "items": {
        "$ref": "#/components/schemas/SignalAus"
       },
       "title": "Signale",
+      "type": "array"
+     },
+     "stammdaten": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Stammdaten",
       "type": "array"
      },
      "umrechnungen": {
@@ -2064,11 +2612,29 @@
       },
       "title": "Umrechnungen",
       "type": "array"
+     },
+     "vorschlaege": {
+      "items": {
+       "$ref": "#/components/schemas/RegelFassung"
+      },
+      "title": "Vorschlaege",
+      "type": "array"
+     },
+     "zuordenbar": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Zuordenbar",
+      "type": "array"
      }
     },
     "required": [
      "messprogramme",
+     "vorschlaege",
+     "ohne_zuordnung",
      "signale",
+     "zuordenbar",
+     "stammdaten",
      "umrechnungen",
      "klassierungen"
     ],
@@ -3008,6 +3574,87 @@
     "title": "VersuchZeile",
     "type": "object"
    },
+   "Vorschau": {
+    "properties": {
+     "dateien": {
+      "items": {
+       "$ref": "#/components/schemas/Gelesen"
+      },
+      "title": "Dateien",
+      "type": "array"
+     },
+     "ohne_aufbau": {
+      "title": "Ohne Aufbau",
+      "type": "integer"
+     },
+     "regel": {
+      "$ref": "#/components/schemas/RegelFassung"
+     }
+    },
+    "required": [
+     "regel",
+     "dateien",
+     "ohne_aufbau"
+    ],
+    "title": "Vorschau",
+    "type": "object"
+   },
+   "VorschlagEin": {
+    "description": "Ohne Prüfstand eine Grundregel, mit Prüfstand eine Ausnahme.",
+    "properties": {
+     "ausnahme": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AusnahmeInhalt"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "grundregel": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GrundregelInhalt"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "messprogramm": {
+      "title": "Messprogramm",
+      "type": "string"
+     },
+     "pruefstand": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pruefstand"
+     }
+    },
+    "required": [
+     "messprogramm"
+    ],
+    "title": "VorschlagEin",
+    "type": "object"
+   },
    "Wartend": {
     "description": "Eine fertige Datei, die der Übergabedienst nicht hochladen konnte.",
     "properties": {
@@ -3234,6 +3881,17 @@
    },
    "Zuordnung": {
     "properties": {
+     "feste_einheit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feste Einheit"
+     },
      "kanal": {
       "title": "Kanal",
       "type": "string"
@@ -4273,6 +4931,7 @@
   },
   "/api/regeln": {
    "get": {
+    "description": "Die Regeln, wie sie gelten, offene Vorschläge und was keiner Regel bekannt ist.",
     "operationId": "regeln_api_regeln_get",
     "responses": {
      "200": {
@@ -4292,6 +4951,275 @@
      }
     ],
     "summary": "Regeln",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/regeln/fassungen": {
+   "get": {
+    "description": "Alle Fassungen einer Regel oder Ausnahme, die jüngste zuerst.",
+    "operationId": "regel_fassungen_api_regeln_fassungen_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "messprogramm",
+      "required": true,
+      "schema": {
+       "title": "Messprogramm",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "pruefstand",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pruefstand"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RegelFassung"
+         },
+         "title": "Response Regel Fassungen Api Regeln Fassungen Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regel Fassungen",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/regeln/vorschlaege": {
+   "post": {
+    "description": "Eine neue Fassung als Vorschlag. Rolle: pruefen oder fachverantwortung.\n\nOhne Prüfstand eine Grundregel (grundregel), mit Prüfstand eine Ausnahme (ausnahme).\nWas so nicht gelten kann, lehnt die Schnittstelle mit allen Gründen ab.",
+    "operationId": "regel_vorschlagen_api_regeln_vorschlaege_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VorschlagEin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegelFassung"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regel Vorschlagen",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/regeln/vorschlaege/{regel_id}/freigabe": {
+   "post": {
+    "description": "Der Vorschlag gilt ab jetzt, die betroffenen Dateien werden neu untersucht.\n\nRolle: fachverantwortung.",
+    "operationId": "regel_freigeben_api_regeln_vorschlaege__regel_id__freigabe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "regel_id",
+      "required": true,
+      "schema": {
+       "title": "Regel Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegelFreigabe"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegelFreigegeben"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regel Freigeben",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/regeln/vorschlaege/{regel_id}/verwerfen": {
+   "post": {
+    "description": "Ein offener Vorschlag gilt nie. Rolle: pruefen oder fachverantwortung.",
+    "operationId": "regel_verwerfen_api_regeln_vorschlaege__regel_id__verwerfen_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "regel_id",
+      "required": true,
+      "schema": {
+       "title": "Regel Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegelFassung"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regel Verwerfen",
+    "tags": [
+     "Regeln"
+    ]
+   }
+  },
+  "/api/regeln/vorschlaege/{regel_id}/vorschau": {
+   "get": {
+    "description": "Die jüngsten betroffenen Dateien, gelesen mit der geltenden und der neuen Regel.",
+    "operationId": "regel_vorschau_api_regeln_vorschlaege__regel_id__vorschau_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "regel_id",
+      "required": true,
+      "schema": {
+       "title": "Regel Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Vorschau"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Regel Vorschau",
     "tags": [
      "Regeln"
     ]

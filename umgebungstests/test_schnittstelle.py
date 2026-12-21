@@ -611,3 +611,65 @@ def test_die_plattform_legt_die_vorgabe_zum_mitlesen_ab(welt: Welt) -> None:
         "regelkreise": [{"name": "kraft", "soll": "Kraft_Soll_N", "ist": "Kraft_Ist_N"}],
     }
     assert welt.speicher.lies("vorgaben/P4.json") is None  # fremdes Programm, nichts zu lesen
+
+
+def test_regeln_zeigen_was_gilt(welt: Welt) -> None:
+    """Die Regeln stehen mit Fassung und Freigabe in der Datenbank."""
+    regeln = hole(welt, "/api/regeln")
+
+    namen = [p["name"] for p in regeln["messprogramme"]]
+    assert {"RigControl", "TestSuite", "DuraLab"} <= set(namen)
+    for p in regeln["messprogramme"]:
+        assert p["herkunft"]["fassung"] >= 1
+        assert p["herkunft"]["freigegeben_am"] is not None
+    assert {"messgroesse": "Kraft", "einheit": "kN", "faktor": 1000.0, "versatz": 0.0} in regeln[
+        "umrechnungen"
+    ]
+    assert regeln["klassierungen"][0]["klassenbreite"] == 1000.0
+
+
+def test_regeln_vorschlagen_und_freigeben(welt: Welt) -> None:
+    """Prüfen schlägt vor, Fachverantwortung gibt frei. Lesen darf beides nicht."""
+    weg = "/api/regeln/vorschlaege"
+    vorschlag = {
+        "messprogramm": "RigControl",
+        "pruefstand": "P1",
+        "ausnahme": {"feste_einheiten": {"Kraft_Ist_N": "kN"}},
+        "bemerkung": "Neuer Aufnehmer",
+    }
+    assert welt.api.post(weg, json=vorschlag, headers=LEA).status_code == 403
+    ungueltig = welt.api.post(
+        weg,
+        json={**vorschlag, "ausnahme": {"feste_einheiten": {"Kraft_Ist_N": "kp"}}},
+        headers=PAUL,
+    )
+    assert ungueltig.status_code == 422
+    assert "kennt die Einheit «kp» nicht" in ungueltig.json()["detail"]
+
+    antwort = welt.api.post(weg, json=vorschlag, headers=PAUL)
+
+    assert antwort.status_code == 200
+    regel = antwort.json()
+    assert (regel["stand"], regel["fassung"], regel["vorgeschlagen_von"]) == (
+        "vorschlag",
+        1,
+        "Paul",
+    )
+    assert hole(welt, "/api/regeln")["vorschlaege"][0]["id"] == regel["id"]
+    vorschau = hole(welt, f"{weg}/{regel['id']}/vorschau")
+    assert vorschau["dateien"]
+    assert all(d["pruefstand"] == "P1" for d in vorschau["dateien"])
+    freigabe = f"{weg}/{regel['id']}/freigabe"
+    assert welt.api.post(freigabe, json={}, headers=PAUL).status_code == 403
+
+    frei = welt.api.post(freigabe, json={}, headers=FRIEDA).json()
+
+    assert frei["regel"]["stand"] == "freigegeben"
+    assert frei["angestossen"] >= 1
+    rig = next(p for p in hole(welt, "/api/regeln")["messprogramme"] if p["name"] == "RigControl")
+    (ausnahme,) = rig["ausnahmen"]
+    assert (ausnahme["pruefstand"], ausnahme["feste_einheiten"]) == ("P1", {"Kraft_Ist_N": "kN"})
+    assert ausnahme["herkunft"]["freigegeben_von"] == "Frieda"
+    fassungen = hole(welt, "/api/regeln/fassungen", messprogramm="RigControl", pruefstand="P1")
+    assert [f["stand"] for f in fassungen] == ["freigegeben"]
+    assert welt.api.post(freigabe, json={}, headers=FRIEDA).status_code == 409

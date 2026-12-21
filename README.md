@@ -226,7 +226,10 @@ auf, wird der Vermerk zurückgenommen.
 
 **Verarbeiten.** Die gültige Fassung wird geholt und untersucht, ohne Datenbank:
 
-1. Messprogramm an der Struktur der Datei erkennen (`regeln.py`)
+1. Messprogramm an der Struktur der Datei erkennen, mit den Regeln, wie sie gerade gelten:
+   aus der Datenbank, mit Fassungen und Ausnahmen je Prüfstand (`regeln.py`, `regelwerk.py`).
+   Untersuchung und Fassung halten fest, mit welcher Regel gelesen wurde und wie die Datei
+   aufgebaut ist.
 2. Stammdaten aus dem Dateikopf lesen
 3. Kanäle einheitlich benennen und in die Einheiten des Verzeichnisses umrechnen
 4. Kennwerte mit der Fachlogik rechnen, Vorschau bilden
@@ -384,7 +387,7 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Quarantäne | Dateien mit Grund, getrennt nach Quarantäne und technischem Fehler, mit «Erneut verarbeiten» | Klassifizieren, Wiederholung |
 | Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
 | Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
-| Regeln | Zuordnung der Kanäle je Messprogramm, Einheiten, Klassen | Klassifizieren |
+| Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
 
 Gebaut mit React, Vite und [`@eifi1/ui-kit`](https://github.com/Eifi1/ui-kit). Die Typen der
 Antworten entstehen aus der Beschreibung der Schnittstelle (`make typen`). Die Pipeline

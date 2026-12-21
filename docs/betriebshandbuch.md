@@ -43,7 +43,8 @@ Der Grund liegt an der Datei, nicht an der Technik.
 
 | Grund | Ursache | Was zu tun ist |
 |---|---|---|
-| Keine Regel passt | neues oder geändertes Messprogramm | Regel ergänzen (siehe [Erweitern](erweitern.md)), ausrollen, «Erneut verarbeiten» |
+| Keine Regel passt | neues oder geändertes Messprogramm | Seite «Regeln», «Was keine Regel kennt»: vorschlagen, Vorschau ansehen, freigeben lassen (siehe [Erweitern](erweitern.md)). Die Freigabe stösst die Datei von selbst neu an |
+| Mehrere Regeln passen | zwei Regeln erkennen dieselbe Datei | eine der beiden ändern, sodass sie sich unterscheiden |
 | Prüfstand im Schlüssel und im Dateikopf verschieden | Datei im falschen Ordner, falsche Einstellung am Messrechner | Einstellung berichtigen, Datei vom richtigen Messrechner neu übergeben |
 | Im Dateikopf fehlt der Versuch | Messung ohne Stammdaten gestartet | am Prüfstand klären, Messung mit Stammdaten wiederholen oder Datei so belassen |
 | Einheit nicht bekannt | Kanal in einer Einheit, die das Verzeichnis nicht kennt | Umrechnung ergänzen, ausrollen, «Erneut verarbeiten» |
@@ -52,9 +53,9 @@ Der Grund liegt an der Datei, nicht an der Technik.
 Eine neu übergebene Datei mit gleichem Namen wird zur neuen Fassung. Die alte bleibt im
 Speicher, und der Verlauf der Datei zeigt beides.
 
-Nach einer neuen Regel oder Umrechnung: auf «Quarantäne» mit «Alle neu verarbeiten» jede
-Datei noch einmal untersuchen lassen (Rolle Prüfen). Was weiterhin nicht passt, kommt
-wieder in die Quarantäne.
+Nach einer neuen Umrechnung: auf «Quarantäne» mit «Alle neu verarbeiten» jede Datei noch
+einmal untersuchen lassen (Rolle Prüfen). Nach einer neuen Regel geschieht das mit der
+Freigabe von selbst. Was weiterhin nicht passt, kommt wieder in die Quarantäne.
 
 ## 3. Ein Lauf ist fehlgeschlagen
 

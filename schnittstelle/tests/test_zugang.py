@@ -62,18 +62,6 @@ def test_pruefen_darf_nicht_freigeben(schnittstelle: TestClient) -> None:
     assert antwort.status_code == 403
 
 
-def test_regeln_zeigen_was_installiert_ist(schnittstelle: TestClient) -> None:
-    regeln = schnittstelle.get("/api/regeln", headers=als("kennwort-nur-lesen-000")).json()
-
-    assert [p["name"] for p in regeln["messprogramme"]] == ["RigControl", "TestSuite", "DuraLab"]
-    rigcontrol = regeln["messprogramme"][0]
-    assert {"kanal": "Kraft_Ist_N", "signal": "kraft_ist", "pflicht": True} in rigcontrol["kanaele"]
-    assert {"messgroesse": "Kraft", "einheit": "kN", "faktor": 1000.0, "versatz": 0.0} in regeln[
-        "umrechnungen"
-    ]
-    assert regeln["klassierungen"][0]["klassenbreite"] == 1000.0
-
-
 def test_eingang_braucht_keine_anmeldung(schnittstelle: TestClient) -> None:
     """Der Speicher meldet ohne Kennwort. Eine Meldung ohne Messdatei stösst nichts an."""
     antwort = schnittstelle.post("/ereignis", json={"Records": []}).json()

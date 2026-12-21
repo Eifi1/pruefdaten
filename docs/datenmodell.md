@@ -128,6 +128,14 @@ sich jede frühere Rechnung nachsehen und mit der neuen vergleichen. `rechenvors
 je Version auch ihren Quelltext fest (`quelltext`, `stellen`, `quelltext_am`), beim ersten
 Rechnen und danach unverändert (Migration 0014).
 
+**Regeln mit Fassungen.** `buch.regel` hält je Messprogramm die Grundregel und je Prüfstand
+die Ausnahmen, jede als Fassung mit Stand (vorschlag, freigegeben, abgeloest, verworfen),
+Person und Zeit. Zwei eindeutige Indizes sorgen dafür, dass Fassungsnummern sich nicht
+wiederholen und je Programm und Prüfstand höchstens eine Fassung gilt. Jede Untersuchung
+nennt die Regel und die Ausnahme, mit denen sie las (`regel_id`, `ausnahme_id`), jede
+Fassung einer Datei ihren Aufbau (`aufbau`: Dateikopf, Gruppen, Kanäle). Aus dem Aufbau
+liest die Vorschau einen Vorschlag an alten Dateien, ohne sie zu laden (Migration 0016).
+
 **Künstliche Schlüssel, keine Historisierung.** Die Fakten zeigen auf künstliche Schlüssel
 und nie auf Namen. Die Dimensionen werden überschrieben, wenn sich eine Eigenschaft ändert
 (Typ 1). Eine Historisierung (Typ 2: mehrere Zeilen je Prüfstand mit Gültigkeit) liesse

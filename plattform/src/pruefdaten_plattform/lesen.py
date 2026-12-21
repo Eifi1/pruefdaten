@@ -4,6 +4,7 @@ Nur diese Datei kennt das Dateiformat. Sie liefert die Struktur für die Regeln 
 Signale unter einheitlichen Namen und in den Einheiten des Verzeichnisses.
 """
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -80,9 +81,8 @@ def lies_struktur(pfad: Path) -> Struktur:
     )
 
 
-def lies_messung(pfad: Path, programm: str, struktur: Struktur) -> Messung:
-    """Die Signale der Datei nach den Regeln des Programms."""
-    regel = regeln.NACH_NAME[programm]
+def lies_messung(pfad: Path, regel: regeln.Programm, struktur: Struktur) -> Messung:
+    """Die Signale der Datei nach der Regel ihres Programms."""
     datei = _oeffne(pfad, nur_struktur=False)
     roh = {
         regel.kanaele[kanal.name]: np.asarray(kanal[:], dtype=np.float64)
@@ -102,12 +102,12 @@ def lies_messung(pfad: Path, programm: str, struktur: Struktur) -> Messung:
             raise ValueError("Der Zeitkanal läuft nicht vorwärts")
         abtastrate = (anzahl - 1) / dauer
     else:
-        schritt = regeln.beschreibe(struktur.eigenschaften, struktur.kanaele)["wf_schritt"]
+        schritt = regeln.beschreibe(struktur.eigenschaften, struktur.kanaele, [regel])["wf_schritt"]
         if not isinstance(schritt, float) or schritt <= 0:
             raise ValueError("Die Zeitachse fehlt in den Eigenschaften des Kraftkanals")
         abtastrate = 1 / schritt
 
-    einheiten = regeln.einheiten(programm, struktur.kanaele)
+    einheiten = regeln.einheiten(regel, struktur.kanaele)
     signale = {
         signal: rechne_um(werte, NACH_SIGNAL[signal].messgroesse, einheiten[signal])
         if signal in einheiten
@@ -127,3 +127,14 @@ def als_zeitpunkt(wert: Wert) -> datetime | None:
     except ValueError:
         return None
     return zeit if zeit.tzinfo else zeit.replace(tzinfo=UTC)
+
+
+def als_json(wert: Any) -> Any:
+    """Für JSONB: Es kennt kein NaN und kein Unendlich, solche Werte werden Text."""
+    if isinstance(wert, float) and not math.isfinite(wert):
+        return str(wert)
+    if isinstance(wert, dict):
+        return {k: als_json(v) for k, v in wert.items()}
+    if isinstance(wert, list):
+        return [als_json(v) for v in wert]
+    return wert

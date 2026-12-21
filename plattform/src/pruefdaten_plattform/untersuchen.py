@@ -5,15 +5,21 @@ für die Quarantäne. Dazwischen gibt es nichts: Eine Datei, die sich nur halb a
 lässt, geht in die Quarantäne.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from pruefdaten_fachlogik.auswertung import Ergebnis, auswerten
 from pruefdaten_plattform import PRUEFSTAND_UNBEKANNT, regeln
-from pruefdaten_plattform.lesen import NichtLesbar, als_zeitpunkt, lies_messung, lies_struktur
-from pruefdaten_plattform.regeln import Wert
+from pruefdaten_plattform.lesen import (
+    NichtLesbar,
+    Struktur,
+    als_zeitpunkt,
+    lies_messung,
+    lies_struktur,
+)
+from pruefdaten_plattform.regeln import Programm, Wert
 from pruefdaten_plattform.vorschau import vorschau
 
 
@@ -55,6 +61,8 @@ class Untersuchung:
     kennwerte: Ergebnis
     vorschau: bytes
     zeiten: Zeiten = field(default_factory=Zeiten)
+    struktur: Struktur | None = None  # wie die Datei aufgebaut ist, für die Buchführung
+    nicht_zugeordnet: tuple[str, ...] = ()  # Kanäle, die keine Regel kennt
 
 
 @dataclass(frozen=True)
@@ -63,6 +71,8 @@ class Quarantaene:
     stammdaten: Stammdaten | None = None  # soweit die Datei schon zugeordnet werden konnte
     schritt: str = ERKENNEN  # wo die Untersuchung anhielt
     zeiten: Zeiten = field(default_factory=Zeiten)
+    struktur: Struktur | None = None
+    nicht_zugeordnet: tuple[str, ...] = ()
 
 
 def _jetzt() -> datetime:
@@ -92,11 +102,13 @@ def _nichts(_schritt: str) -> None:
 def untersuche(
     pfad: Path,
     pruefstand: str,
+    regeln_hier: Sequence[Programm],
     uhr: Callable[[], datetime] = _jetzt,
     schritt: Callable[[str], None] = _nichts,
 ) -> Untersuchung | Quarantaene:
     """pruefstand ist der Prüfstand aus dem Schlüssel, unter dem die Datei abgelegt wurde.
 
+    regeln_hier sind die Regeln, wie sie an diesem Prüfstand gelten (Regelwerk.fuer).
     schritt erfährt, welcher Schritt beginnt. So kann der Aufrufer einen technischen Fehler,
     der hier hindurchgeht, dem richtigen Schritt zuordnen.
     """
@@ -111,24 +123,31 @@ def untersuche(
         return Quarantaene(str(fehler))
 
     try:
-        b = regeln.beschreibe(struktur.eigenschaften, struktur.kanaele)
+        b = regeln.beschreibe(struktur.eigenschaften, struktur.kanaele, regeln_hier)
     except ValueError as fehler:
-        return Quarantaene(str(fehler))
+        return Quarantaene(str(fehler), struktur=struktur)
     programm = str(b["software"])
     if programm == regeln.UNBEKANNT:
         gruppen = sorted({k["gruppe"] for k in struktur.kanaele})
         return Quarantaene(
-            f"Keine Regel passt auf die Datei (Gruppen: {', '.join(gruppen) or 'keine'})"
+            f"Keine Regel passt auf die Datei (Gruppen: {', '.join(gruppen) or 'keine'})",
+            struktur=struktur,
         )
+    regel = next(p for p in regeln_hier if p.name == programm)
+    ohne_regel = tuple(regeln.nicht_zugeordnet(regel, struktur.kanaele))
 
     im_kopf, versuch = _text(b["pruefstand"]), _text(b["versuch_id"])
     if im_kopf != pruefstand:
         return Quarantaene(
             f"Prüfstand im Schlüssel ({pruefstand}) und im Dateikopf ({im_kopf or 'fehlt'}) "
-            "stimmen nicht überein"
+            "stimmen nicht überein",
+            struktur=struktur,
+            nicht_zugeordnet=ohne_regel,
         )
     if versuch is None:
-        return Quarantaene("Im Dateikopf fehlt der Versuch")
+        return Quarantaene(
+            "Im Dateikopf fehlt der Versuch", struktur=struktur, nicht_zugeordnet=ohne_regel
+        )
     stammdaten = Stammdaten(
         messprogramm=programm,
         versuch=versuch,
@@ -144,15 +163,18 @@ def untersuche(
 
     schritt(VEREINHEITLICHEN)
     try:
-        messung = lies_messung(pfad, programm, struktur)
+        messung = lies_messung(pfad, regel, struktur)
     except ValueError as fehler:
-        return Quarantaene(str(fehler), stammdaten, VEREINHEITLICHEN, Zeiten(erkannt))
+        zeiten = Zeiten(erkannt)
+        return Quarantaene(str(fehler), stammdaten, VEREINHEITLICHEN, zeiten, struktur, ohne_regel)
     vereinheitlicht = uhr()
 
     schritt(RECHNEN)
     try:
         kennwerte = auswerten(messung.signale, messung.abtastrate_hz)
     except ValueError as fehler:
-        return Quarantaene(str(fehler), stammdaten, RECHNEN, Zeiten(erkannt, vereinheitlicht))
+        zeiten = Zeiten(erkannt, vereinheitlicht)
+        return Quarantaene(str(fehler), stammdaten, RECHNEN, zeiten, struktur, ohne_regel)
     huellen = vorschau(messung.signale, messung.abtastrate_hz)
-    return Untersuchung(stammdaten, kennwerte, huellen, Zeiten(erkannt, vereinheitlicht, uhr()))
+    zeiten = Zeiten(erkannt, vereinheitlicht, uhr())
+    return Untersuchung(stammdaten, kennwerte, huellen, zeiten, struktur, ohne_regel)

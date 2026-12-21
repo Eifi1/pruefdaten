@@ -14,6 +14,7 @@ Datei nach seiner Frist lokal zu löschen.
 
 import dataclasses
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -39,10 +40,12 @@ from pruefdaten_plattform import (
     pruefstand_aus,
     schluessel_quittung,
 )
+from pruefdaten_plattform.aufbau import trage_aufbau_nach
 from pruefdaten_plattform.rueckweg import berichte_nachholen
 from pruefdaten_plattform.speicher import Bestand, Speicher
 
 type Sitzungen = sessionmaker[Session]
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -70,6 +73,8 @@ class Abgleich:
     wieder_da: list[str] = field(default_factory=list)
     berichte: list[str] = field(default_factory=list)  # nachgeholte Berichte vom Messrechner
     alte_lebenszeichen: int = 0  # gelöschte alte Fassungen, siehe NUR_JUENGSTE
+    # Fassungen, deren Aufbau nachgetragen wurde (untersucht vor Migration 0016)
+    aufbau_nachgetragen: list[str] = field(default_factory=list)
 
 
 def _pruefstand(sitzung: Session, name: str) -> int:
@@ -296,6 +301,10 @@ def abgleich(
     bericht.berichte = berichte_nachholen(sitzungen, speicher)
     # Die Regel im Speicher sollte das schon tun (infra/einrichten.py). RustFS hat sie in
     # der Entwicklung nicht ausgeführt, darum räumt der Abgleich selbst auf.
+    try:  # Nebensache: Ein Fehler darf den Abgleich nicht aufhalten
+        bericht.aufbau_nachgetragen = trage_aufbau_nach(sitzungen, speicher)
+    except Exception:
+        log.warning("Der Aufbau älterer Fassungen ist nicht nachgetragen", exc_info=True)
     bericht.alte_lebenszeichen = speicher.loesche_alte_fassungen(
         f"{LEBENSZEICHEN}/", (jetzt or datetime.now(UTC)) - LEBENSZEICHEN_BLEIBEN
     )

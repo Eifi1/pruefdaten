@@ -15,13 +15,15 @@ from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
 from pruefdaten_agent.mitlesen import Mitlesen
 from pruefdaten_plattform import eingang, rueckweg
-from pruefdaten_plattform.regeln import NACH_NAME
+from pruefdaten_plattform.regeln import GRUNDSTOCK
 from pruefdaten_plattform.untersuchen import Untersuchung, untersuche
 from pruefdaten_plattform.vorgabe import vorgabe
 from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
 from pruefdaten_schnittstelle.profillauf import pruefe
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import FORMEN, schreibe_lastzyklus
+
+NACH_NAME = {p.name: p for p in GRUNDSTOCK}
 
 
 @pytest.mark.parametrize("programm", sorted(FORMEN))
@@ -84,7 +86,7 @@ def test_plattform_wertet_die_dateien_des_simulierten_pruefstands_aus(
     dauerlauf = dauerlaeufe(gesamt=20)[nummer]
     pfad = schreibe_lastzyklus(dauerlauf, 2, tmp_path, zufall(1, dauerlauf, 2))
 
-    befund = untersuche(pfad, dauerlauf.pruefstand)
+    befund = untersuche(pfad, dauerlauf.pruefstand, GRUNDSTOCK)
 
     assert isinstance(befund, Untersuchung), befund
     assert befund.stammdaten.messprogramm == dauerlauf.programm
@@ -112,9 +114,13 @@ def test_der_speicher_meldet_alles_was_der_eingang_versteht() -> None:
 def test_eine_simulierte_regelabweichung_reisst_die_grenzen(tmp_path: Path) -> None:
     """Der Störfall des simulierten Prüfstands und die Grenzen der Überwachung passen."""
     p1 = dauerlaeufe(gesamt=20)[0]
-    normal = untersuche(schreibe_lastzyklus(p1, 1, tmp_path / "a", zufall(1, p1, 1)), "P1")
+    normal = untersuche(
+        schreibe_lastzyklus(p1, 1, tmp_path / "a", zufall(1, p1, 1)), "P1", GRUNDSTOCK
+    )
     schlecht = untersuche(
-        schreibe_lastzyklus(p1, 1, tmp_path / "b", zufall(1, p1, 1), regelfehler=0.1), "P1"
+        schreibe_lastzyklus(p1, 1, tmp_path / "b", zufall(1, p1, 1), regelfehler=0.1),
+        "P1",
+        GRUNDSTOCK,
     )
 
     assert isinstance(normal, Untersuchung)
@@ -139,11 +145,11 @@ def test_mitlesen_und_auswertung_rechnen_dieselbe_regelguete(
     """Was der Übergabedienst während der Messung rechnet, stimmt am Ende mit der Fachlogik."""
     d = dauerlaeufe(gesamt=20)[nr]
     pfad = schreibe_lastzyklus(d, 1, tmp_path, zufall(1, d, 1), regelfehler=fehler)
-    roh = vorgabe(d.pruefstand, d.programm)
+    roh = vorgabe(d.pruefstand, NACH_NAME[d.programm])
     assert roh is not None
 
     (mitgelesen,) = Mitlesen().lies(pfad, json.loads(roh))
-    befund = untersuche(pfad, d.pruefstand)
+    befund = untersuche(pfad, d.pruefstand, GRUNDSTOCK)
 
     assert isinstance(befund, Untersuchung)
     kraft = befund.kennwerte.regelguete["kraft"]

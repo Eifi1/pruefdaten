@@ -16,6 +16,7 @@ Ergebnis, Zeiten der Schritte und, wo er anhielt, den Schritt. Ein Lauf ohne End
 noch, oder sein Prozess ist abgestürzt.
 """
 
+import dataclasses
 import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -37,6 +38,8 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_datenbank.modelle import Untersuchung as Lauf_
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import kennwerte, schluessel_vorschau
+from pruefdaten_plattform.lesen import als_json
+from pruefdaten_plattform.regelwerk import lade_regelwerk
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.untersuchen import (
     LADEN,
@@ -222,6 +225,7 @@ def _verarbeite(
         schluessel, nummer, kennung = datei.schluessel, fassung.nummer, fassung.speicher_fassung
         abgebrochen = fassung.abgebrochen
         pruefstand = sitzung.get_one(Pruefstand, datei.pruefstand_id).name
+        werk = lade_regelwerk(sitzung)  # die Regeln, wie sie jetzt gelten
         lauf = Lauf_(datei_id=datei_id, fassung=nummer, version=version, begonnen_am=_jetzt())
         sitzung.add(lauf)
         sitzung.flush()
@@ -231,10 +235,14 @@ def _verarbeite(
         pfad = Path(ordner) / "messdatei.tdms"
         speicher.hole(schluessel, kennung, pfad)
         geladen_am = _jetzt()
-        befund = untersuche(pfad, pruefstand, schritt=fortschritt.beginne)
+        regeln_hier = werk.fuer(pruefstand)
+        befund = untersuche(pfad, pruefstand, regeln_hier, schritt=fortschritt.beginne)
     fortschritt.schritt = SCHREIBEN
+    herkunft: tuple[int | None, int | None] = (None, None)
     if befund.stammdaten is not None:  # das Messprogramm des Prüfstands ist erkannt
-        lege_vorgabe_ab(speicher, pruefstand, befund.stammdaten.messprogramm)
+        regel = next(p for p in regeln_hier if p.name == befund.stammdaten.messprogramm)
+        herkunft = werk.herkunft(regel.name, pruefstand)
+        lege_vorgabe_ab(speicher, pruefstand, regel)
     if isinstance(befund, Untersuchung):
         # Vor der Transaktion: Scheitert sie, bleibt nur eine Vorschau liegen, die der
         # nächste Versuch überschreibt.
@@ -242,6 +250,7 @@ def _verarbeite(
 
     with sitzungen.begin() as sitzung:
         datei = sitzung.scalars(select(Datei).where(Datei.id == datei_id).with_for_update()).one()
+        _merke_regel_und_aufbau(sitzung, fortschritt, datei_id, nummer, befund, herkunft)
         aktuell = _gueltige_fassung(sitzung, datei_id)
         if aktuell is None or aktuell.nummer != nummer:
             _beende(sitzung, fortschritt, UEBERHOLT, befund=befund, geladen_am=geladen_am)
@@ -250,6 +259,29 @@ def _verarbeite(
         datei.fehler, datei.fehler_am, datei.fehlversuche = None, None, 0
         _beende(sitzung, fortschritt, datei.status, befund=befund, geladen_am=geladen_am)
         return datei.status
+
+
+def _merke_regel_und_aufbau(
+    sitzung: Session,
+    fortschritt: _Fortschritt,
+    datei_id: int,
+    nummer: int,
+    befund: Untersuchung | Quarantaene,
+    herkunft: tuple[int | None, int | None],
+) -> None:
+    """Mit welcher Regel der Lauf las, und wie die Fassung aufgebaut ist."""
+    regel_id, ausnahme_id = herkunft
+    sitzung.execute(
+        update(Lauf_)
+        .where(Lauf_.id == fortschritt.lauf)
+        .values(regel_id=regel_id, ausnahme_id=ausnahme_id)
+    )
+    if befund.struktur is not None:  # der Aufbau einer Fassung ändert sich nie
+        sitzung.execute(
+            update(Fassung)
+            .where(Fassung.datei_id == datei_id, Fassung.nummer == nummer, Fassung.aufbau.is_(None))
+            .values(aufbau=als_json(dataclasses.asdict(befund.struktur)))
+        )
 
 
 def verarbeite(

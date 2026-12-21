@@ -5,6 +5,7 @@ from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 from sqlalchemy import func, select, text, update
 from umgebungstests.hilfen import Hochladen, Sitzungen, datei, ereignisse
@@ -14,6 +15,7 @@ from pruefdaten_datenbank.modelle import (
     FaktKennwertDatei,
     FaktKennwertKanal,
     FaktKollektiv,
+    Fassung,
     Pruefstand,
     Rechenvorschrift,
     Untersuchung,
@@ -22,6 +24,7 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_fachlogik import VERSION, herkunft
 from pruefdaten_plattform import kennwerte, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
+from pruefdaten_plattform.regelwerk import lade_regelwerk
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import UEBERHOLT, offene, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
@@ -434,3 +437,33 @@ def test_geaenderte_fachlogik_unter_alter_version_rechnet_nicht(
         danach = sitzung.get(Rechenvorschrift, VERSION)
         assert danach is not None
         assert danach.quelltext == herkunft.quelltext()  # der abgelegte bleibt
+
+
+def test_jeder_lauf_nennt_seine_regel_und_die_fassung_ihren_aufbau(
+    sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, liefere: Any, tmp_path: Path
+) -> None:
+    gut = liefere(P1, 1)
+    ziel = "rohdaten/P1/2026/03/04/log_0001.tdms"
+    lade_hoch(schreibe_fremd(tmp_path / "fremd", np.random.default_rng(1)), ziel)
+    fremd = verbuche(sitzungen, speicher, ziel).datei_id
+    assert fremd is not None
+
+    verarbeite_alle(sitzungen, speicher, [gut, fremd])
+
+    with sitzungen() as sitzung:
+        werk = lade_regelwerk(sitzung)
+        (lauf_gut,) = laeufe(sitzungen, gut)
+        (lauf_fremd,) = laeufe(sitzungen, fremd)
+        aufbau = {
+            f.datei_id: f.aufbau
+            for f in sitzung.scalars(select(Fassung).where(Fassung.datei_id.in_([gut, fremd])))
+        }
+    assert (lauf_gut.regel_id, lauf_gut.ausnahme_id) == werk.herkunft(P1.programm, "P1")
+    assert lauf_gut.regel_id is not None
+    assert (lauf_fremd.ergebnis, lauf_fremd.regel_id) == ("quarantaene", None)
+    # Auch die Datei in der Quarantäne ist beschrieben: Eine neue Regel lässt sich an ihr prüfen
+    for datei_id in (gut, fremd):
+        eintrag = aufbau[datei_id]
+        assert eintrag is not None
+        assert eintrag["kanaele"]
+        assert "eigenschaften" in eintrag

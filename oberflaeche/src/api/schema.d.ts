@@ -371,8 +371,116 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Regeln */
+        /**
+         * Regeln
+         * @description Die Regeln, wie sie gelten, offene Vorschläge und was keiner Regel bekannt ist.
+         */
         get: operations["regeln_api_regeln_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/fassungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Regel Fassungen
+         * @description Alle Fassungen einer Regel oder Ausnahme, die jüngste zuerst.
+         */
+        get: operations["regel_fassungen_api_regeln_fassungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Vorschlagen
+         * @description Eine neue Fassung als Vorschlag. Rolle: pruefen oder fachverantwortung.
+         *
+         *     Ohne Prüfstand eine Grundregel (grundregel), mit Prüfstand eine Ausnahme (ausnahme).
+         *     Was so nicht gelten kann, lehnt die Schnittstelle mit allen Gründen ab.
+         */
+        post: operations["regel_vorschlagen_api_regeln_vorschlaege_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/freigabe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Freigeben
+         * @description Der Vorschlag gilt ab jetzt, die betroffenen Dateien werden neu untersucht.
+         *
+         *     Rolle: fachverantwortung.
+         */
+        post: operations["regel_freigeben_api_regeln_vorschlaege__regel_id__freigabe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/verwerfen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Verwerfen
+         * @description Ein offener Vorschlag gilt nie. Rolle: pruefen oder fachverantwortung.
+         */
+        post: operations["regel_verwerfen_api_regeln_vorschlaege__regel_id__verwerfen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Regel Vorschau
+         * @description Die jüngsten betroffenen Dateien, gelesen mit der geltenden und der neuen Regel.
+         */
+        get: operations["regel_vorschau_api_regeln_vorschlaege__regel_id__vorschau_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -606,6 +714,50 @@ export interface components {
             /** Dateien */
             dateien: number[];
         };
+        /**
+         * AusnahmeAus
+         * @description Was an einem Prüfstand anders ist als in der Regel seines Programms.
+         */
+        AusnahmeAus: {
+            /** Feste Einheiten */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            herkunft: components["schemas"]["Fassungsangaben"];
+            /** Kanaele */
+            kanaele: {
+                [key: string]: string;
+            };
+            /** Ohne */
+            ohne: string[];
+            /** Pruefstand */
+            pruefstand: string;
+        };
+        /**
+         * AusnahmeInhalt
+         * @description Was an einem Prüfstand anders ist.
+         */
+        AusnahmeInhalt: {
+            /**
+             * Feste Einheiten
+             * @default {}
+             */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            /**
+             * Kanaele
+             * @default {}
+             */
+            kanaele: {
+                [key: string]: string;
+            };
+            /**
+             * Ohne
+             * @default []
+             */
+            ohne: string[];
+        };
         /** Dateidetail */
         Dateidetail: {
             /**
@@ -777,6 +929,22 @@ export interface components {
             /** Vorschau */
             vorschau: boolean;
         };
+        /**
+         * Fassungsangaben
+         * @description Woher eine Regel kommt: ihre Fassung und wer sie freigegeben hat.
+         */
+        Fassungsangaben: {
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Id */
+            id: number;
+        };
         /** Fehlgeschlagen */
         Fehlgeschlagen: {
             /** Datei Id */
@@ -794,6 +962,19 @@ export interface components {
         Freigabe: {
             /** Bemerkung */
             bemerkung?: string | null;
+        };
+        /** Gelesen */
+        Gelesen: {
+            /** Aendert */
+            aendert: boolean;
+            /** Datei Id */
+            datei_id: number;
+            nachher: components["schemas"]["Lesart"];
+            /** Pruefstand */
+            pruefstand: string;
+            /** Schluessel */
+            schluessel: string;
+            vorher: components["schemas"]["Lesart"];
         };
         /** Gerechnet */
         Gerechnet: {
@@ -835,6 +1016,38 @@ export interface components {
             gruppe: string;
             /** Schluessel */
             schluessel: string;
+        };
+        /**
+         * GrundregelInhalt
+         * @description Woran ein Messprogramm erkannt wird und was seine Kanäle bedeuten.
+         */
+        GrundregelInhalt: {
+            /** Einheit */
+            einheit?: string | null;
+            /**
+             * Feste Einheiten
+             * @default {}
+             */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            /** Gruppe */
+            gruppe: string;
+            /** Kanaele */
+            kanaele: {
+                [key: string]: string;
+            };
+            /**
+             * Ohne
+             * @default []
+             */
+            ohne: string[];
+            /** Pflicht */
+            pflicht: string[];
+            /** Stammdaten */
+            stammdaten: {
+                [key: string]: string;
+            };
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1003,6 +1216,28 @@ export interface components {
             /** Verletzt */
             verletzt: string | null;
         };
+        /**
+         * Lesart
+         * @description Wie eine Regel den Aufbau einer Datei liest.
+         */
+        Lesart: {
+            /** Einheiten */
+            einheiten: {
+                [key: string]: string;
+            };
+            /** Fehler */
+            fehler: string | null;
+            /** Ohne Zuordnung */
+            ohne_zuordnung: string[];
+            /** Programm */
+            programm: string | null;
+            /** Signale */
+            signale: string[];
+            /** Stammdaten */
+            stammdaten: {
+                [key: string]: string | number | null;
+            };
+        };
         /** LiegenGeblieben */
         LiegenGeblieben: {
             /** Datei */
@@ -1046,14 +1281,19 @@ export interface components {
         };
         /** Messprogramm */
         Messprogramm: {
+            /** Ausnahmen */
+            ausnahmen: components["schemas"]["AusnahmeAus"][];
             /** Einheit Steht In */
             einheit_steht_in: string | null;
             /** Gruppe */
             gruppe: string;
+            herkunft: components["schemas"]["Fassungsangaben"];
             /** Kanaele */
             kanaele: components["schemas"]["Zuordnung"][];
             /** Name */
             name: string;
+            /** Ohne */
+            ohne: string[];
             /** Stammdaten */
             stammdaten: {
                 [key: string]: string;
@@ -1081,6 +1321,24 @@ export interface components {
             wartet_auf_hochladen: number | null;
             /** Wartet Auf Quittung */
             wartet_auf_quittung: number | null;
+        };
+        /**
+         * OhneZuordnung
+         * @description Ein Kanal, den keine Regel kennt, oder eine Gruppe ohne Regel (messprogramm leer).
+         */
+        OhneZuordnung: {
+            /** Dateien */
+            dateien: number;
+            /** Gruppe */
+            gruppe: string;
+            /** Kanaele */
+            kanaele: string[];
+            /** Kanal */
+            kanal: string | null;
+            /** Messprogramm */
+            messprogramm: string | null;
+            /** Pruefstaende */
+            pruefstaende: string[];
         };
         /** Profillaeufe */
         Profillaeufe: {
@@ -1193,6 +1451,48 @@ export interface components {
             /** Versionen */
             versionen: components["schemas"]["Rechenvorschrift"][];
         };
+        /** RegelFassung */
+        RegelFassung: {
+            ausnahme: components["schemas"]["AusnahmeInhalt"] | null;
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            grundregel: components["schemas"]["GrundregelInhalt"] | null;
+            /** Id */
+            id: number;
+            /** Messprogramm */
+            messprogramm: string;
+            /** Pruefstand */
+            pruefstand: string | null;
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "vorschlag" | "freigegeben" | "abgeloest" | "verworfen";
+            /**
+             * Vorgeschlagen Am
+             * Format: date-time
+             */
+            vorgeschlagen_am: string;
+            /** Vorgeschlagen Von */
+            vorgeschlagen_von: string;
+        };
+        /** RegelFreigabe */
+        RegelFreigabe: {
+            /** Bemerkung */
+            bemerkung?: string | null;
+        };
+        /** RegelFreigegeben */
+        RegelFreigegeben: {
+            /** Angestossen */
+            angestossen: number;
+            regel: components["schemas"]["RegelFassung"];
+        };
         /** RegelgueteAus */
         RegelgueteAus: {
             /** Anzahl Werte */
@@ -1216,10 +1516,18 @@ export interface components {
             klassierungen: components["schemas"]["Klassierung"][];
             /** Messprogramme */
             messprogramme: components["schemas"]["Messprogramm"][];
+            /** Ohne Zuordnung */
+            ohne_zuordnung: components["schemas"]["OhneZuordnung"][];
             /** Signale */
             signale: components["schemas"]["SignalAus"][];
+            /** Stammdaten */
+            stammdaten: string[];
             /** Umrechnungen */
             umrechnungen: components["schemas"]["Umrechnung"][];
+            /** Vorschlaege */
+            vorschlaege: components["schemas"]["RegelFassung"][];
+            /** Zuordenbar */
+            zuordenbar: string[];
         };
         /** SignalAus */
         SignalAus: {
@@ -1506,6 +1814,28 @@ export interface components {
             /** Quarantaene */
             quarantaene: number;
         };
+        /** Vorschau */
+        Vorschau: {
+            /** Dateien */
+            dateien: components["schemas"]["Gelesen"][];
+            /** Ohne Aufbau */
+            ohne_aufbau: number;
+            regel: components["schemas"]["RegelFassung"];
+        };
+        /**
+         * VorschlagEin
+         * @description Ohne Prüfstand eine Grundregel, mit Prüfstand eine Ausnahme.
+         */
+        VorschlagEin: {
+            ausnahme?: components["schemas"]["AusnahmeInhalt"] | null;
+            /** Bemerkung */
+            bemerkung?: string | null;
+            grundregel?: components["schemas"]["GrundregelInhalt"] | null;
+            /** Messprogramm */
+            messprogramm: string;
+            /** Pruefstand */
+            pruefstand?: string | null;
+        };
         /**
          * Wartend
          * @description Eine fertige Datei, die der Übergabedienst nicht hochladen konnte.
@@ -1565,6 +1895,8 @@ export interface components {
         };
         /** Zuordnung */
         Zuordnung: {
+            /** Feste Einheit */
+            feste_einheit?: string | null;
             /** Kanal */
             kanal: string;
             /** Pflicht */
@@ -2138,6 +2470,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Regeln"];
+                };
+            };
+        };
+    };
+    regel_fassungen_api_regeln_fassungen_get: {
+        parameters: {
+            query: {
+                messprogramm: string;
+                pruefstand?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_vorschlagen_api_regeln_vorschlaege_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VorschlagEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_freigeben_api_regeln_vorschlaege__regel_id__freigabe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegelFreigabe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFreigegeben"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_verwerfen_api_regeln_vorschlaege__regel_id__verwerfen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_vorschau_api_regeln_vorschlaege__regel_id__vorschau_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschau"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

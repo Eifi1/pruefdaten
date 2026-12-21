@@ -18,11 +18,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.aenderungen import VERBUNDEN, hoere, melde
-from pruefdaten_datenbank.modelle import Datei
+from pruefdaten_datenbank.modelle import Datei, Regel
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_plattform import eingang, schluessel_entscheid, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
+from pruefdaten_plattform.regelpflege import Ungueltig, schlage_vor, verwirf
+from pruefdaten_plattform.regelpflege import gib_frei as regel_gib_frei
+from pruefdaten_plattform.regelpflege import vorschau as regel_vorschau_lesen
 from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.verarbeiten import stosse_an, stosse_quarantaene_an
@@ -93,7 +96,17 @@ def anwendung(
 
         return person
 
+    def mit_einer_rolle(*rollen: str) -> Callable[[Person], Person]:
+        def person(angemeldet: Angemeldet) -> Person:
+            if not set(rollen) & angemeldet.rollen:
+                pruefe_rolle(angemeldet, rollen[0])  # meldet, was fehlt
+            return angemeldet
+
+        return person
+
     Pruefend = Annotated[Person, Depends(mit_rolle(PRUEFEN))]
+    # Regeln vorschlagen: Prüfen sieht die Dateien, die keine Regel lesen kann
+    Vorschlagend = Annotated[Person, Depends(mit_einer_rolle(PRUEFEN, FACHVERANTWORTUNG))]
     Fachlich = Annotated[Person, Depends(mit_rolle(FACHVERANTWORTUNG))]
     Verwaltend = Annotated[Person, Depends(mit_rolle(VERWALTUNG))]
 
@@ -393,8 +406,93 @@ def anwendung(
     # --- Regeln --------------------------------------------------------------------------
 
     @api.get("/regeln", tags=["Regeln"])
-    def regeln() -> m.Regeln:
-        return abfragen.regelwerk()
+    def regeln(s: Lesend) -> m.Regeln:
+        """Die Regeln, wie sie gelten, offene Vorschläge und was keiner Regel bekannt ist."""
+        return abfragen.regelwerk(s)
+
+    @api.get("/regeln/fassungen", tags=["Regeln"])
+    def regel_fassungen(
+        s: Lesend, messprogramm: str, pruefstand: str | None = None
+    ) -> list[m.RegelFassung]:
+        """Alle Fassungen einer Regel oder Ausnahme, die jüngste zuerst."""
+        return abfragen.regel_fassungen(s, messprogramm, pruefstand)
+
+    def _regel(regel_id: int) -> m.RegelFassung:
+        with sitzungen() as s:
+            regel = s.get(Regel, regel_id)
+            return abfragen.regel_fassung(_oder_404(regel, f"Die Fassung {regel_id}"))
+
+    @api.post("/regeln/vorschlaege", tags=["Regeln"])
+    def regel_vorschlagen(person: Vorschlagend, angaben: m.VorschlagEin) -> m.RegelFassung:
+        """Eine neue Fassung als Vorschlag. Rolle: pruefen oder fachverantwortung.
+
+        Ohne Prüfstand eine Grundregel (grundregel), mit Prüfstand eine Ausnahme (ausnahme).
+        Was so nicht gelten kann, lehnt die Schnittstelle mit allen Gründen ab.
+        """
+        inhalt = angaben.ausnahme if angaben.pruefstand else angaben.grundregel
+        if inhalt is None:
+            fehlt = "ausnahme" if angaben.pruefstand else "grundregel"
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Es fehlt «{fehlt}»")
+        try:
+            regel_id = schlage_vor(
+                sitzungen,
+                messprogramm=angaben.messprogramm.strip(),
+                pruefstand=(angaben.pruefstand or "").strip() or None,
+                inhalt=inhalt.model_dump(),
+                wer=person.name,
+                bemerkung=angaben.bemerkung,
+            )
+        except Ungueltig as fehler:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+        return _regel(regel_id)
+
+    @api.get("/regeln/vorschlaege/{regel_id}/vorschau", tags=["Regeln"])
+    def regel_vorschau(s: Lesend, regel_id: int) -> m.Vorschau:
+        """Die jüngsten betroffenen Dateien, gelesen mit der geltenden und der neuen Regel."""
+        regel = _oder_404(s.get(Regel, regel_id), f"Die Fassung {regel_id}")
+        v = regel_vorschau_lesen(sitzungen, regel_id)
+        return m.Vorschau(
+            regel=abfragen.regel_fassung(regel),
+            dateien=[
+                m.Gelesen(
+                    datei_id=g.datei_id,
+                    schluessel=g.schluessel,
+                    pruefstand=g.pruefstand,
+                    vorher=abfragen.lesart(g.vorher),
+                    nachher=abfragen.lesart(g.nachher),
+                    aendert=g.aendert,
+                )
+                for g in v.dateien
+            ],
+            ohne_aufbau=v.ohne_aufbau,
+        )
+
+    @api.post("/regeln/vorschlaege/{regel_id}/freigabe", tags=["Regeln"])
+    def regel_freigeben(
+        person: Fachlich, regel_id: int, angaben: m.RegelFreigabe
+    ) -> m.RegelFreigegeben:
+        """Der Vorschlag gilt ab jetzt, die betroffenen Dateien werden neu untersucht.
+
+        Rolle: fachverantwortung.
+        """
+        _regel(regel_id)
+        try:
+            frei = regel_gib_frei(sitzungen, regel_id, person.name, angaben.bemerkung)
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        except Ungueltig as fehler:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+        return m.RegelFreigegeben(regel=_regel(regel_id), angestossen=len(frei.angestossen))
+
+    @api.post("/regeln/vorschlaege/{regel_id}/verwerfen", tags=["Regeln"])
+    def regel_verwerfen(person: Vorschlagend, regel_id: int) -> m.RegelFassung:
+        """Ein offener Vorschlag gilt nie. Rolle: pruefen oder fachverantwortung."""
+        _regel(regel_id)
+        try:
+            verwirf(sitzungen, regel_id)
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        return _regel(regel_id)
 
     app.include_router(api)
     return app

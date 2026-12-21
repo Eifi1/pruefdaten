@@ -9,13 +9,34 @@ Die häufigsten Änderungen und wo sie hingehören. Nach jeder gilt: `make pruef
 Eine Datei eines unbekannten Messprogramms landet in der Quarantäne mit dem Grund «Keine
 Regel passt». Sie liegt sicher im Speicher.
 
-1. In `plattform/…/regeln.py` einen Eintrag in `PROGRAMME` ergänzen: Gruppe, Zuordnung der
-   Kanäle zu den einheitlichen Signalen, Pflichtkanäle, Eigenschaften der Stammdaten und,
-   falls vorhanden, die Eigenschaft mit der Einheit. Es ist ein Eintrag, kein Code.
-2. Einen Test in `plattform/tests/test_regeln.py` ergänzen.
-3. Ausrollen und auf der Seite «Quarantäne» die wartenden Dateien erneut verarbeiten.
+Die Regeln stehen mit ihren Fassungen in der Datenbank (`buch.regel`), nicht im Code. Ein
+neues Messprogramm braucht darum kein Ausrollen:
 
-Die Seite «Regeln» zeigt danach, was installiert ist.
+1. Seite «Regeln», «Was keine Regel kennt»: Die fremde Gruppe steht dort mit ihren Kanälen.
+   «Regel vorschlagen» öffnet ein Formular mit Gruppe und Kanälen. Dazu kommen: das Signal
+   je Kanal, die Pflichtkanäle, die Eigenschaften im Dateikopf (Prüfstand und Versuch sind
+   nötig) und, falls die Datei Einheiten nennt, die Eigenschaft dafür (Rolle Prüfen oder
+   Fachverantwortung).
+2. «Vorschau an den letzten Dateien»: wie die geltenden Regeln und wie der Vorschlag die
+   jüngsten betroffenen Dateien lesen, aus dem Aufbau, den jede Fassung bei ihrer
+   Untersuchung festgehalten hat.
+3. «Freigeben» (Rolle Fachverantwortung). Die Regel gilt sofort, die betroffenen Dateien,
+   auch die in der Quarantäne, gehen noch einmal durch die Untersuchung.
+
+Dasselbe gilt für eine geänderte Regel und für eine **Ausnahme** an einem Prüfstand: einen
+anderen Kanalnamen, einen Kanal, der dort nicht zählt, oder eine feste Einheit für einen
+Aufnehmer, der seine Einheit nicht in die Datei schreibt.
+
+Was ein Vorschlag erfüllen muss, prüft die Plattform beim Speichern
+(`plattform/…/regelpflege.py`): bekannte Signale, keines doppelt, mindestens ein
+Pflichtkanal, Prüfstand und Versuch im Dateikopf, umrechenbare Einheiten, keine zweite
+Regel mit gleicher Gruppe und gleichen Pflichtkanälen. Passen trotzdem zwei Regeln auf eine
+Datei, geht sie in die Quarantäne: Welche gilt, entscheidet nie die Reihenfolge.
+
+`GRUNDSTOCK` in `plattform/…/regeln.py` ist der Stand, mit dem jede Datenbank beginnt
+(Migration 0016), und die Grundlage der Tests. Ein neues **Signal** dagegen braucht weiter
+einen Eintrag im Verzeichnis der Fachlogik und damit eine neue Version der
+Rechenvorschrift.
 
 ## Eine neue Einheit
 
