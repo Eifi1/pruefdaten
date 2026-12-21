@@ -154,6 +154,7 @@ def gleiche_ab(context: dg.OpExecutionContext, plattform: Plattform) -> None:
             "nachquittiert": len(bericht.nachquittiert),
             "fehlt_im_speicher": len(bericht.fehlt_im_speicher),
             "wieder_da": len(bericht.wieder_da),
+            "alte_lebenszeichen": bericht.alte_lebenszeichen,
         }
     )
     for schluessel in bericht.fehlt_im_speicher:

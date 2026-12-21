@@ -426,6 +426,7 @@ class AbgleichAus(BaseModel):
     nachquittiert: int
     fehlt_im_speicher: int
     wieder_da: int
+    alte_lebenszeichen: int  # gelöschte alte Fassungen von Lebenszeichen
     schluessel: dict[str, list[str]]
 
 

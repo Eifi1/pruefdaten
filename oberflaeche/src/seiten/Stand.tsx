@@ -120,6 +120,9 @@ function Abgleich({ s }: { s: StandDaten }) {
             {lauf.schluessel.berichte?.length
               ? `, ${ganz(lauf.schluessel.berichte.length)} Berichte der Messrechner nachgeholt`
               : ""}
+            {lauf.alte_lebenszeichen > 0
+              ? `, ${ganz(lauf.alte_lebenszeichen)} alte Lebenszeichen gelöscht (älter als ein Tag)`
+              : ""}
             .
           </p>
         ) : (

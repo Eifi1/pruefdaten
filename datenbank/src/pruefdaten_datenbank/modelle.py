@@ -236,6 +236,8 @@ class Abgleichslauf(Basis):
     nachquittiert: Mapped[int]
     fehlt_im_speicher: Mapped[int]
     wieder_da: Mapped[int]
+    # Gelöschte alte Fassungen von Lebenszeichen (nur die jüngste zählt)
+    alte_lebenszeichen: Mapped[int] = mapped_column(server_default="0")
     schluessel: Mapped[dict[str, list[str]]] = mapped_column(JSONB)  # die betroffenen Dateien
 
 

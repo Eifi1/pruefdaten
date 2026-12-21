@@ -101,6 +101,7 @@ const STAND = {
     nachquittiert: 0,
     fehlt_im_speicher: 0,
     wieder_da: 0,
+    alte_lebenszeichen: 2880,
     schluessel: {},
   },
   belegt_byte: 10_400_000,
@@ -180,6 +181,7 @@ it("zeigt, wo jemand hinsehen muss", async () => {
   const wartend = screen.getByRole("table", { name: "Fertige Dateien, die nicht hochgehen" });
   expect(within(wartend).getByText(/grösser als 4 GB/)).toBeVisible();
   expect(screen.getByText(/durch steuerung/)).toHaveTextContent("1 nachverbucht");
+  expect(screen.getByText(/durch steuerung/)).toHaveTextContent(/2.880 alte Lebenszeichen gelöscht \(älter als ein Tag\)/);
   // Lesen darf den Abgleich nicht auslösen
   expect(gesperrt(screen.getByRole("button", { name: /Jetzt abgleichen/ }))).toBe(true);
 });

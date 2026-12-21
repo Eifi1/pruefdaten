@@ -561,6 +561,8 @@ export interface components {
     schemas: {
         /** AbgleichAus */
         AbgleichAus: {
+            /** Alte Lebenszeichen */
+            alte_lebenszeichen: number;
             /** Fehlt Im Speicher */
             fehlt_im_speicher: number;
             /** Id */

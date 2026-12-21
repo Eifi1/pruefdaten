@@ -3,6 +3,10 @@
   "schemas": {
    "AbgleichAus": {
     "properties": {
+     "alte_lebenszeichen": {
+      "title": "Alte Lebenszeichen",
+      "type": "integer"
+     },
      "fehlt_im_speicher": {
       "title": "Fehlt Im Speicher",
       "type": "integer"
@@ -51,6 +55,7 @@
      "nachquittiert",
      "fehlt_im_speicher",
      "wieder_da",
+     "alte_lebenszeichen",
      "schluessel"
     ],
     "title": "AbgleichAus",

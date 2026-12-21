@@ -15,7 +15,7 @@ Datei nach seiner Frist lokal zu löschen.
 import dataclasses
 import json
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -32,6 +32,7 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_plattform import (
     ABGEBROCHEN,
     FERTIG_SEIT,
+    LEBENSZEICHEN,
     PRUEFSTAND_UNBEKANNT,
     QUITTUNG,
     ROHDATEN,
@@ -57,6 +58,10 @@ class Verbucht:
         return bool(self.neue_fassungen or self.quittiert)
 
 
+# So lange bleiben alte Fassungen eines Lebenszeichens, zum Nachsehen
+LEBENSZEICHEN_BLEIBEN = timedelta(days=1)
+
+
 @dataclass
 class Abgleich:
     nachverbucht: list[str] = field(default_factory=list)
@@ -64,6 +69,7 @@ class Abgleich:
     fehlt_im_speicher: list[str] = field(default_factory=list)
     wieder_da: list[str] = field(default_factory=list)
     berichte: list[str] = field(default_factory=list)  # nachgeholte Berichte vom Messrechner
+    alte_lebenszeichen: int = 0  # gelöschte alte Fassungen, siehe NUR_JUENGSTE
 
 
 def _pruefstand(sitzung: Session, name: str) -> int:
@@ -288,6 +294,11 @@ def abgleich(
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
     bericht.berichte = berichte_nachholen(sitzungen, speicher)
+    # Die Regel im Speicher sollte das schon tun (infra/einrichten.py). RustFS hat sie in
+    # der Entwicklung nicht ausgeführt, darum räumt der Abgleich selbst auf.
+    bericht.alte_lebenszeichen = speicher.loesche_alte_fassungen(
+        f"{LEBENSZEICHEN}/", (jetzt or datetime.now(UTC)) - LEBENSZEICHEN_BLEIBEN
+    )
     with sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
         sitzung.add(
             Abgleichslauf(
@@ -298,7 +309,12 @@ def abgleich(
                 nachquittiert=len(bericht.nachquittiert),
                 fehlt_im_speicher=len(bericht.fehlt_im_speicher),
                 wieder_da=len(bericht.wieder_da),
-                schluessel=dataclasses.asdict(bericht),
+                alte_lebenszeichen=bericht.alte_lebenszeichen,
+                schluessel={
+                    name: liste
+                    for name, liste in dataclasses.asdict(bericht).items()
+                    if isinstance(liste, list)
+                },
             )
         )
     return bericht
