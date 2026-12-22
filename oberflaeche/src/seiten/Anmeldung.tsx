@@ -1,7 +1,10 @@
 import { AlertBanner, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from "@eifi1/ui-kit";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 
 import { hole, merkeKennwort, type Schemas } from "../api/client";
+
+// Nur in der Entwicklung, im Bau fällt der Teil ganz weg
+const Personenwahl = import.meta.env.DEV ? lazy(() => import("../teile/Personenwahl")) : null;
 
 /** Anmeldung mit dem Kennwort einer Person. Im Betrieb stünde hier das Firmenkonto. */
 export function Anmeldung({ beiErfolg }: { beiErfolg: () => void }) {
@@ -53,6 +56,11 @@ export function Anmeldung({ beiErfolg }: { beiErfolg: () => void }) {
               Anmelden
             </Button>
           </form>
+          {Personenwahl ? (
+            <Suspense fallback={null}>
+              <Personenwahl beiErfolg={beiErfolg} />
+            </Suspense>
+          ) : null}
         </CardContent>
       </Card>
     </main>

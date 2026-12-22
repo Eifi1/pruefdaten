@@ -20,6 +20,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from pruefdaten_plattform import einstellung
+from pruefdaten_schnittstelle import entwicklung
 from pruefdaten_schnittstelle.anwendung import anwendung, beschreibung
 from pruefdaten_schnittstelle.zugang import personen_aus
 
@@ -53,12 +54,12 @@ def aus_der_umgebung() -> FastAPI:
     zugaenge = os.environ.get("SCHNITTSTELLE_ZUGAENGE")
     if not zugaenge:
         raise SystemExit("SCHNITTSTELLE_ZUGAENGE ist nicht gesetzt")
-    return anwendung(
-        einstellung.sitzungen(),
-        einstellung.speicher(),
-        einstellung.bucket(),
-        personen_aus(zugaenge),
-    )
+    personen = personen_aus(zugaenge)
+    wechseln = entwicklung.erlaubt()
+    app = anwendung(einstellung.sitzungen(), einstellung.speicher(), einstellung.bucket(), personen)
+    if wechseln:
+        entwicklung.ergaenze(app, personen)
+    return app
 
 
 def eigene_ordner() -> list[str]:

@@ -14,7 +14,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 
 import { useAbfrage, useIch } from "./api/abfragen";
-import { beobachteAbmeldung, kennwort, meldeAb, type Schemas } from "./api/client";
+import { beobachteAbmeldung, kennwort, meldeAb, merkeKennwort, type Schemas } from "./api/client";
+import { holePersonen, startPerson } from "./api/entwicklung";
 import { type LiveZustand, useLiveAktualisierung } from "./api/live";
 import { useSimulation } from "./api/simulation";
 import { useApplyContrast, useApplyPalette, useApplyTextSize, useApplyTheme, useTheme } from "./erscheinung";
@@ -36,6 +37,9 @@ const Versuch = lazy(() => import("./seiten/Versuch").then((m) => ({ default: m.
 const Vergleich = lazy(() => import("./seiten/Vergleich").then((m) => ({ default: m.Vergleich })));
 const Vergleiche = lazy(() => import("./seiten/Vergleiche").then((m) => ({ default: m.Vergleiche })));
 const Versuche = lazy(() => import("./seiten/Versuche").then((m) => ({ default: m.Versuche })));
+
+// Nur in der Entwicklung, im Bau fällt der Teil ganz weg
+const Entwicklungsmenue = import.meta.env.DEV ? lazy(() => import("./teile/Entwicklungsmenue")) : null;
 
 function Zeichen() {
   return (
@@ -89,6 +93,11 @@ function Rahmen() {
           actions={
             <>
               <LiveStatus state={live} title={LIVE_ERKLAERUNG[live]} className="text-sm text-muted" />
+              {Entwicklungsmenue ? (
+                <Suspense fallback={null}>
+                  <Entwicklungsmenue />
+                </Suspense>
+              ) : null}
               {ich.data ? (
                 <span className="hidden text-sm text-muted sm:inline" title={`Rollen: ${ich.data.rollen.join(", ")}`}>
                   {ich.data.name}
@@ -142,5 +151,25 @@ export function Anwendung() {
     [zwischenspeicher],
   );
 
+  // In der lokalen Entwicklung beginnt man angemeldet. Nach «Abmelden» nicht: Dort will man
+  // die Anmeldung sehen
+  const [sucht, setSucht] = useState(() => import.meta.env.DEV && kennwort() === null);
+  useEffect(() => {
+    if (!sucht) return;
+    let gilt = true;
+    void holePersonen().then((personen) => {
+      if (!gilt) return;
+      if (personen) {
+        merkeKennwort(startPerson(personen).kennwort);
+        setAngemeldet(true);
+      }
+      setSucht(false);
+    });
+    return () => {
+      gilt = false;
+    };
+  }, [sucht]);
+
+  if (sucht) return <Spinner label="Wird geladen" />;
   return angemeldet ? <Rahmen /> : <Anmeldung beiErfolg={() => setAngemeldet(true)} />;
 }

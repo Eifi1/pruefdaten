@@ -83,6 +83,8 @@ def dienste(programm_speicher: Path) -> list[list[Dienst]]:
         ["schnittstelle", "--neuladen", "--port", "9020"],
         "http://127.0.0.1:9020/",
         [9020],
+        # Oben in der Leiste die Person wechseln, statt sich neu anzumelden
+        umgebung={"SCHNITTSTELLE_PERSONENWECHSEL": "ja"},
     )
     speicher = Dienst(
         "speicher",

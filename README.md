@@ -57,7 +57,7 @@ Kennwerte über jeden Dauerlauf.
 
 | Adresse | Was |
 |---------|-----|
-| http://localhost:8080 | die Oberfläche. Kennwörter der vier Rollen: `infra/lokal.env` |
+| http://localhost:8080 | die Oberfläche. Man ist gleich angemeldet und wechselt die Person oben über das Kolben-Symbol |
 | http://localhost:3000 | Steuerung: jeder Lauf mit Protokoll |
 | http://localhost:9020/docs | Beschreibung der Schnittstelle |
 | http://localhost:9001/rustfs/console/ | Konsole des Objektspeichers |
@@ -411,13 +411,19 @@ Die Anmeldung über ein Firmenkonto ist nicht nachgebaut. In der lokalen Umgebun
 vier erfundene Personen mit je einem Kennwort, sie stehen in `infra/lokal.env`. Die
 Prüfung der Rollen sitzt an einer Stelle und bliebe mit einer echten Anmeldung dieselbe.
 
+Den Wechsel ohne Kennwort öffnet `SCHNITTSTELLE_PERSONENWECHSEL=ja`, das setzt nur
+`make entwicklung`. Der Weg gibt die Kennwörter heraus, darum startet die Schnittstelle damit
+nur, wenn auch die Datenbank auf diesem Rechner liegt. Sonst gibt es ihn nicht.
+
 ```bash
 curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
 ```
 
 ## Oberfläche
 
-Unter http://localhost:8080, angemeldet mit einem der vier Kennwörter aus `infra/lokal.env`.
+Unter http://localhost:8080. In der lokalen Entwicklung ist man gleich angemeldet und wechselt
+die Person oben in der Leiste über das Kolben-Symbol. In den Containern (`make umgebung`) meldet
+man sich mit einem der vier Kennwörter aus `infra/lokal.env` an.
 Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 
 | Seite | Zeigt | Prüft |
