@@ -1,0 +1,23 @@
+<#
+  Die Läufe als Spalten, der Bezug zuerst. Gebraucht werden d.laeufe, zeilen (Zeile in
+  laufvergleich.py), breite der ersten Spalte in mm und abstand der Zeilen in pt.
+#>
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash\leavevmode\color{leise}}p{<< breite >>mm} *{<< anzahl >>}{L}@{}}
+  \toprule
+<% for l in d.laeufe %>
+  & \laufzeichen{<< loop.index0 >>}\newline\textbf{<< l >>}<% if loop.first %>\newline\feld{Bezug}<% endif %>
+<% endfor %>
+  \\
+  \midrule
+<% for z in zeilen %>
+  << z.was >>
+<% for c in z.zellen %>
+  & <% if c.verletzt %>\schlecht{<< c.text >>}<% elif c.betont %>\textbf{<< c.text >>}<% else %><< c.text >><% endif %><% if c.zusatz %>\newline\feld{<< c.zusatz >>}<% endif %>
+<% endfor %>
+  \\
+<% if not loop.last %>
+  \addlinespace[<< abstand >>pt]
+<% endif %>
+<% endfor %>
+  \bottomrule
+\end{tabularx}

@@ -8,7 +8,8 @@ JSON allein entsteht das PDF.
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from typing import Any
@@ -395,95 +396,108 @@ def _kollektive(sitzung: Session, versuch_id: int) -> list[Kollektiv]:
     return ergebnis
 
 
+@contextmanager
+def momentaufnahme(sitzungen: Sitzungen) -> Iterator[Session]:
+    """Eine Sitzung, in der alle Abfragen denselben Stand sehen, auch wenn währenddessen
+    verarbeitet wird."""
+    with sitzungen() as sitzung:
+        sitzung.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        yield sitzung
+
+
 def sammle(sitzungen: Sitzungen, versuch_id: int) -> Berichtsdaten:
     """Sammelt alles für den Bericht, aus einem einzigen Stand der Datenbank.
 
     LookupError, wenn es den Versuch nicht gibt; NichtsZuBerichten ohne Kennwerte.
     """
-    with sitzungen() as sitzung:
-        # Alle Abfragen sehen denselben Stand, auch wenn währenddessen verarbeitet wird
-        sitzung.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        grundlage = grundlagen(sitzung, versuch_id).get(versuch_id)
-        if grundlage is None:
-            raise LookupError(f"Den Versuch {versuch_id} gibt es nicht")
-        if not grundlage.nummern:
-            raise NichtsZuBerichten("Zu diesem Versuch gibt es noch keine freigegebenen Kennwerte")
-        messdateien = sitzung.execute(
-            text(
-                "SELECT * FROM kennwerte.sicht_messdatei WHERE versuch_id = :versuch "
-                "AND lastzyklus IS NOT NULL ORDER BY lastzyklus, datei_id"
-            ),
-            {"versuch": versuch_id},
-        ).all()
-        temperatur = sitzung.execute(
-            text(
-                "SELECT lastzyklus, wert FROM kennwerte.sicht_kennwerte "
-                "WHERE versuch_id = :versuch AND signal = 'temperatur' "
-                "AND kennwert = 'mittelwert' AND lastzyklus IS NOT NULL "
-                "ORDER BY lastzyklus, datei_id"
-            ),
-            {"versuch": versuch_id},
-        ).all()
+    with momentaufnahme(sitzungen) as sitzung:
+        return sammle_lauf(sitzung, versuch_id)
 
-        def je_datei(spalte: str) -> list[Punkt]:
-            return [
-                (z.lastzyklus, getattr(z, spalte))
-                for z in messdateien
-                if getattr(z, spalte) is not None
-            ]
 
-        # Ein Verhältnis zum ersten Lastzyklus sagt nur bei der Steifigkeit etwas: Die Arbeit
-        # kann um null schwanken, und Grad Celsius haben keinen echten Nullpunkt
-        verlaeufe = [
-            _verlauf("Steifigkeit", "N/mm", je_datei("steifigkeit_n_je_mm"), verhaeltnis=True),
-            _verlauf("Arbeit je Lastzyklus", "J", je_datei("arbeit_j"), verhaeltnis=False),
-            _verlauf(
-                "Mittlere Temperatur",
-                NACH_SIGNAL["temperatur"].einheit,
-                [(z.lastzyklus, z.wert) for z in temperatur],
-                verhaeltnis=False,
-            ),
+def sammle_lauf(sitzung: Session, versuch_id: int) -> Berichtsdaten:
+    """Wie sammle, in einer offenen Momentaufnahme: So passen mehrere Läufe zusammen."""
+    grundlage = grundlagen(sitzung, versuch_id).get(versuch_id)
+    if grundlage is None:
+        raise LookupError(f"Den Versuch {versuch_id} gibt es nicht")
+    if not grundlage.nummern:
+        name = grundlage.stammdaten["versuch"]
+        raise NichtsZuBerichten(f"Zu {name} gibt es noch keine freigegebenen Kennwerte")
+    messdateien = sitzung.execute(
+        text(
+            "SELECT * FROM kennwerte.sicht_messdatei WHERE versuch_id = :versuch "
+            "AND lastzyklus IS NOT NULL ORDER BY lastzyklus, datei_id"
+        ),
+        {"versuch": versuch_id},
+    ).all()
+    temperatur = sitzung.execute(
+        text(
+            "SELECT lastzyklus, wert FROM kennwerte.sicht_kennwerte "
+            "WHERE versuch_id = :versuch AND signal = 'temperatur' "
+            "AND kennwert = 'mittelwert' AND lastzyklus IS NOT NULL "
+            "ORDER BY lastzyklus, datei_id"
+        ),
+        {"versuch": versuch_id},
+    ).all()
+
+    def je_datei(spalte: str) -> list[Punkt]:
+        return [
+            (z.lastzyklus, getattr(z, spalte))
+            for z in messdateien
+            if getattr(z, spalte) is not None
         ]
-        ohne = [
-            OhneKennwerte(
-                datei=d.schluessel.rsplit("/", 1)[-1],
-                lastzyklus=d.lastzyklus,
-                status=d.status,
-                grund=d.quarantaene_grund or d.fehler,
-            )
-            for d in sitzung.scalars(
-                select(Datei)
-                .where(Datei.id.in_([datei_id for datei_id, _ in grundlage.ohne_kennwerte]))
-                .order_by(Datei.lastzyklus, Datei.id)
-            )
-        ]
-        je_version: dict[str, int] = defaultdict(int)
-        for g in grundlage.gerechnet:
-            je_version[g.version] += 1
-        starts = [z.startzeit for z in messdateien if z.startzeit is not None]
-        schwingspiele = [
-            z.anzahl_schwingspiele for z in messdateien if z.anzahl_schwingspiele is not None
-        ]
-        return Berichtsdaten(
-            stammdaten=grundlage.stammdaten,
-            grundlage=grundlage.pruefsumme,
-            ausgewertet=len(grundlage.nummern),
-            fehlend=bereiche(grundlage.fehlend),
-            schwingspiele=sum(schwingspiele) if schwingspiele else None,
-            erster_start=min(starts, default=None),
-            letzter_start=max(starts, default=None),
-            regelguete=_regelguete(sitzung, versuch_id, grundlage.grenzen),
-            verlaeufe=[v for v in verlaeufe if v is not None],
-            kollektive=_kollektive(sitzung, versuch_id),
-            ohne_kennwerte=ohne,
-            nachgeliefert=[(z.lastzyklus, z.fassung) for z in messdateien if z.fassung > 1],
-            vorschriften=[
-                Vorschrift(v.version, v.freigegeben_am, v.freigegeben_von, je_version[v.version])
-                for v in sitzung.scalars(
-                    select(Rechenvorschrift)
-                    .where(Rechenvorschrift.version.in_(je_version))
-                    .order_by(Rechenvorschrift.freigegeben_am)
-                )
-            ],
-            tabellen=tabellen(sitzung, versuch_id),
+
+    # Ein Verhältnis zum ersten Lastzyklus sagt nur bei der Steifigkeit etwas: Die Arbeit
+    # kann um null schwanken, und Grad Celsius haben keinen echten Nullpunkt
+    verlaeufe = [
+        _verlauf("Steifigkeit", "N/mm", je_datei("steifigkeit_n_je_mm"), verhaeltnis=True),
+        _verlauf("Arbeit je Lastzyklus", "J", je_datei("arbeit_j"), verhaeltnis=False),
+        _verlauf(
+            "Mittlere Temperatur",
+            NACH_SIGNAL["temperatur"].einheit,
+            [(z.lastzyklus, z.wert) for z in temperatur],
+            verhaeltnis=False,
+        ),
+    ]
+    ohne = [
+        OhneKennwerte(
+            datei=d.schluessel.rsplit("/", 1)[-1],
+            lastzyklus=d.lastzyklus,
+            status=d.status,
+            grund=d.quarantaene_grund or d.fehler,
         )
+        for d in sitzung.scalars(
+            select(Datei)
+            .where(Datei.id.in_([datei_id for datei_id, _ in grundlage.ohne_kennwerte]))
+            .order_by(Datei.lastzyklus, Datei.id)
+        )
+    ]
+    je_version: dict[str, int] = defaultdict(int)
+    for g in grundlage.gerechnet:
+        je_version[g.version] += 1
+    starts = [z.startzeit for z in messdateien if z.startzeit is not None]
+    schwingspiele = [
+        z.anzahl_schwingspiele for z in messdateien if z.anzahl_schwingspiele is not None
+    ]
+    return Berichtsdaten(
+        stammdaten=grundlage.stammdaten,
+        grundlage=grundlage.pruefsumme,
+        ausgewertet=len(grundlage.nummern),
+        fehlend=bereiche(grundlage.fehlend),
+        schwingspiele=sum(schwingspiele) if schwingspiele else None,
+        erster_start=min(starts, default=None),
+        letzter_start=max(starts, default=None),
+        regelguete=_regelguete(sitzung, versuch_id, grundlage.grenzen),
+        verlaeufe=[v for v in verlaeufe if v is not None],
+        kollektive=_kollektive(sitzung, versuch_id),
+        ohne_kennwerte=ohne,
+        nachgeliefert=[(z.lastzyklus, z.fassung) for z in messdateien if z.fassung > 1],
+        vorschriften=[
+            Vorschrift(v.version, v.freigegeben_am, v.freigegeben_von, je_version[v.version])
+            for v in sitzung.scalars(
+                select(Rechenvorschrift)
+                .where(Rechenvorschrift.version.in_(je_version))
+                .order_by(Rechenvorschrift.freigegeben_am)
+            )
+        ],
+        tabellen=tabellen(sitzung, versuch_id),
+    )

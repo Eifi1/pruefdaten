@@ -239,6 +239,7 @@ class VersuchZeile(VersuchKurz):
     quarantaene: int
     erster_start: datetime | None
     letzter_start: datetime | None
+    vergleichbar: bool  # hat freigegebene Kennwerte
 
 
 class Groesse(BaseModel):

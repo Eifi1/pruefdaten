@@ -552,6 +552,14 @@ def versuche(sitzung: Session, versuch_id: int | None = None) -> list[m.VersuchZ
     )
     if versuch_id is not None:
         abfrage = abfrage.where(Versuch.id == versuch_id)
+    mit_kennwerten = set(
+        sitzung.scalars(
+            text(
+                "SELECT DISTINCT versuch_id FROM kennwerte.sicht_messdatei "
+                "WHERE lastzyklus IS NOT NULL"
+            )
+        )
+    )
     return [
         m.VersuchZeile(
             id=z.Versuch.id,
@@ -567,6 +575,7 @@ def versuche(sitzung: Session, versuch_id: int | None = None) -> list[m.VersuchZ
             quarantaene=z.quarantaene,
             erster_start=z.erster_start,
             letzter_start=z.letzter_start,
+            vergleichbar=z.Versuch.id in mit_kennwerten,
         )
         for z in sitzung.execute(abfrage)
     ]

@@ -68,6 +68,8 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 35 | Geänderte Daten ergeben eine neue Fassung, ein überholter Entwurf lässt sich nicht freigeben | Ein freigegebener Bericht ändert sich nie, und niemand gibt etwas frei, das nicht mehr stimmt | |
 | 36 | Auch eine neue Rechenvorschrift ergibt neue Fassungen, die wieder freizugeben sind | Eine Freigabe gilt für die Rechenvorschrift, mit der gerechnet wurde. Der Preis: ein Entwurf je fertigem Dauerlauf, auch bei gleichen Werten. Damit das niemand blind durchklickt, nennt jeder Entwurf, was sich seit der letzten Freigabe geändert hat | Neue Fassung nur von Hand, wo schon eine freigegeben ist |
 | 37 | PDF/A-3 mit den Kennwerten als CSV im Anhang | Der Bericht bleibt auch ohne die Plattform lesbar und nachrechenbar. Ob er das Format einhält, prüft die Pipeline mit veraPDF | Normales PDF, CSV als eigene Datei daneben |
+| 38 | Der Vergleich mehrerer Läufe wird nicht freigegeben und nicht abgelegt | Er ist ein Arbeitsmittel, gültig ist der Prüfbericht je Lauf. Damit das niemand verwechselt, steht es auf jeder Seite. Zulässig ist jeder Lauf mit freigegebenen Kennwerten, das Deckblatt nennt, zu welchem es einen freigegebenen Prüfbericht gibt | Fassungen und Freigabe wie beim Prüfbericht |
+| 39 | Verläufe werden beim letzten gemeinsamen Lastzyklus verglichen, höchstens sechs Läufe auf einmal | Der jeweils letzte Wert verschieden langer Läufe vergliche einen alten mit einem neuen Prüfling. Mehr als sechs Linien lassen sich nicht mehr unterscheiden | |
 
 ## Nur für dieses Übungsprojekt
 

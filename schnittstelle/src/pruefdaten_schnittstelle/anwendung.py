@@ -32,6 +32,11 @@ from pruefdaten_plattform.pruefbericht.ablage import (
 )
 from pruefdaten_plattform.pruefbericht.ablage import gib_frei as bericht_gib_frei
 from pruefdaten_plattform.pruefbericht.daten import NichtsZuBerichten
+from pruefdaten_plattform.pruefbericht.laufvergleich import (
+    HOECHSTENS,
+    MINDESTENS,
+    erstelle_vergleich,
+)
 from pruefdaten_plattform.pruefbericht.setzen import SatzFehler
 from pruefdaten_plattform.regelpflege import Ungueltig, schlage_vor, verwirf
 from pruefdaten_plattform.regelpflege import gib_frei as regel_gib_frei
@@ -60,6 +65,14 @@ def _oder_404[T](gefunden: T | None, was: str) -> T:
     if gefunden is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{was} gibt es nicht")
     return gefunden
+
+
+def _pdf(name: str, inhalt: bytes) -> Response:
+    return Response(
+        inhalt,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}"},
+    )
 
 
 # So lange wartet die Oberfläche, bevor sie nach einem Abbruch neu verbindet
@@ -424,12 +437,7 @@ def anwendung(
         bericht, versuch = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
         inhalt = _oder_404(speicher.lies(pdf_schluessel(bericht)), "Das PDF im Speicher")
         zusatz = "" if bericht.freigegeben_am else "-entwurf"
-        name = quote(f"pruefbericht-{versuch}-{bericht.nummer}{zusatz}.pdf", safe="")
-        return Response(
-            inhalt,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
-        )
+        return _pdf(f"pruefbericht-{versuch}-{bericht.nummer}{zusatz}.pdf", inhalt)
 
     @api.post("/pruefberichte/{bericht_id}/freigabe", tags=["Prüfberichte"])
     def pruefbericht_freigeben(
@@ -449,6 +457,26 @@ def anwendung(
         except SatzFehler as fehler:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
         return _berichte(versuch_id)
+
+    @api.get("/vergleich/pdf", tags=["Prüfberichte"])
+    def vergleich_pdf(
+        person: Angemeldet,
+        versuch_id: Annotated[list[int], Query(min_length=MINDESTENS, max_length=HOECHSTENS)],
+    ) -> Response:
+        """Mehrere Dauerläufe nebeneinander, der zuerst genannte ist der Bezug.
+
+        Entsteht bei jedem Abruf neu und wird nicht abgelegt. Eine Freigabe gibt es nicht.
+        """
+        try:
+            return _pdf(*erstelle_vergleich(sitzungen, versuch_id, wer=person.name))
+        except ValueError as fehler:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
+        except NichtsZuBerichten as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        except SatzFehler as fehler:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
 
     # --- Rechenvorschriften --------------------------------------------------------------
 

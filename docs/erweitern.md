@@ -109,6 +109,11 @@ eintragen. Die Plattform bricht ab, wenn sich Grenzen ändern, ohne dass die Fas
    Hand eine neue Fassung erstellen, von selbst entsteht keine.
 6. `make umgebungstests` setzt Berichte mit echtem LuaLaTeX, auch mit Sonderzeichen.
 
+Papier, Farben, benannte Seiten und Anhang stehen in `praeambel.tex.j2` und gelten auch für den
+Vergleich mehrerer Läufe. Dessen Seiten stehen in `vergleichsbericht.tex.j2`, was verglichen
+wird, in `laufvergleich.py`, mit eigener Nummer der Vorlage. Eine neue Messgrösse erscheint
+dort von selbst, sobald sie im Prüfbericht ein Verlauf oder ein Kollektiv ist.
+
 ## Das Schema ändern
 
 1. Modell in `datenbank/…/modelle.py` ändern.

@@ -3707,6 +3707,10 @@
      "quarantaene": {
       "title": "Quarantaene",
       "type": "integer"
+     },
+     "vergleichbar": {
+      "title": "Vergleichbar",
+      "type": "boolean"
      }
     },
     "required": [
@@ -3722,7 +3726,8 @@
      "geprueft",
      "quarantaene",
      "erster_start",
-     "letzter_start"
+     "letzter_start",
+     "vergleichbar"
     ],
     "title": "VersuchZeile",
     "type": "object"
@@ -5532,6 +5537,57 @@
     "summary": "Ueberwachung",
     "tags": [
      "Stand"
+    ]
+   }
+  },
+  "/api/vergleich/pdf": {
+   "get": {
+    "description": "Mehrere Dauerläufe nebeneinander, der zuerst genannte ist der Bezug.\n\nEntsteht bei jedem Abruf neu und wird nicht abgelegt. Eine Freigabe gibt es nicht.",
+    "operationId": "vergleich_pdf_api_vergleich_pdf_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "items": {
+        "type": "integer"
+       },
+       "maxItems": 6,
+       "minItems": 2,
+       "title": "Versuch Id",
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleich Pdf",
+    "tags": [
+     "Prüfberichte"
     ]
    }
   },

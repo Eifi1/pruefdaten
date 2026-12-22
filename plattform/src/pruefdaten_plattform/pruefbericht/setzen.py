@@ -10,11 +10,11 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, Protocol
 from zoneinfo import ZoneInfo
 
 import jinja2
@@ -35,9 +35,26 @@ class SatzFehler(Exception):
     """LuaLaTeX fehlt oder konnte den Bericht nicht setzen."""
 
 
+class Satzangaben(Protocol):
+    """Was als_pdf zu einem Bericht wissen muss, neben dem TeX."""
+
+    vorlage: ClassVar[str]  # daraus entsteht angaben.tex
+
+    @property
+    def titel(self) -> str: ...
+
+    @property
+    def wer(self) -> str: ...
+
+    @property
+    def stand(self) -> datetime: ...
+
+
 @dataclass(frozen=True)
 class Angaben:
     """Was sich zwischen Entwurf und Freigabe ändert. Alles andere bleibt gleich gesetzt."""
+
+    vorlage: ClassVar[str] = "angaben.tex.j2"
 
     versuch: str
     nummer: int
@@ -51,6 +68,15 @@ class Angaben:
     def stand(self) -> datetime:
         """Wann dieses PDF entstanden ist. Steht auch in seinen Eigenschaften."""
         return self.freigegeben_am or self.erstellt_am
+
+    @property
+    def titel(self) -> str:
+        entwurf = "" if self.freigegeben_am else " (Entwurf)"
+        return f"Prüfbericht {self.versuch}, Fassung {self.nummer}{entwurf}"
+
+    @property
+    def wer(self) -> str:
+        return self.freigegeben_von or self.erstellt_von
 
 
 # --- Text und Zahlen für TeX -------------------------------------------------------------
@@ -199,6 +225,20 @@ def teilung(spanne: float, striche: int = 8) -> int:
         potenz *= 10
 
 
+def achse_der_lastzyklen(lastzyklen: Iterable[int]) -> dict[str, float]:
+    """Anfang, Ende und Teilung der Achse, auf jeder Seite des Berichts gleich."""
+    nummern = list(lastzyklen) or [1]
+    von, bis = min(nummern), max(nummern)
+    rand = max(0.5, 0.01 * (bis - von))
+    return {
+        "von": von - rand,
+        "bis": bis + rand,
+        "teilung": teilung(bis - von),
+        # Viele Punkte würden zu einem Band verlaufen, dann trägt die Linie allein
+        "punktgroesse": 2 if bis - von <= 60 else 0,
+    }
+
+
 def gekuerzt(liste: str, hoechstens: int = 120) -> str:
     """Eine Aufzählung für die Übersicht. Ganz steht sie auf ihrer eigenen Seite."""
     if len(liste) <= hoechstens:
@@ -235,16 +275,9 @@ def _aenderungen(vergleich: dict[str, Any] | None) -> dict[str, Any] | None:
 def _fuer_die_vorlage(daten: dict[str, Any]) -> dict[str, Any]:
     """Die Daten, dazu was nur das Zeichnen braucht: Achsen, Punktgrösse, verletzte Punkte."""
     reihen = [r["r2"] for r in daten["regelguete"]] + [v["punkte"] for v in daten["verlaeufe"]]
-    nummern = [punkt[0] for reihe in reihen for punkt in reihe] or [1]
-    von, bis = min(nummern), max(nummern)
-    rand = max(0.5, 0.01 * (bis - von))
     return daten | {
         "fehlend_kurz": gekuerzt(daten["fehlend"]),
-        "x_von": von - rand,
-        "x_bis": bis + rand,
-        "x_teilung": teilung(bis - von),
-        # Viele Punkte würden zu einem Band verlaufen, dann trägt die Linie allein
-        "punktgroesse": 2 if bis - von <= 60 else 0,
+        "achse": achse_der_lastzyklen(punkt[0] for reihe in reihen for punkt in reihe),
         "regelguete": [
             r
             | {
@@ -280,13 +313,14 @@ def als_tex(daten: dict[str, Any], anhang: Sequence[tuple[str, str]] = ()) -> st
 
     anhang nennt die Dateien, die im PDF stecken sollen, mit ihrem Inhalt.
     """
-    return _UMGEBUNG.get_template("einzelbericht.tex.j2").render(
-        d=_fuer_die_vorlage(daten), anhang=anhang, vorlage=VORLAGE
+    return fuelle(
+        "einzelbericht.tex.j2", d=_fuer_die_vorlage(daten), anhang=anhang, vorlage=VORLAGE
     )
 
 
-def _angaben_tex(angaben: Angaben) -> str:
-    return _UMGEBUNG.get_template("angaben.tex.j2").render(a=angaben)
+def fuelle(vorlage: str, /, **werte: object) -> str:
+    """Eine Vorlage mit eingesetzten Werten, alles aus den Daten maskiert."""
+    return _UMGEBUNG.get_template(vorlage).render(**werte)
 
 
 # Zeichen, die in XML nicht vorkommen dürfen, auch nicht maskiert
@@ -298,13 +332,11 @@ _XML = jinja2.Environment(
 )
 
 
-def _angaben_xmp(angaben: Angaben) -> str:
+def _angaben_xmp(angaben: Satzangaben) -> str:
     """Titel, Verfasser und Zeit so, wie das Archivformat PDF/A sie verlangt."""
-    entwurf = "" if angaben.freigegeben_am else " (Entwurf)"
-    titel = f"Prüfbericht {angaben.versuch}, Fassung {angaben.nummer}{entwurf}"
     return _XML.get_template("angaben.xmp.j2").render(
-        titel=_NICHT_IN_XML.sub("", titel),
-        wer=_NICHT_IN_XML.sub("", angaben.freigegeben_von or angaben.erstellt_von),
+        titel=_NICHT_IN_XML.sub("", angaben.titel),
+        wer=_NICHT_IN_XML.sub("", angaben.wer),
         wann=angaben.stand.astimezone(UTC).isoformat(timespec="seconds"),
     )
 
@@ -318,12 +350,12 @@ def _meldung(protokoll: str) -> str:
     return treffer[0] if treffer else protokoll[-800:]
 
 
-def als_pdf(tex: str, angaben: Angaben, anhang: Mapping[str, bytes]) -> bytes:
+def als_pdf(tex: str, angaben: Satzangaben, anhang: Mapping[str, bytes]) -> bytes:
     """Setzt den Bericht als PDF/A-3 mit dem Anhang darin. SatzFehler, wenn das nicht geht."""
     with tempfile.TemporaryDirectory(prefix="pruefbericht-") as name:
         ordner = Path(name)
         (ordner / "bericht.tex").write_text(tex, encoding="utf-8")
-        (ordner / "angaben.tex").write_text(_angaben_tex(angaben), encoding="utf-8")
+        (ordner / "angaben.tex").write_text(fuelle(angaben.vorlage, a=angaben), encoding="utf-8")
         (ordner / "angaben.xmp").write_text(_angaben_xmp(angaben), encoding="utf-8")
         for datei, inhalt in anhang.items():
             (ordner / datei).write_bytes(inhalt)

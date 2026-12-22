@@ -568,6 +568,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vergleich/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleich Pdf
+         * @description Mehrere Dauerläufe nebeneinander, der zuerst genannte ist der Bezug.
+         *
+         *     Entsteht bei jedem Abruf neu und wird nicht abgelegt. Eine Freigabe gibt es nicht.
+         */
+        get: operations["vergleich_pdf_api_vergleich_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/versuche": {
         parameters: {
             query?: never;
@@ -1937,6 +1959,8 @@ export interface components {
             pruefstand: string;
             /** Quarantaene */
             quarantaene: number;
+            /** Vergleichbar */
+            vergleichbar: boolean;
         };
         /** Vorschau */
         Vorschau: {
@@ -2862,6 +2886,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ueberwachung"];
+                };
+            };
+        };
+    };
+    vergleich_pdf_api_vergleich_pdf_get: {
+        parameters: {
+            query: {
+                versuch_id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

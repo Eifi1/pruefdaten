@@ -277,6 +277,14 @@ danach im PDF. Ändern sich die Daten oder die Rechenvorschrift, entsteht eine n
 die alte bleibt. Was sich seit der letzten freigegebenen geändert hat, steht auf Seite 3. Daten,
 CSV, TeX und PDF liegen im Speicher unter `pruefberichte/`.
 
+**Vergleich mehrerer Läufe.** Auf der Seite «Versuche» zwei bis sechs Dauerläufe ankreuzen und
+als PDF herunterladen: Kopfdaten und Kennwerte nebeneinander, dann je Seite ein Diagramm mit
+allen Läufen übereinander, im Anhang dieselben CSV mit einer Spalte für den Lauf. Der zuerst
+gewählte Lauf ist der Bezug für die Abweichungen. Verläufe werden beim letzten Lastzyklus
+verglichen, den alle haben. Seite 2 sagt, was gegen den Vergleich spricht, etwa verschiedene
+Rechenvorschriften. Das ist ein Arbeitsmittel: Es entsteht bei jedem Abruf neu, wird nicht
+abgelegt und trägt auf jeder Seite «Auswertung, nicht freigegeben».
+
 ```bash
 alias plattform="uv run --env-file infra/lokal.env plattform"
 plattform stand                          # Dateien je Status, Versionen der Rechenvorschrift
@@ -379,6 +387,7 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/versuche/{id}/verlauf`, `/kollektiv` | Kennwerte je Lastzyklus, Kollektive zusammengezählt |
 | `GET /api/versuche/{id}/pruefberichte`, `POST` ebenda | Fassungen des Prüfberichts, neue Fassung erstellen |
 | `GET /api/pruefberichte/{id}/pdf`, `POST …/freigabe` | PDF herunterladen, freigeben |
+| `GET /api/vergleich/pdf?versuch_id=1&versuch_id=2` | zwei bis sechs Läufe im Vergleich als PDF, der erste ist der Bezug |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
 | `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
 | `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
@@ -408,6 +417,7 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Datei, Reiter Fassungen und Verlauf | jede Fassung mit Prüfsumme, Quittung und Originaldatei, jedes Ereignis mit Zeit, Grund und Auslöser | Nachlieferung, Löschvermerk, Quittung |
 | Quarantäne | Dateien mit Grund, getrennt nach Quarantäne und technischem Fehler, mit «Erneut verarbeiten» | Klassifizieren, Wiederholung |
 | Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
+| Versuche, Läufe ankreuzen | Vergleich als PDF: Kopfdaten, Kennwerte mit Abweichung vom Bezug, alle Läufe je Diagramm | Vergleichbarkeit zwischen Dauerläufen |
 | Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
 | Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
 

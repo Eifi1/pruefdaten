@@ -3,8 +3,6 @@
 import hashlib
 import io
 import json
-import shutil
-import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -15,7 +13,7 @@ from fastapi.testclient import TestClient
 from pypdf import PdfReader
 from sqlalchemy import select
 from umgebungstests.conftest import ENDPUNKT, GEHEIMNIS, ZUGANG
-from umgebungstests.hilfen import Hochladen, Sitzungen
+from umgebungstests.hilfen import Hochladen, Sitzungen, pruefe_pdfa
 
 from pruefdaten_datenbank.modelle import Pruefbericht
 from pruefdaten_fachlogik import VERSION
@@ -49,8 +47,6 @@ PERSONEN = {
     "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
     "kennwort-fach-00000000": Person("Frieda", frozenset({"lesen", "fachverantwortung"})),
 }
-# Das Prüfprogramm der PDF Association, festgelegt auf eine Fassung
-VERAPDF = "verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88"
 PAUL, FRIEDA = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 
 
@@ -211,30 +207,6 @@ def test_boeswillige_angaben_lassen_sich_setzen_und_der_anhang_steckt_im_pdf(
         *([str(n), f"P1-V001_{n:04d}.tdms", "1", VERSION] for n in (1, 2, 3)),
     ]
     pruefe_pdfa(tmp_path)
-
-
-def pruefe_pdfa(ordner: Path) -> None:
-    """Alle PDF im Ordner mit veraPDF gegen PDF/A-3b. Ohne Docker geht das nur in der Pipeline."""
-    if (
-        shutil.which("docker") is None
-        or subprocess.run(["docker", "info"], capture_output=True, check=False).returncode
-    ):
-        pytest.skip("Für veraPDF braucht es Docker")
-    ordner.chmod(0o755)
-    lauf = subprocess.run(
-        [
-            *("docker", "run", "--rm", "--network", "none", "-v", f"{ordner}:/data:ro"),
-            *(VERAPDF, "--flavour", "3b", "--format", "text", "-v"),
-            *(f"/data/{pdf.name}" for pdf in sorted(ordner.glob("*.pdf"))),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert lauf.stdout.splitlines() == [
-        "PASS /data/bericht.pdf 3b",
-        "PASS /data/entwurf.pdf 3b",
-    ], lauf.stdout + lauf.stderr
 
 
 def test_neue_fassung_nur_wenn_sich_etwas_geaendert_hat(

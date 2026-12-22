@@ -20,6 +20,7 @@ const VERSUCH: Schemas["VersuchZeile"] = {
   quarantaene: 0,
   erster_start: null,
   letzter_start: null,
+  vergleichbar: true,
 };
 
 it("schickt beim Berichtigen nur, was sich geändert hat", async () => {

@@ -1,0 +1,126 @@
+<#
+  Was alle Berichte gemeinsam haben: Papier, Schrift, PDF/A-3 mit Anhang, Farben, benannte
+  Seiten, Diagramme. Eingebunden vor \begin{document}. Gebraucht werden d.achse und
+  anhang.
+  Nach einer sichtbaren Änderung VORLAGE in setzen.py erhöhen.
+#>
+\documentclass[11pt,a4paper,landscape,parskip=half]{scrartcl}
+\usepackage[top=25mm,bottom=20mm,left=20mm,right=20mm,headsep=8mm,footskip=10mm]{geometry}
+\usepackage{fontspec}
+% Ohne Ersetzungen: Sonst würde aus -- ein Gedankenstrich und aus " ein anderes Zeichen
+\setmainfont{TeX Gyre Heros}[Ligatures=TeXOff]
+\setsansfont{TeX Gyre Heros}[Ligatures=TeXOff]
+\usepackage[nswissgerman]{babel}
+\babelprovide[import]{nswissgerman}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{scrlayer-scrpage}
+% PDF/A-3: das Archivformat, das Anhänge erlaubt. Dafür braucht es PDF 1.7, die Angaben aus
+% angaben.xmp und ein Farbprofil im PDF, und keine Schrift darf fehlen
+\pdfvariable minorversion=7
+\pdfvariable omitcidset=1
+\usepackage[pdfa]{hyperref}
+\input{angaben.tex}
+
+% Maskierte Zeichen, die in den Angaben zum Dokument sonst verloren gingen
+\pdfstringdefDisableCommands{%
+  \let\allowbreak\empty
+  \edef\symbol#1{\string"}%
+}
+\hypersetup{
+  hidelinks, pdfview=Fit, pdfstartview=Fit, pdfpagelayout=SinglePage, pdfpagemode=UseOutlines,
+  pdfdisplaydoctitle, pdflang=de-CH,
+}
+
+\newcommand{\letztesobjekt}{\the\numexpr\pdffeedback lastobj\relax\space 0 R}
+\newcommand{\Anhangverweise}{}
+\newcommand{\Anhangnamen}{}
+<% raw %>
+\immediate\pdfextension obj uncompressed stream attr {/Type /Metadata /Subtype /XML} file {angaben.xmp}
+\pdfextension catalog {/Metadata \letztesobjekt}
+\immediate\pdfextension obj stream attr {/N 3} file {sRGB.icc}
+\pdfextension catalog {/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1
+  /OutputConditionIdentifier (sRGB) /Info (sRGB) /DestOutputProfile \letztesobjekt >>]}
+% \anhaengen{Datei}{Inhalt} legt eine CSV ins PDF
+\newcommand{\anhaengen}[2]{%
+  \pdfstringdef\Anhanginhalt{#2}%
+  \immediate\pdfextension obj stream
+    attr {/Type /EmbeddedFile /Subtype /text\string##2Fcsv /Params << /ModDate (\Zeitstempel) >>}
+    file {#1}%
+  \edef\Anhangdaten{\letztesobjekt}%
+  \immediate\pdfextension obj {<< /Type /Filespec /F (#1) /UF (#1) /Desc (\Anhanginhalt)
+    /AFRelationship /Data /EF << /F \Anhangdaten\space /UF \Anhangdaten >> >>}%
+  \xdef\Anhangverweise{\Anhangverweise\letztesobjekt\space}%
+  \xdef\Anhangnamen{\Anhangnamen(#1) \letztesobjekt\space}}
+<% endraw %>
+<% for datei, inhalt in anhang %>
+\anhaengen{<< datei >>}{<< inhalt >>}
+<% endfor %>
+<% if anhang %>
+\pdfextension catalog {/AF [\Anhangverweise]}
+\pdfextension names {/EmbeddedFiles <% raw %><< /Names [\Anhangnamen] >><% endraw %>}
+<% endif %>
+
+% Farben: eine für die Messwerte, eine nur für Verletztes, der Rest tritt zurück
+\definecolor{messwert}{HTML}{257DE0}
+\definecolor{verletzt}{HTML}{DC3C3D}
+\definecolor{tinte}{HTML}{191919}
+\definecolor{leise}{HTML}{666666}
+\definecolor{gitter}{HTML}{E7E7E7}
+\definecolor{achse}{HTML}{C2C2C2}
+\color{tinte}
+
+% --- Benannte Seiten -----------------------------------------------------------------------
+% \seite{ziel}{Name} beginnt eine Seite. Der Name ist Überschrift, Lesezeichen, Eintrag im
+% Inhalt und Seitenbezeichnung, das Ziel lässt sich mit bericht.pdf#ziel anspringen.
+\newcommand{\Seitenname}{}
+\newcounter{folgeseite}
+\newcommand{\neueseite}[2]{%
+  \clearpage
+  \gdef\Seitenname{#2}\setcounter{folgeseite}{0}%
+  \phantomsection\hypertarget{#1}{}\addcontentsline{toc}{section}{#2}}
+\newcommand{\seite}[2]{\neueseite{#1}{#2}{\Large\bfseries #2\par}\medskip}
+% hyperref liest die Bezeichnung zu Beginn der Ausgabe, darum gilt sie immer für die nächste
+\newcommand{\Seitenbezeichnung}{%
+  \Seitenname\ifnum\value{folgeseite}>0 , \the\numexpr\value{folgeseite}+1\relax\fi}
+\AtBeginDocument{\thispdfpagelabel{\Seitenbezeichnung}}
+\AddToHook{shipout/after}{\stepcounter{folgeseite}\thispdfpagelabel{\Seitenbezeichnung}}
+\DeclareTOCStyleEntry[beforeskip=2pt,entryformat=\normalfont,pagenumberformat=\normalfont\color{leise},
+  linefill=\hfill]{tocline}{section}
+
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\setkomafont{pageheadfoot}{\normalfont\footnotesize\color{leise}}
+\ifoot{Übungsprojekt, alle Daten synthetisch}
+\ofoot{Seite \thepage{} von \pageref{ende}}
+
+\pgfkeys{/pgf/number format/.cd,1000 sep={’},assume math mode=true}
+\pgfplotsset{
+  bericht/.style={
+    scale only axis, width=\linewidth-20mm, height=110mm,
+    xlabel={Lastzyklus}, xmin=<< d.achse.von >>, xmax=<< d.achse.bis >>, xtick distance=<< d.achse.teilung >>,
+    axis x line*=bottom, axis y line*=left, axis line style={achse}, tick style={achse},
+    ymajorgrids, grid style={gitter}, tick align=outside,
+    label style={font=\small,text=leise}, tick label style={font=\small,text=leise},
+    scaled ticks=false, enlarge y limits=0.08, clip=false,
+    title style={font=\small,text=leise,at={(0,1)},anchor=south west,align=left,xshift=-2pt,yshift=2pt},
+  },
+  werte/.style={messwert,line width=1.2pt,mark=*,mark size=<< d.achse.punktgroesse >>pt},
+  schlecht/.style={only marks,mark=square*,mark size=2.6pt,verletzt},
+  grenze/.style={verletzt,dashed,line width=0.9pt,forget plot},
+}
+
+% Die Achsen beginnen auf jeder Seite an derselben Stelle, gleich wie breit die Zahlen sind
+\newcommand{\diagramm}{\par\medskip\noindent\hspace*{18mm}\begin{tikzpicture}[trim axis left,trim axis right]}
+\newcommand{\diagrammende}{\end{tikzpicture}\par}
+
+\setlength{\LTleft}{0pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\feld}[1]{\textcolor{leise}{#1}}
+\newcommand{\schlecht}[1]{\textcolor{verletzt}{\textbf{#1}}}
+% Eine Angabe über dem Diagramm, vier haben nebeneinander Platz
+\newcommand{\angabe}[2]{\begin{minipage}[t]{0.24\linewidth}\raggedright
+  {\leavevmode\small\color{leise}#1\par}\vspace{1pt}#2\end{minipage}\hspace{0.013\linewidth}\ignorespaces}
+\newenvironment{angaben}{\par\noindent\ignorespaces}{\unskip\par}
