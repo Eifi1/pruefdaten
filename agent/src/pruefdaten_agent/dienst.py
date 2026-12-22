@@ -13,8 +13,10 @@ Gelöscht wird nur, was quittiert ist und noch denselben Inhalt hat wie beim Hoc
 
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -109,6 +111,18 @@ class Uebergabe:
         grenze = (jetzt - self.e.wartefrist).timestamp()
         return [p for p in dateien if p.stat().st_mtime <= grenze]
 
+    def _vorlaeufige(self) -> list[tuple[Path, os.stat_result]]:
+        """Dateien mit vorläufigem Namen und ihr Stand.
+
+        Das Messprogramm kann eine zwischen dem Auflisten und dem Ansehen fertig umbenennen.
+        Dann fehlt sie hier, und der nächste Durchlauf findet sie unter ihrem Namen.
+        """
+        dateien = []
+        for pfad in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG)):
+            with suppress(FileNotFoundError):
+                dateien.append((pfad, pfad.stat()))
+        return dateien
+
     def _name(self, pfad: Path) -> str:
         return pfad.relative_to(self.e.ordner).as_posix()
 
@@ -201,8 +215,7 @@ class Uebergabe:
 
     def _vorlaeufige_melden(self, jetzt: datetime, bericht: Bericht) -> None:
         grenze = (jetzt - self.e.frist_vorlaeufig).timestamp()
-        for pfad in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG)):
-            stand = pfad.stat()
+        for pfad, stand in self._vorlaeufige():
             name = self._name(pfad)
             if stand.st_mtime > grenze or self.journal.schon_gemeldet(name, stand.st_mtime_ns):
                 continue
@@ -231,8 +244,7 @@ class Uebergabe:
         Merkmal «abgebrochen». Gelöscht wird sie danach wie jede andere, also erst nach
         Quittung und Frist. Verwerfen: Die Datei wird lokal gelöscht.
         """
-        for pfad in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG)):
-            stand = pfad.stat()
+        for pfad, stand in self._vorlaeufige():
             name = self._name(pfad)
             if not self.journal.schon_gemeldet(name, stand.st_mtime_ns):
                 continue  # nicht gemeldet oder seither geändert: Der Lauf lebt vielleicht noch
@@ -317,16 +329,12 @@ class Uebergabe:
         Liegen gebliebene zählen nicht, die meldet der Dienst eigens.
         """
         grenze = (jetzt - self.e.frist_vorlaeufig).timestamp()
-        pfade = [
-            p
-            for p in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG))
-            if p.stat().st_mtime > grenze
-        ][:WARTEND_HOECHSTENS]
-        vorgabe = self._vorgabe() if pfade else None
-        self.mitlesen.vergiss_ausser(set(pfade))
+        dateien = [(p, s) for p, s in self._vorlaeufige() if s.st_mtime > grenze]
+        dateien = dateien[:WARTEND_HOECHSTENS]
+        vorgabe = self._vorgabe() if dateien else None
+        self.mitlesen.vergiss_ausser({pfad for pfad, _ in dateien})
         laufend = []
-        for pfad in pfade:
-            stand = pfad.stat()
+        for pfad, stand in dateien:
             eintrag: dict[str, object] = {
                 "datei": self._name(pfad),
                 "groesse_byte": stand.st_size,

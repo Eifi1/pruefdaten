@@ -290,6 +290,17 @@ def test_das_lebenszeichen_nennt_den_laufenden_lastzyklus(rechner: Messrechner) 
     ]
 
 
+def test_eine_eben_umbenannte_datei_haelt_den_durchlauf_nicht_auf(rechner: Messrechner) -> None:
+    # Ein Verweis ins Leere: aufgelistet, aber beim Ansehen schon weg
+    (rechner.dienst.e.ordner / "P1-V001_0001.tdms.tmp").symlink_to("nicht-mehr-da")
+
+    bericht = rechner.dienst.durchlauf()
+
+    assert bericht.fehler == {}
+    zeichen = json.loads(rechner.speicher.lies("lebenszeichen/P1.json") or b"{}")
+    assert zeichen["laufend"] == []
+
+
 def test_lebenszeichen_bei_jedem_durchlauf(rechner: Messrechner) -> None:
     rechner.schreibe(DATEI, b"Messdaten")
     rechner.dienst.durchlauf(MORGEN)
