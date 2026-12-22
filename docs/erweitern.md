@@ -102,9 +102,12 @@ eintragen. Die Plattform bricht ab, wenn sich Grenzen ändern, ohne dass die Fas
    Neuem ab, gehört das auch in `Grundlage`, sonst bemerkt niemand eine Änderung daran.
 3. Was eine neue Fassung mit der letzten freigegebenen vergleicht, steht in `vergleich.py`. Es
    liest deren abgelegte `daten.json`: Was dort neu dazukommt, fehlt in älteren Fassungen.
-4. `VORLAGE` in `setzen.py` erhöhen. Alte Berichte bleiben. Am Versuch lässt sich danach von
+4. Die CSV im Anhang stehen in `anhang.py`, je Tabelle Kopf und Abfrage. Der Bericht ist
+   PDF/A-3: Farben nur als RGB, alle Schriften eingebettet, keine Verweise auf fremde
+   Dateien. `make umgebungstests` prüft das mit veraPDF, wenn Docker läuft.
+5. `VORLAGE` in `setzen.py` erhöhen. Alte Berichte bleiben. Am Versuch lässt sich danach von
    Hand eine neue Fassung erstellen, von selbst entsteht keine.
-5. `make umgebungstests` setzt Berichte mit echtem LuaLaTeX, auch mit Sonderzeichen.
+6. `make umgebungstests` setzt Berichte mit echtem LuaLaTeX, auch mit Sonderzeichen.
 
 ## Das Schema ändern
 

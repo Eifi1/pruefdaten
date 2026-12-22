@@ -1,11 +1,13 @@
 """Prüfbericht ohne Datenbank und ohne LuaLaTeX: Text für TeX, Auswahl der Punkte, Vorlage."""
 
 import copy
+import xml.etree.ElementTree as ElementTree
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from pruefdaten_plattform.pruefbericht.anhang import Tabelle, als_csv
 from pruefdaten_plattform.pruefbericht.daten import (
     Gerechnet,
     Grenzpaar,
@@ -13,17 +15,18 @@ from pruefdaten_plattform.pruefbericht.daten import (
     Stufe,
     bereiche,
     summenlinie,
-    verduenne,
 )
 from pruefdaten_plattform.pruefbericht.setzen import (
     Angaben,
     SatzFehler,
+    _angaben_xmp,
     als_pdf,
     als_tex,
     gekuerzt,
     kennwert,
     maskiere,
     teilung,
+    verduenne,
     zahl,
     zeit,
 )
@@ -244,6 +247,33 @@ def test_der_vergleich_nennt_die_groesste_aenderung() -> None:
     assert (steifigkeit.verglichen, steifigkeit.neu, steifigkeit.weggefallen) == (2, 1, 1)
 
 
+def test_csv_fuer_excel_und_ohne_formeln() -> None:
+    tabelle = Tabelle(
+        "t.csv",
+        "Inhalt",
+        ("Grösse", "Wert", "Zeit"),
+        [("Kraft; Ist", 0.1 + 0.2, datetime(2026, 7, 15, 12, tzinfo=UTC)), ("=1+1", -5.0, None)],
+    )
+
+    assert als_csv(tabelle).decode("utf-8-sig") == (
+        "Grösse;Wert;Zeit\r\n"
+        '"Kraft; Ist";0.30000000000000004;2026-07-15 14:00:00+02:00\r\n'
+        "'=1+1;-5.0;\r\n"
+    )
+    assert als_csv(tabelle).startswith(b"\xef\xbb\xbf")
+
+
+def test_angaben_fuer_das_archiv_sind_gueltiges_xml() -> None:
+    moment = datetime(2026, 1, 15, 12, tzinfo=UTC)
+
+    xmp = _angaben_xmp(Angaben("P1 <&> \x07", 2, moment, "Paul", moment, "Frieda"))
+
+    texte = [t.strip() for t in ElementTree.fromstring(xmp).itertext() if t.strip()]
+    zeit_utc = "2026-01-15T12:00:00+00:00"
+    titel = "Prüfbericht P1 <&> , Fassung 2"
+    assert texte == ["3", "B", titel, "Frieda", "de-CH", zeit_utc, zeit_utc]
+
+
 def test_ohne_lualatex_kommt_eine_klare_meldung(monkeypatch: pytest.MonkeyPatch) -> None:
     def fehlt(*_: object, **__: object) -> None:
         raise FileNotFoundError
@@ -251,4 +281,4 @@ def test_ohne_lualatex_kommt_eine_klare_meldung(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr("subprocess.run", fehlt)
 
     with pytest.raises(SatzFehler, match="nicht installiert"):
-        als_pdf("egal", Angaben(1, datetime.now(UTC), "Test"))
+        als_pdf("egal", Angaben("P1-V001", 1, datetime.now(UTC), "Test"), {})

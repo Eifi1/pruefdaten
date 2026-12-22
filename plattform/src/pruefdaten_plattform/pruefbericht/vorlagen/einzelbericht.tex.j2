@@ -19,7 +19,11 @@
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.17}
 \usepackage{scrlayer-scrpage}
-\usepackage{hyperref}
+% PDF/A-3: das Archivformat, das Anhänge erlaubt. Dafür braucht es PDF 1.7, die Angaben aus
+% angaben.xmp und ein Farbprofil im PDF, und keine Schrift darf fehlen
+\pdfvariable minorversion=7
+\pdfvariable omitcidset=1
+\usepackage[pdfa]{hyperref}
 \input{angaben.tex}
 
 % Maskierte Zeichen, die in den Angaben zum Dokument sonst verloren gingen
@@ -35,6 +39,35 @@
   pdfsubject={Dauerlauf << s.versuch >>, Prüfling << s.pruefling >>},
   pdfkeywords={<< s.auftrag >>, << s.projekt >>, << s.pruefstand >>},
 }
+
+\newcommand{\letztesobjekt}{\the\numexpr\pdffeedback lastobj\relax\space 0 R}
+\newcommand{\Anhangverweise}{}
+\newcommand{\Anhangnamen}{}
+<% raw %>
+\immediate\pdfextension obj uncompressed stream attr {/Type /Metadata /Subtype /XML} file {angaben.xmp}
+\pdfextension catalog {/Metadata \letztesobjekt}
+\immediate\pdfextension obj stream attr {/N 3} file {sRGB.icc}
+\pdfextension catalog {/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1
+  /OutputConditionIdentifier (sRGB) /Info (sRGB) /DestOutputProfile \letztesobjekt >>]}
+% \anhaengen{Datei}{Inhalt} legt eine CSV ins PDF
+\newcommand{\anhaengen}[2]{%
+  \pdfstringdef\Anhanginhalt{#2}%
+  \immediate\pdfextension obj stream
+    attr {/Type /EmbeddedFile /Subtype /text\string##2Fcsv /Params << /ModDate (\Zeitstempel) >>}
+    file {#1}%
+  \edef\Anhangdaten{\letztesobjekt}%
+  \immediate\pdfextension obj {<< /Type /Filespec /F (#1) /UF (#1) /Desc (\Anhanginhalt)
+    /AFRelationship /Data /EF << /F \Anhangdaten\space /UF \Anhangdaten >> >>}%
+  \xdef\Anhangverweise{\Anhangverweise\letztesobjekt\space}%
+  \xdef\Anhangnamen{\Anhangnamen(#1) \letztesobjekt\space}}
+<% endraw %>
+<% for datei, inhalt in anhang %>
+\anhaengen{<< datei >>}{<< inhalt >>}
+<% endfor %>
+<% if anhang %>
+\pdfextension catalog {/AF [\Anhangverweise]}
+\pdfextension names {/EmbeddedFiles <% raw %><< /Names [\Anhangnamen] >><% endraw %>}
+<% endif %>
 
 % Farben: eine für die Messwerte, eine nur für Verletztes, der Rest tritt zurück
 \definecolor{messwert}{HTML}{257DE0}
@@ -409,6 +442,21 @@ Lastzyklus << lastzyklus >> (Fassung << fassung >>)<% if not loop.last %>,<% eli
   \bottomrule
 \end{tabularx}
 
+<% if anhang %>
+\bigskip
+In diesem PDF stecken die Kennwerte als CSV, mit allen Stellen, zum Nachrechnen:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \feld{Anhang} & \feld{Inhalt} \\
+  \midrule
+<% for datei, inhalt in anhang %>
+  << datei >> & << inhalt >> \\
+<% endfor %>
+  \bottomrule
+\end{tabularx}
+
+<% endif %>
 {\footnotesize\color{leise}
 Erstellt von \ErstelltVon{} am \ErstelltAm. Vorlage << vorlage >>. Alle Zeiten in Ortszeit (Europe/Zurich).\\
 Grundlage << d.grundlage >>\par}

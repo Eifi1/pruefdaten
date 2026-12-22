@@ -7,7 +7,7 @@ worauf er beruht, kommt eine neue Fassung dazu. Freigegebene bleiben, wie sie si
 
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -15,8 +15,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pruefdaten_datenbank.modelle import Pruefbericht
+from pruefdaten_datenbank.modelle import Pruefbericht, Versuch
 from pruefdaten_plattform import schluessel_pruefbericht
+from pruefdaten_plattform.pruefbericht.anhang import als_csv
 from pruefdaten_plattform.pruefbericht.daten import grundlagen, sammle
 from pruefdaten_plattform.pruefbericht.setzen import VORLAGE, Angaben, als_pdf, als_tex
 from pruefdaten_plattform.pruefbericht.vergleich import vergleiche
@@ -27,7 +28,7 @@ DATEN, SATZ, ENTWURF, FREIGEGEBEN = "daten.json", "bericht.tex", "entwurf.pdf", 
 # Trennt die Sperren dieses Moduls von anderen in derselben Datenbank
 _SPERRE = 20_017
 
-type Setzen = Callable[[str, Angaben], bytes]
+type Setzen = Callable[[str, Angaben, Mapping[str, bytes]], bytes]
 
 
 class NichtFreizugeben(Exception):
@@ -131,12 +132,15 @@ def erstelle(
         nummer = bisher.nummer + 1 if bisher else 1
         inhalt = daten.als_json()
         inhalt["aenderungen"] = _aenderungen(sitzung, speicher, versuch_id, inhalt)
-        tex = als_tex(inhalt)
-        pdf = setze(tex, Angaben(nummer, jetzt, wer))
+        tex = als_tex(inhalt, [(t.datei, t.inhalt) for t in daten.tabellen])
+        anhang = {t.datei: als_csv(t) for t in daten.tabellen}
+        name = str(daten.stammdaten["versuch"])
+        pdf = setze(tex, Angaben(name, nummer, jetzt, wer), anhang)
         # Erst der Speicher, dann die Buchführung: Was dort steht, gibt es auch
         for teil, was in (
             (DATEN, json.dumps(inhalt, ensure_ascii=False, indent=1).encode()),
             (SATZ, tex.encode()),
+            *anhang.items(),
             (ENTWURF, pdf),
         ):
             speicher.schreibe(schluessel_pruefbericht(versuch_id, nummer, teil), was)
@@ -153,6 +157,15 @@ def erstelle(
         return Erstellt(eintrag.id, nummer, neu=True)
 
 
+def _anhang(speicher: Speicher, versuch_id: int, nummer: int) -> dict[str, bytes]:
+    """Die CSV des Entwurfs. Fehlt eine, scheitert der Satz, denn das TeX nennt sie."""
+    anhang = {}
+    for schluessel in speicher.schluessel(schluessel_pruefbericht(versuch_id, nummer, "")):
+        if schluessel.endswith(".csv") and (inhalt := speicher.lies(schluessel)) is not None:
+            anhang[schluessel.rpartition("/")[2]] = inhalt
+    return anhang
+
+
 def gib_frei(
     sitzungen: Sitzungen,
     speicher: Speicher,
@@ -163,7 +176,8 @@ def gib_frei(
     jetzt: datetime | None = None,
     setze: Setzen = als_pdf,
 ) -> None:
-    """Gibt die jüngste Fassung frei. Gesetzt wird genau das TeX des Entwurfs.
+    """Gibt die jüngste Fassung frei. Gesetzt wird genau das TeX des Entwurfs,
+    mit denselben CSV im Anhang.
 
     LookupError ohne diesen Bericht, NichtFreizugeben, wenn er schon freigegeben ist oder
     nicht mehr dem heutigen Stand entspricht.
@@ -193,8 +207,15 @@ def gib_frei(
         pdf = setze(
             tex.decode(),
             Angaben(
-                bericht.nummer, bericht.erstellt_am, bericht.erstellt_von, jetzt, wer, bemerkung
+                versuch=sitzung.get_one(Versuch, versuch_id).name,
+                nummer=bericht.nummer,
+                erstellt_am=bericht.erstellt_am,
+                erstellt_von=bericht.erstellt_von,
+                freigegeben_am=jetzt,
+                freigegeben_von=wer,
+                bemerkung=bemerkung,
             ),
+            _anhang(speicher, versuch_id, bericht.nummer),
         )
         speicher.schreibe(schluessel_pruefbericht(versuch_id, bericht.nummer, FREIGEGEBEN), pdf)
         bericht.freigegeben_am = jetzt

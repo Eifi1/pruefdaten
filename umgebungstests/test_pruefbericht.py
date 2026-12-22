@@ -3,6 +3,9 @@
 import hashlib
 import io
 import json
+import shutil
+import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -46,12 +49,15 @@ PERSONEN = {
     "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
     "kennwort-fach-00000000": Person("Frieda", frozenset({"lesen", "fachverantwortung"})),
 }
+# Das Prüfprogramm der PDF Association, festgelegt auf eine Fassung
+VERAPDF = "verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88"
 PAUL, FRIEDA = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 
 
-def ohne_satz(tex: str, angaben: Angaben) -> bytes:
+def ohne_satz(tex: str, angaben: Angaben, anhang: Mapping[str, bytes]) -> bytes:
     """Statt LuaLaTeX, wo es nicht um das PDF geht."""
-    return f"{angaben.nummer} {angaben.freigegeben_von}\n{tex}".encode()
+    kopf = f"{angaben.nummer} {angaben.freigegeben_von} {sorted(anhang)}"
+    return f"{kopf}\n{tex}".encode()
 
 
 @pytest.fixture
@@ -179,16 +185,56 @@ def test_seiten_liegen_quer_und_tragen_namen(
     assert pdf.metadata.title == "Prüfbericht P1-V001, Fassung 1 (Entwurf)"
 
 
-def test_boeswillige_angaben_lassen_sich_setzen(
-    sitzungen: Sitzungen, speicher: S3Speicher, lauf: int
+def test_boeswillige_angaben_lassen_sich_setzen_und_der_anhang_steckt_im_pdf(
+    sitzungen: Sitzungen, speicher: S3Speicher, lauf: int, tmp_path: Path
 ) -> None:
     pflege_versuch(sitzungen, lauf, "Paul", {"pruefling": r'\input{/etc/passwd} "%$#_^~{" 東'})
 
-    erstelle(sitzungen, speicher, lauf, r"Paul \end{document}")
+    entwurf = erstelle(sitzungen, speicher, lauf, r"Paul \end{document} <&>")
+    gib_frei(sitzungen, speicher, entwurf.id, "Frieda", "100 % <in> Ordnung")
 
-    pdf = speicher.lies(schluessel_pruefbericht(lauf, 1, "entwurf.pdf"))
-    assert pdf is not None
-    assert pdf.startswith(b"%PDF-")
+    for name in ("entwurf.pdf", "bericht.pdf"):
+        inhalt = speicher.lies(schluessel_pruefbericht(lauf, 1, name)) or b""
+        (tmp_path / name).write_bytes(inhalt)
+        im_pdf = {k: v[0] for k, v in PdfReader(io.BytesIO(inhalt)).attachments.items()}
+        assert sorted(im_pdf) == [
+            "kennwerte.csv",
+            "kollektiv.csv",
+            "lastzyklen.csv",
+            "regelguete.csv",
+        ]
+        for datei, csv in im_pdf.items():
+            assert csv == speicher.lies(schluessel_pruefbericht(lauf, 1, datei))
+    zeilen = im_pdf["lastzyklen.csv"].decode("utf-8-sig").splitlines()
+    assert [z.split(";")[:4] for z in zeilen] == [
+        ["Lastzyklus", "Messdatei", "Fassung", "Rechenvorschrift"],
+        *([str(n), f"P1-V001_{n:04d}.tdms", "1", VERSION] for n in (1, 2, 3)),
+    ]
+    pruefe_pdfa(tmp_path)
+
+
+def pruefe_pdfa(ordner: Path) -> None:
+    """Alle PDF im Ordner mit veraPDF gegen PDF/A-3b. Ohne Docker geht das nur in der Pipeline."""
+    if (
+        shutil.which("docker") is None
+        or subprocess.run(["docker", "info"], capture_output=True, check=False).returncode
+    ):
+        pytest.skip("Für veraPDF braucht es Docker")
+    ordner.chmod(0o755)
+    lauf = subprocess.run(
+        [
+            *("docker", "run", "--rm", "--network", "none", "-v", f"{ordner}:/data:ro"),
+            *(VERAPDF, "--flavour", "3b", "--format", "text", "-v"),
+            *(f"/data/{pdf.name}" for pdf in sorted(ordner.glob("*.pdf"))),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert lauf.stdout.splitlines() == [
+        "PASS /data/bericht.pdf 3b",
+        "PASS /data/entwurf.pdf 3b",
+    ], lauf.stdout + lauf.stderr
 
 
 def test_neue_fassung_nur_wenn_sich_etwas_geaendert_hat(
@@ -282,7 +328,7 @@ def test_ein_ueberholter_entwurf_laesst_sich_nicht_freigeben(
 def test_scheitert_der_satz_entsteht_keine_fassung(
     sitzungen: Sitzungen, speicher: S3Speicher, lauf: int
 ) -> None:
-    def kaputt(tex: str, angaben: Angaben) -> bytes:
+    def kaputt(tex: str, angaben: Angaben, anhang: Mapping[str, bytes]) -> bytes:
         raise SatzFehler("kaputt")
 
     with pytest.raises(SatzFehler):

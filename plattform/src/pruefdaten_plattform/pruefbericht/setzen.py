@@ -2,29 +2,31 @@
 
 Was aus Daten in die Vorlage kommt, wird immer maskiert. Auftrag, Prüfling oder ein Grund
 der Quarantäne können beliebigen Text enthalten, TeX sieht davon nur Zeichen. Zusätzlich
-darf LuaLaTeX hier keine Befehle ausführen und nur im Arbeitsordner lesen und schreiben
-(und in seinen eigenen Paketen und Schriften).
+darf LuaLaTeX hier keine Befehle ausführen, nur im Arbeitsordner schreiben (und in seinem
+Verzeichnis der Schriften) und keine verborgenen Dateien lesen.
 """
 
 import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import jinja2
 
-from pruefdaten_plattform.pruefbericht.daten import verduenne
-
 # Version der Vorlage. Bei jeder sichtbaren Änderung erhöhen: Sie steht in jedem Bericht,
 # und aus einem alten Bericht lässt sich dann eine neue Fassung erstellen.
-VORLAGE = "1"
+VORLAGE = "2"
 ORTSZEIT = ZoneInfo("Europe/Zurich")
 FRIST_S = 120
+# So viele Punkte zeichnet ein Diagramm höchstens. Darüber bleiben je Abschnitt der kleinste
+# und der grösste Wert, Ausreisser gehen also nicht verloren.
+PUNKTE_HOECHSTENS = 1000
 # Der zweite Durchgang kennt Seitenzahlen und Spaltenbreiten aus dem ersten
 DURCHGAENGE = 2
 
@@ -37,12 +39,18 @@ class SatzFehler(Exception):
 class Angaben:
     """Was sich zwischen Entwurf und Freigabe ändert. Alles andere bleibt gleich gesetzt."""
 
+    versuch: str
     nummer: int
     erstellt_am: datetime
     erstellt_von: str
     freigegeben_am: datetime | None = None
     freigegeben_von: str | None = None
     bemerkung: str | None = None
+
+    @property
+    def stand(self) -> datetime:
+        """Wann dieses PDF entstanden ist. Steht auch in seinen Eigenschaften."""
+        return self.freigegeben_am or self.erstellt_am
 
 
 # --- Text und Zahlen für TeX -------------------------------------------------------------
@@ -135,6 +143,10 @@ def zeit(wert: datetime | str | None) -> str:
     return f"{moment.astimezone(ORTSZEIT):%d.%m.%Y, %H:%M}"
 
 
+def pdfzeit(wert: datetime) -> str:
+    return f"D:{wert.astimezone(UTC):%Y%m%d%H%M%S}Z"
+
+
 def koordinaten(punkte: list[tuple[float, float]], faktor: float = 1.0) -> Tex:
     return Tex(" ".join(f"({x:.10g},{y * faktor:.10g})" for x, y in punkte))
 
@@ -161,6 +173,7 @@ def _umgebung() -> jinja2.Environment:
         "kennwert": kennwert,
         "zeit": zeit,
         "koordinaten": koordinaten,
+        "pdfzeit": pdfzeit,
     }
     return umgebung
 
@@ -191,6 +204,22 @@ def gekuerzt(liste: str, hoechstens: int = 120) -> str:
     if len(liste) <= hoechstens:
         return liste
     return liste[:hoechstens].rpartition(", ")[0] + " und weitere"
+
+
+def verduenne(
+    punkte: Sequence[tuple[int, float]], hoechstens: int = PUNKTE_HOECHSTENS
+) -> list[tuple[int, float]]:
+    """Höchstens so viele Punkte, je Abschnitt der kleinste und der grösste Wert."""
+    if len(punkte) <= hoechstens:
+        return list(punkte)
+    je_abschnitt = -(-len(punkte) // (hoechstens // 2))
+    behalten: list[tuple[int, float]] = []
+    for anfang in range(0, len(punkte), je_abschnitt):
+        abschnitt = punkte[anfang : anfang + je_abschnitt]
+        kleinster = min(abschnitt, key=lambda p: p[1])
+        groesster = max(abschnitt, key=lambda p: p[1])
+        behalten += sorted({kleinster, groesster})
+    return behalten
 
 
 def _aenderungen(vergleich: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -246,15 +275,38 @@ def _fuer_die_vorlage(daten: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def als_tex(daten: dict[str, Any]) -> str:
-    """Der Bericht als TeX, ohne Nummer und Freigabe: Die stehen in angaben.tex."""
+def als_tex(daten: dict[str, Any], anhang: Sequence[tuple[str, str]] = ()) -> str:
+    """Der Bericht als TeX, ohne Nummer und Freigabe: Die stehen in angaben.tex.
+
+    anhang nennt die Dateien, die im PDF stecken sollen, mit ihrem Inhalt.
+    """
     return _UMGEBUNG.get_template("einzelbericht.tex.j2").render(
-        d=_fuer_die_vorlage(daten), vorlage=VORLAGE
+        d=_fuer_die_vorlage(daten), anhang=anhang, vorlage=VORLAGE
     )
 
 
 def _angaben_tex(angaben: Angaben) -> str:
     return _UMGEBUNG.get_template("angaben.tex.j2").render(a=angaben)
+
+
+# Zeichen, die in XML nicht vorkommen dürfen, auch nicht maskiert
+_NICHT_IN_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_XML = jinja2.Environment(
+    loader=jinja2.PackageLoader("pruefdaten_plattform.pruefbericht", "vorlagen"),
+    undefined=jinja2.StrictUndefined,
+    autoescape=True,
+)
+
+
+def _angaben_xmp(angaben: Angaben) -> str:
+    """Titel, Verfasser und Zeit so, wie das Archivformat PDF/A sie verlangt."""
+    entwurf = "" if angaben.freigegeben_am else " (Entwurf)"
+    titel = f"Prüfbericht {angaben.versuch}, Fassung {angaben.nummer}{entwurf}"
+    return _XML.get_template("angaben.xmp.j2").render(
+        titel=_NICHT_IN_XML.sub("", titel),
+        wer=_NICHT_IN_XML.sub("", angaben.freigegeben_von or angaben.erstellt_von),
+        wann=angaben.stand.astimezone(UTC).isoformat(timespec="seconds"),
+    )
 
 
 # --- PDF ---------------------------------------------------------------------------------
@@ -266,12 +318,15 @@ def _meldung(protokoll: str) -> str:
     return treffer[0] if treffer else protokoll[-800:]
 
 
-def als_pdf(tex: str, angaben: Angaben) -> bytes:
-    """Setzt den Bericht. SatzFehler, wenn das nicht geht."""
+def als_pdf(tex: str, angaben: Angaben, anhang: Mapping[str, bytes]) -> bytes:
+    """Setzt den Bericht als PDF/A-3 mit dem Anhang darin. SatzFehler, wenn das nicht geht."""
     with tempfile.TemporaryDirectory(prefix="pruefbericht-") as name:
         ordner = Path(name)
         (ordner / "bericht.tex").write_text(tex, encoding="utf-8")
         (ordner / "angaben.tex").write_text(_angaben_tex(angaben), encoding="utf-8")
+        (ordner / "angaben.xmp").write_text(_angaben_xmp(angaben), encoding="utf-8")
+        for datei, inhalt in anhang.items():
+            (ordner / datei).write_bytes(inhalt)
         befehl = [
             "lualatex",
             "--no-shell-escape",
@@ -286,9 +341,13 @@ def als_pdf(tex: str, angaben: Angaben) -> bytes:
                     cwd=ordner,
                     env={
                         **os.environ,
-                        "openin_any": "p",
+                        # Nicht «p», nur Lesen im Arbeitsordner: Damit findet LuaTeX seit 1.22
+                        # seine eigenen Dateien nicht mehr
+                        "openin_any": "r",
                         "openout_any": "p",
                         "max_print_line": "1000",
+                        # Die Zeit in den Eigenschaften des PDF, gleich wie in angaben.xmp
+                        "SOURCE_DATE_EPOCH": str(int(angaben.stand.timestamp())),
                     },
                     capture_output=True,
                     timeout=FRIST_S,

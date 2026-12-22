@@ -67,6 +67,7 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 34 | Von selbst entsteht nur ein Entwurf, gültig wird er durch die Fachverantwortung | Ob ein Lauf in Ordnung war, entscheidet ein Mensch mit Namen | |
 | 35 | Geänderte Daten ergeben eine neue Fassung, ein überholter Entwurf lässt sich nicht freigeben | Ein freigegebener Bericht ändert sich nie, und niemand gibt etwas frei, das nicht mehr stimmt | |
 | 36 | Auch eine neue Rechenvorschrift ergibt neue Fassungen, die wieder freizugeben sind | Eine Freigabe gilt für die Rechenvorschrift, mit der gerechnet wurde. Der Preis: ein Entwurf je fertigem Dauerlauf, auch bei gleichen Werten. Damit das niemand blind durchklickt, nennt jeder Entwurf, was sich seit der letzten Freigabe geändert hat | Neue Fassung nur von Hand, wo schon eine freigegeben ist |
+| 37 | PDF/A-3 mit den Kennwerten als CSV im Anhang | Der Bericht bleibt auch ohne die Plattform lesbar und nachrechenbar. Ob er das Format einhält, prüft die Pipeline mit veraPDF | Normales PDF, CSV als eigene Datei daneben |
 
 ## Nur für dieses Übungsprojekt
 

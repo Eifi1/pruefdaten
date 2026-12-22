@@ -269,12 +269,13 @@ der Freigabe.
 **Prüfbericht.** Je Dauerlauf ein PDF im Querformat: Deckblatt, Ergebnis mit Inhalt, dann je
 Seite ein Diagramm zu Regelgüte, Verlauf und Kollektiv, am Schluss die Herkunft der Daten
 (`plattform/…/pruefbericht/`). Jede Seite hat einen Namen, als Lesezeichen und als
-Seitenbezeichnung. Der Bericht zeigt nur Kennwerte freigegebener Rechenvorschriften. Sind alle geplanten Lastzyklen ausgewertet, erstellt die
+Seitenbezeichnung. Im PDF stecken die Kennwerte als CSV zum Nachrechnen, das Format ist
+PDF/A-3 für die Ablage auf Jahre. Der Bericht zeigt nur Kennwerte freigegebener Rechenvorschriften. Sind alle geplanten Lastzyklen ausgewertet, erstellt die
 Steuerung den Entwurf. Für einen abgebrochenen Lauf oder einen Zwischenstand gibt es einen
 Knopf auf der Seite des Versuchs. Freigeben muss ihn die Fachverantwortung, ihr Name steht
 danach im PDF. Ändern sich die Daten oder die Rechenvorschrift, entsteht eine neue Fassung,
 die alte bleibt. Was sich seit der letzten freigegebenen geändert hat, steht auf Seite 3. Daten,
-TeX und PDF liegen im Speicher unter `pruefberichte/`.
+CSV, TeX und PDF liegen im Speicher unter `pruefberichte/`.
 
 ```bash
 alias plattform="uv run --env-file infra/lokal.env plattform"

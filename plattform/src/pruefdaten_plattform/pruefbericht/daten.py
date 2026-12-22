@@ -9,7 +9,7 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from typing import Any
 
@@ -23,11 +23,8 @@ from pruefdaten_fachlogik.verzeichnis import (
     REGELKREISE,
 )
 from pruefdaten_plattform.grenzen import verletzt
+from pruefdaten_plattform.pruefbericht.anhang import Tabelle, tabellen
 from pruefdaten_plattform.verbuchen import Sitzungen
-
-# So viele Punkte zeichnet ein Diagramm höchstens. Darüber bleiben je Abschnitt der kleinste
-# und der grösste Wert, Ausreisser gehen also nicht verloren.
-PUNKTE_HOECHSTENS = 1000
 
 
 class NichtsZuBerichten(Exception):
@@ -225,6 +222,10 @@ class Vorschrift:
     messdateien: int
 
 
+def _fuer_json(wert: Any) -> object:
+    return wert.isoformat() if isinstance(wert, datetime) else asdict(wert)
+
+
 @dataclass(frozen=True)
 class Berichtsdaten:
     stammdaten: dict[str, str | int | None]
@@ -240,11 +241,12 @@ class Berichtsdaten:
     ohne_kennwerte: list[OhneKennwerte]
     nachgeliefert: list[tuple[int, int]]  # Lastzyklus und gültige Fassung
     vorschriften: list[Vorschrift]
+    tabellen: list[Tabelle]  # für den Anhang, aus demselben Stand der Datenbank
 
     def als_json(self) -> dict[str, Any]:
-        inhalt: dict[str, Any] = json.loads(
-            json.dumps(asdict(self), default=lambda wert: wert.isoformat())
-        )
+        """Alles, was im Bericht steht. Die Tabellen liegen als CSV daneben."""
+        felder = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "tabellen"}
+        inhalt: dict[str, Any] = json.loads(json.dumps(felder, default=_fuer_json))
         return inhalt
 
 
@@ -257,20 +259,6 @@ def bereiche(nummern: Sequence[int]) -> str:
         else:
             teile.append((n, n))
     return ", ".join(str(a) if a == b else f"{a}–{b}" for a, b in teile)
-
-
-def verduenne(punkte: Sequence[Punkt], hoechstens: int = PUNKTE_HOECHSTENS) -> list[Punkt]:
-    """Höchstens so viele Punkte, je Abschnitt der kleinste und der grösste Wert."""
-    if len(punkte) <= hoechstens:
-        return list(punkte)
-    je_abschnitt = -(-len(punkte) // (hoechstens // 2))
-    behalten: list[Punkt] = []
-    for anfang in range(0, len(punkte), je_abschnitt):
-        abschnitt = punkte[anfang : anfang + je_abschnitt]
-        kleinster = min(abschnitt, key=lambda p: p[1])
-        groesster = max(abschnitt, key=lambda p: p[1])
-        behalten += sorted({kleinster, groesster})
-    return behalten
 
 
 def _verlauf(name: str, einheit: str, punkte: list[Punkt], *, verhaeltnis: bool) -> Verlauf | None:
@@ -497,4 +485,5 @@ def sammle(sitzungen: Sitzungen, versuch_id: int) -> Berichtsdaten:
                     .order_by(Rechenvorschrift.freigegeben_am)
                 )
             ],
+            tabellen=tabellen(sitzung, versuch_id),
         )
