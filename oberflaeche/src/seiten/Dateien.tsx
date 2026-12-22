@@ -1,16 +1,4 @@
-import {
-  Button,
-  Card,
-  CardContent,
-  MultiSelect,
-  SearchField,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-} from "@eifi1/ui-kit";
+import { Button, Card, CardContent, DataTable, type DataTableColumn, MultiSelect, SearchField } from "@eifi1/ui-kit";
 import { useSearchParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
@@ -23,6 +11,30 @@ import { Verweis } from "../teile/Verweis";
 import { WegPunkte } from "../teile/Weg";
 
 const JE_SEITE = 50;
+
+type Zeile = Schemas["Dateizeile"];
+
+const SPALTEN: DataTableColumn<Zeile>[] = [
+  { key: "datei", header: "Datei", mobile: "primary", cell: (d) => <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis> },
+  // Auf dem Telefon nicht: Prüfstand und Lastzyklus stehen schon im Namen der Datei
+  { key: "pruefstand", header: "Prüfstand", mobile: "hidden", cell: (d) => d.pruefstand },
+  {
+    key: "versuch",
+    header: "Versuch",
+    cell: (d) => (d.versuch_id ? <Verweis zu={`/versuche/${d.versuch_id}`}>{d.versuch}</Verweis> : "–"),
+  },
+  {
+    key: "lastzyklus",
+    header: "Lastzyklus",
+    mobile: "hidden",
+    className: "text-right tabular-nums",
+    headClassName: "text-right",
+    cell: (d) => ganz(d.lastzyklus),
+  },
+  { key: "weg", header: "Weg", cell: (d) => <WegPunkte z={d} /> },
+  { key: "status", header: "Status", role: "status", cell: (d) => <Status status={d.status} fehler={d.fehler} geloescht={d.geloescht} /> },
+  { key: "eingegangen", header: "Eingegangen", cell: (d) => zeit(d.eingegangen_am) },
+];
 const STATUSWAHL = [
   { value: "eingegangen", label: "eingegangen" },
   { value: "geprueft", label: "geprüft" },
@@ -103,60 +115,25 @@ export function Dateien() {
           <Geladen abfrage={liste}>
             {(daten) => (
               <>
-                <Table density="compact" hover aria-label="Messdateien">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Datei</TableHeaderCell>
-                      <TableHeaderCell>Prüfstand</TableHeaderCell>
-                      <TableHeaderCell>Versuch</TableHeaderCell>
-                      <TableHeaderCell numeric>Lastzyklus</TableHeaderCell>
-                      <TableHeaderCell>Weg</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
-                      <TableHeaderCell>Eingegangen</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody empty="Keine Datei passt zu dieser Auswahl.">
-                    {daten.zeilen.map((d) => (
-                      <TableRow key={d.id} valign="middle">
-                        <TableCell>
-                          <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis>
-                        </TableCell>
-                        <TableCell>{d.pruefstand}</TableCell>
-                        <TableCell>
-                          {d.versuch_id ? <Verweis zu={`/versuche/${d.versuch_id}`}>{d.versuch}</Verweis> : "–"}
-                        </TableCell>
-                        <TableCell numeric>{ganz(d.lastzyklus)}</TableCell>
-                        <TableCell>
-                          <WegPunkte z={d} />
-                        </TableCell>
-                        <TableCell>
-                          <Status status={d.status} fehler={d.fehler} geloescht={d.geloescht} />
-                        </TableCell>
-                        <TableCell>{zeit(d.eingegangen_am)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                <div className="flex items-center justify-between gap-3 text-sm text-muted">
-                  <span>
-                    {daten.gesamt === 0
-                      ? "0 Dateien"
-                      : `${ganz((seite - 1) * JE_SEITE + 1)} bis ${ganz((seite - 1) * JE_SEITE + daten.zeilen.length)} von ${ganz(daten.gesamt)}`}
-                  </span>
-                  <span className="flex gap-2">
-                    <Button variant="secondary" size="sm" disabled={seite <= 1} onClick={() => setze("seite", String(seite - 1))}>
-                      Zurück
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={seite * JE_SEITE >= daten.gesamt}
-                      onClick={() => setze("seite", String(seite + 1))}
-                    >
-                      Weiter
-                    </Button>
-                  </span>
-                </div>
+                {/* Auf dem Telefon zeigt das Kit jede Datei als Karte: Name, Status, darunter
+                    die übrigen Spalten. Blättern tut die Schnittstelle, 50 je Seite. */}
+                <DataTable<Zeile>
+                  caption="Messdateien"
+                  hideCaption
+                  density="compact"
+                  rows={daten.zeilen}
+                  rowKey={(d) => d.id}
+                  columns={SPALTEN}
+                  empty="Keine Datei passt zu dieser Auswahl."
+                  columnSettings={false}
+                  serverPagination={{
+                    page: seite - 1,
+                    pageSize: JE_SEITE,
+                    total: daten.gesamt,
+                    onPageChange: (neue) => setze("seite", String(neue + 1)),
+                    isLoading: liste.isFetching,
+                  }}
+                />
               </>
             )}
           </Geladen>

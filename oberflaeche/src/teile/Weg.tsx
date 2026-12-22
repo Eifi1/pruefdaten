@@ -41,9 +41,10 @@ export function WegDerDatei({ d, kennwerte }: { d: Schemas["Dateidetail"]; kennw
 export function WegPunkte({ z }: { z: Schemas["Dateizeile"] }) {
   const schritte = wegDerDatei(z);
   return (
-    <span className="inline-flex items-center gap-2">
+    // Reicht der Platz nicht, etwa in der Karte auf dem Telefon, rutscht der Satz unter die Punkte
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
       <ProcessSteps variant="dots" aria-label={`Weg von ${z.name}`} steps={schritte} />
-      <span className="text-sm text-muted">{kurz(z, schritte)}</span>
+      <span className="min-w-0 text-sm text-muted">{kurz(z, schritte)}</span>
     </span>
   );
 }
