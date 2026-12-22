@@ -1,6 +1,5 @@
 import {
   AlertBanner,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -21,6 +20,7 @@ import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
 import { ganz, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
+import { Knopf } from "../teile/Knopf";
 import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
@@ -51,16 +51,16 @@ function Freigabe({ version }: { version: string }) {
             placeholder="Was sich gegenüber der vorigen Version ändert"
           />
         </div>
-        <Button
+        <Knopf
           variant="accent"
           pending={freigabe.isPending}
           disabled={!rolle.darf}
           disabledReason={rolle.grund}
-          refused={freigabe.error?.message}
+          fehler={freigabe.error?.message}
           onClick={() => freigabe.mutate(version)}
         >
           Freigeben
-        </Button>
+        </Knopf>
       </CardContent>
     </Card>
   );

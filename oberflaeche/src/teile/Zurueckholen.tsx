@@ -1,7 +1,8 @@
-import { Button, useConfirm } from "@eifi1/ui-kit";
+import { useConfirm } from "@eifi1/ui-kit";
 
 import { useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { Knopf } from "./Knopf";
 
 /** Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle «verwaltung». */
 export function Zurueckholen({ d }: { d: Schemas["Dateidetail"] }) {
@@ -10,13 +11,13 @@ export function Zurueckholen({ d }: { d: Schemas["Dateidetail"] }) {
   const holen = useAusloesen<Schemas["Dateidetail"], number>((id) => `/api/dateien/${id}/zurueckholen`);
   if (!d.zurueckholbar) return null;
   return (
-    <Button
+    <Knopf
       variant="secondary"
       size="sm"
       pending={holen.isPending}
       disabled={!rolle.darf}
       disabledReason={rolle.grund}
-      refused={holen.error?.message}
+      fehler={holen.error?.message}
       onClick={async () => {
         const ja = await bestaetige({
           title: `${d.name} zurückholen?`,
@@ -28,6 +29,6 @@ export function Zurueckholen({ d }: { d: Schemas["Dateidetail"] }) {
       }}
     >
       Zurückholen
-    </Button>
+    </Knopf>
   );
 }

@@ -2,7 +2,6 @@
 // freigeben oder verwerfen. Die Freigabe stösst die betroffenen Dateien neu an.
 import {
   AlertBanner,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -23,6 +22,7 @@ import { useState } from "react";
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
 import { zeit } from "../format";
+import { Knopf } from "./Knopf";
 import { grundregelVon, unterschiedeAusnahme, unterschiedeGrundregel } from "./regelentwurf";
 import { Verweis } from "./Verweis";
 
@@ -147,11 +147,11 @@ function Vorschlag({ v, regeln, gilt }: { v: Fassung; regeln: Schemas["Regeln"];
           {offen ? <Vorschau id={v.id} /> : null}
         </Disclosure>
         <div className="flex flex-wrap gap-2">
-          <Button
+          <Knopf
             variant="accent"
             pending={freigeben.isPending}
             disabledReason={fach.grund}
-            refused={freigeben.error?.message}
+            fehler={freigeben.error?.message}
             onClick={async () => {
               const ja = await bestaetige({
                 title: `${wofuer}: Fassung ${v.fassung} freigeben?`,
@@ -170,16 +170,16 @@ function Vorschlag({ v, regeln, gilt }: { v: Fassung; regeln: Schemas["Regeln"];
             }}
           >
             Freigeben
-          </Button>
-          <Button
+          </Knopf>
+          <Knopf
             variant="secondary"
             pending={verwerfen.isPending}
             disabledReason={darfVerwerfen ? undefined : "Dafür braucht es die Rolle «pruefen» oder «fachverantwortung»"}
-            refused={verwerfen.error?.message}
+            fehler={verwerfen.error?.message}
             onClick={() => verwerfen.mutate()}
           >
             Verwerfen
-          </Button>
+          </Knopf>
         </div>
       </CardContent>
     </Card>

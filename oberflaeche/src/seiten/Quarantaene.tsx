@@ -1,6 +1,5 @@
 import {
   AlertBanner,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -20,6 +19,7 @@ import type { Schemas } from "../api/client";
 import { zeit } from "../format";
 import { Anstoss } from "../teile/Anstoss";
 import { Geladen } from "../teile/Geladen";
+import { Knopf } from "../teile/Knopf";
 import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
@@ -66,12 +66,12 @@ function AlleNeu() {
   const anstoss = useAusloesen<Schemas["Angestossen"]>(() => "/api/quarantaene/anstoss");
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button
+      <Knopf
         variant="secondary"
         pending={anstoss.isPending}
         disabled={!rolle.darf}
         disabledReason={rolle.grund}
-        refused={anstoss.error?.message}
+        fehler={anstoss.error?.message}
         onClick={async () => {
           const ja = await bestaetige({
             title: "Die ganze Quarantäne neu verarbeiten?",
@@ -82,7 +82,7 @@ function AlleNeu() {
         }}
       >
         Alle neu verarbeiten
-      </Button>
+      </Knopf>
       {anstoss.data ? (
         <AlertBanner tone="success" variant="inline">
           {anstoss.data.dateien.length === 1
