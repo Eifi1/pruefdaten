@@ -262,6 +262,37 @@ class Bericht(Basis):
     unbekannt: Mapped[int]  # Ereignisse zu einer Fassung, die die Buchführung nicht kennt
 
 
+class Pruefbericht(Basis):
+    """Eine Fassung des Prüfberichts zu einem Dauerlauf: erst Entwurf, dann freigegeben.
+
+    Daten, Satzvorlage und PDF liegen im Speicher. grundlage fasst zusammen, worauf der
+    Bericht beruht: Weicht sie vom heutigen Stand ab, ist er überholt.
+    """
+
+    __tablename__ = "pruefbericht"
+    __table_args__ = (
+        UniqueConstraint("versuch_id", "nummer"),
+        CheckConstraint(
+            "(freigegeben_am IS NULL) = (freigegeben_von IS NULL) "
+            "AND (freigegeben_am IS NULL) = (sha256 IS NULL)",
+            name="freigabe",
+        ),
+        {"schema": BUCH},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"))
+    nummer: Mapped[int]
+    grundlage: Mapped[str] = mapped_column(String(64))
+    vorlage: Mapped[str] = mapped_column(String(20))  # Version der Satzvorlage
+    erstellt_am: Mapped[datetime] = _zeit(server_default=func.now())
+    erstellt_von: Mapped[str] = mapped_column(String(100))
+    freigegeben_am: Mapped[datetime | None] = _zeit()
+    freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    bemerkung: Mapped[str | None]
+    sha256: Mapped[str | None] = mapped_column(String(64))  # des freigegebenen PDF
+
+
 class Ereignis(Basis):
     """Jede Statusänderung einer Datei, damit Löschungen und Quarantäne nachvollziehbar sind."""
 

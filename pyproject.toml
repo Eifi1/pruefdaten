@@ -21,6 +21,7 @@ dev = [
     "httpx2>=1.0",
     "import-linter>=2.3",
     "mypy>=1.18",
+    "pypdf>=7.4.2",
     "pytest>=9.0",
     "pytest-cov>=7.0",
     "rainflow>=3.2",
@@ -39,6 +40,8 @@ src = [
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
+# Im Prüfbericht gewollt: Bis-Strich, Minuszeichen und Schweizer Tausendertrennung
+allowed-confusables = ["–", "−", "’"]
 
 [tool.ruff.lint.per-file-ignores]
 # __table_args__ ist bei SQLAlchemy ein Klassenattribut mit Wörterbuch

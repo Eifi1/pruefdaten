@@ -2164,6 +2164,159 @@
     "title": "Profillauf",
     "type": "object"
    },
+   "PruefberichtAus": {
+    "description": "Eine Fassung des Prüfberichts zu einem Dauerlauf.\n\nstand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),\nfreigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).",
+    "properties": {
+     "aktuell": {
+      "title": "Aktuell",
+      "type": "boolean"
+     },
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "erstellt_am": {
+      "format": "date-time",
+      "title": "Erstellt Am",
+      "type": "string"
+     },
+     "erstellt_von": {
+      "title": "Erstellt Von",
+      "type": "string"
+     },
+     "freigegeben_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Am"
+     },
+     "freigegeben_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Von"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sha256"
+     },
+     "stand": {
+      "enum": [
+       "entwurf",
+       "freigegeben",
+       "ueberholt"
+      ],
+      "title": "Stand",
+      "type": "string"
+     },
+     "vorlage": {
+      "title": "Vorlage",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "nummer",
+     "stand",
+     "aktuell",
+     "vorlage",
+     "erstellt_am",
+     "erstellt_von",
+     "freigegeben_am",
+     "freigegeben_von",
+     "bemerkung",
+     "sha256"
+    ],
+    "title": "PruefberichtAus",
+    "type": "object"
+   },
+   "PruefberichtFreigabe": {
+    "properties": {
+     "bemerkung": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     }
+    },
+    "title": "PruefberichtFreigabe",
+    "type": "object"
+   },
+   "Pruefberichte": {
+    "properties": {
+     "berichte": {
+      "items": {
+       "$ref": "#/components/schemas/PruefberichtAus"
+      },
+      "title": "Berichte",
+      "type": "array"
+     },
+     "fehlend": {
+      "title": "Fehlend",
+      "type": "string"
+     },
+     "fertig": {
+      "title": "Fertig",
+      "type": "boolean"
+     },
+     "moeglich": {
+      "title": "Moeglich",
+      "type": "boolean"
+     },
+     "neu_sinnvoll": {
+      "title": "Neu Sinnvoll",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "berichte",
+     "moeglich",
+     "neu_sinnvoll",
+     "fertig",
+     "fehlend"
+    ],
+    "title": "Pruefberichte",
+    "type": "object"
+   },
    "PruefstandAus": {
     "properties": {
      "dateien": {
@@ -4740,6 +4893,110 @@
     ]
    }
   },
+  "/api/pruefberichte/{bericht_id}/freigabe": {
+   "post": {
+    "description": "Gibt die jüngste Fassung frei. Rolle: fachverantwortung.\n\nDer Name der Person und die Zeit stehen danach im PDF.",
+    "operationId": "pruefbericht_freigeben_api_pruefberichte__bericht_id__freigabe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "bericht_id",
+      "required": true,
+      "schema": {
+       "title": "Bericht Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PruefberichtFreigabe"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Pruefbericht Freigeben",
+    "tags": [
+     "Prüfberichte"
+    ]
+   }
+  },
+  "/api/pruefberichte/{bericht_id}/pdf": {
+   "get": {
+    "description": "Der freigegebene Bericht, sonst der Entwurf.",
+    "operationId": "pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "bericht_id",
+      "required": true,
+      "schema": {
+       "title": "Bericht Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Pruefbericht Pdf",
+    "tags": [
+     "Prüfberichte"
+    ]
+   }
+  },
   "/api/pruefstaende": {
    "get": {
     "operationId": "pruefstaende_api_pruefstaende_get",
@@ -5602,6 +5859,100 @@
     "summary": "Kollektiv Des Versuchs",
     "tags": [
      "Versuche"
+    ]
+   }
+  },
+  "/api/versuche/{versuch_id}/pruefberichte": {
+   "get": {
+    "description": "Alle Fassungen des Prüfberichts zu einem Dauerlauf, die jüngste zuerst.",
+    "operationId": "pruefberichte_api_versuche__versuch_id__pruefberichte_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Pruefberichte",
+    "tags": [
+     "Prüfberichte"
+    ]
+   },
+   "post": {
+    "description": "Erstellt eine neue Fassung als Entwurf. Rolle: pruefen.\n\nZu fertigen Dauerläufen geschieht das von selbst. Von Hand braucht es das für einen\nabgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.",
+    "operationId": "pruefbericht_erstellen_api_versuche__versuch_id__pruefberichte_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "versuch_id",
+      "required": true,
+      "schema": {
+       "title": "Versuch Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Pruefbericht Erstellen",
+    "tags": [
+     "Prüfberichte"
     ]
    }
   },

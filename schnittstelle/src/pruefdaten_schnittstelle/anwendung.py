@@ -10,6 +10,7 @@ import json
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
@@ -23,6 +24,15 @@ from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_plattform import eingang, schluessel_entscheid, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
+from pruefdaten_plattform.pruefbericht.ablage import (
+    DatenFehlen,
+    NichtFreizugeben,
+    erstelle,
+    pdf_schluessel,
+)
+from pruefdaten_plattform.pruefbericht.ablage import gib_frei as bericht_gib_frei
+from pruefdaten_plattform.pruefbericht.daten import NichtsZuBerichten
+from pruefdaten_plattform.pruefbericht.setzen import SatzFehler
 from pruefdaten_plattform.regelpflege import Ungueltig, schlage_vor, verwirf
 from pruefdaten_plattform.regelpflege import gib_frei as regel_gib_frei
 from pruefdaten_plattform.regelpflege import vorschau as regel_vorschau_lesen
@@ -374,6 +384,71 @@ def anwendung(
         return _oder_404(
             abfragen.kollektiv_des_versuchs(s, versuch_id, signal), "Ein Kollektiv zu diesem Signal"
         )
+
+    # --- Prüfberichte --------------------------------------------------------------------
+
+    def _berichte(versuch_id: int) -> m.Pruefberichte:
+        with sitzungen() as s:
+            return _oder_404(abfragen.pruefberichte(s, versuch_id), "Den Versuch")
+
+    @api.get("/versuche/{versuch_id}/pruefberichte", tags=["Prüfberichte"])
+    def pruefberichte(versuch_id: int) -> m.Pruefberichte:
+        """Alle Fassungen des Prüfberichts zu einem Dauerlauf, die jüngste zuerst."""
+        return _berichte(versuch_id)
+
+    @api.post("/versuche/{versuch_id}/pruefberichte", tags=["Prüfberichte"])
+    def pruefbericht_erstellen(person: Pruefend, versuch_id: int) -> m.Pruefberichte:
+        """Erstellt eine neue Fassung als Entwurf. Rolle: pruefen.
+
+        Zu fertigen Dauerläufen geschieht das von selbst. Von Hand braucht es das für einen
+        abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
+        """
+        try:
+            fassung = erstelle(sitzungen, speicher, versuch_id, wer=person.name)
+        except LookupError as fehler:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
+        except (NichtsZuBerichten, DatenFehlen) as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        except SatzFehler as fehler:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
+        if not fassung.neu:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Fassung {fassung.nummer} zeigt schon den heutigen Stand",
+            )
+        return _berichte(versuch_id)
+
+    @api.get("/pruefberichte/{bericht_id}/pdf", tags=["Prüfberichte"])
+    def pruefbericht_pdf(s: Lesend, bericht_id: int) -> Response:
+        """Der freigegebene Bericht, sonst der Entwurf."""
+        bericht, versuch = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
+        inhalt = _oder_404(speicher.lies(pdf_schluessel(bericht)), "Das PDF im Speicher")
+        zusatz = "" if bericht.freigegeben_am else "-entwurf"
+        name = quote(f"pruefbericht-{versuch}-{bericht.nummer}{zusatz}.pdf", safe="")
+        return Response(
+            inhalt,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
+        )
+
+    @api.post("/pruefberichte/{bericht_id}/freigabe", tags=["Prüfberichte"])
+    def pruefbericht_freigeben(
+        person: Fachlich, s: Lesend, bericht_id: int, angaben: m.PruefberichtFreigabe
+    ) -> m.Pruefberichte:
+        """Gibt die jüngste Fassung frei. Rolle: fachverantwortung.
+
+        Der Name der Person und die Zeit stehen danach im PDF.
+        """
+        bericht, _ = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
+        versuch_id = bericht.versuch_id
+        bemerkung = (angaben.bemerkung or "").strip() or None
+        try:
+            bericht_gib_frei(sitzungen, speicher, bericht_id, person.name, bemerkung)
+        except NichtFreizugeben as fehler:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+        except SatzFehler as fehler:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
+        return _berichte(versuch_id)
 
     # --- Rechenvorschriften --------------------------------------------------------------
 

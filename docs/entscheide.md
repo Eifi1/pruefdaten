@@ -58,6 +58,16 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 30 | Ein Repository mit getrennten Paketen, deren Grenzen die Pipeline prüft | Zusammen ändern, getrennt ausrollen |
 | 31 | Die Oberfläche greift nie auf die Datenbank zu, ihre Typen entstehen aus der Beschreibung der Schnittstelle | Rechte an einer Stelle, und eine Änderung der Schnittstelle bricht den Bau der Oberfläche statt ihrer Anzeige |
 
+## Prüfbericht
+
+| Nr. | Entscheid | Grund | Alternative |
+|---|---|---|---|
+| 32 | LuaLaTeX mit Vorlagen in Jinja2 | Guter Satz, Diagramme aus denselben Daten im selben Dokument, und das Aussehen ändert sich ohne Code. Der Preis: TeX verdoppelt etwa die Grösse des Abbilds | Typst (ein Python-Paket statt TeX), ReportLab (Layout im Code) |
+| 33 | Ein Bericht je Dauerlauf, nicht je Lastzyklus | Der Dauerlauf ist, was beurteilt wird. Den einzelnen Lastzyklus zeigt die Oberfläche | |
+| 34 | Von selbst entsteht nur ein Entwurf, gültig wird er durch die Fachverantwortung | Ob ein Lauf in Ordnung war, entscheidet ein Mensch mit Namen | |
+| 35 | Geänderte Daten ergeben eine neue Fassung, ein überholter Entwurf lässt sich nicht freigeben | Ein freigegebener Bericht ändert sich nie, und niemand gibt etwas frei, das nicht mehr stimmt | |
+| 36 | Auch eine neue Rechenvorschrift ergibt neue Fassungen, die wieder freizugeben sind | Eine Freigabe gilt für die Rechenvorschrift, mit der gerechnet wurde. Der Preis: ein Entwurf je fertigem Dauerlauf, auch bei gleichen Werten. Damit das niemand blind durchklickt, nennt jeder Entwurf, was sich seit der letzten Freigabe geändert hat | Neue Fassung nur von Hand, wo schon eine freigegeben ist |
+
 ## Nur für dieses Übungsprojekt
 
 | Entscheid | Im Betrieb wäre es |

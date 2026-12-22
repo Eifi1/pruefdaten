@@ -11,6 +11,7 @@ from pruefdaten_datenbank.verbindung import motor
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import einstellung
 from pruefdaten_plattform.freigabe import ist_freigegeben
+from pruefdaten_plattform.pruefbericht.ablage import erstelle, faellige
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import (
     Wartend,
@@ -209,9 +210,59 @@ def neuberechnung() -> None:
     rechne_nach()
 
 
+# --- Prüfberichte: ein Lauf je fertigem Dauerlauf ----------------------------------------
+
+
+class Berichtsauftrag(dg.Config):
+    versuch_id: int
+
+
+@dg.op
+def erstelle_pruefbericht(
+    context: dg.OpExecutionContext, config: Berichtsauftrag, plattform: Plattform
+) -> None:
+    """Setzt den Prüfbericht als Entwurf. Freigeben muss ihn ein Mensch."""
+    fassung = erstelle(
+        plattform.sitzungen(), plattform.speicher(), config.versuch_id, wer="steuerung"
+    )
+    context.add_output_metadata({"fassung": fassung.nummer, "neu": fassung.neu})
+
+
+@dg.job(
+    description="Den Prüfbericht zu einem Dauerlauf als Entwurf erstellen",
+    executor_def=dg.in_process_executor,
+    op_retry_policy=dg.RetryPolicy(
+        max_retries=WIEDERHOLUNGEN, delay=PAUSE_S, backoff=dg.Backoff.EXPONENTIAL
+    ),
+)
+def pruefberichte() -> None:
+    erstelle_pruefbericht()
+
+
+@dg.sensor(
+    job=pruefberichte,
+    minimum_interval_seconds=60,
+    default_status=dg.DefaultSensorStatus.RUNNING,
+    description="Erstellt den Prüfbericht, sobald alle geplanten Lastzyklen ausgewertet sind",
+)
+def faellige_pruefberichte(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipReason:
+    offen = faellige(plattform.sitzungen())
+    if not offen:
+        return dg.SkipReason("Jeder fertige Dauerlauf hat seinen Prüfbericht")
+    # Je Fassung und Stand der Daten ein Lauf. Scheitert er, bleibt der Knopf am Versuch.
+    return [
+        dg.RunRequest(
+            run_key=f"pruefbericht-{f.versuch_id}-{f.nummer}-{f.grundlage[:16]}",
+            run_config={"ops": {"erstelle_pruefbericht": {"config": {"versuch_id": f.versuch_id}}}},
+            tags={"versuch": str(f.versuch_id), "pruefbericht": str(f.nummer)},
+        )
+        for f in offen[:JE_DURCHGANG]
+    ]
+
+
 defs = dg.Definitions(
-    jobs=[verarbeiten, abgleichen, neuberechnung],
-    sensors=[eingegangene_dateien, nachzurechnende_dateien],
+    jobs=[verarbeiten, abgleichen, neuberechnung, pruefberichte],
+    sensors=[eingegangene_dateien, nachzurechnende_dateien, faellige_pruefberichte],
     schedules=[abgleich_alle_15_minuten],
     resources={"plattform": Plattform()},
 )

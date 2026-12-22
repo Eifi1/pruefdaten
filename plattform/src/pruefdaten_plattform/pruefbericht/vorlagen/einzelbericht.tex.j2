@@ -1,0 +1,416 @@
+<#
+  Einzelbericht zu einem Dauerlauf, im Querformat: Deckblatt, Ergebnis mit Inhalt, dann je
+  Seite ein Diagramm oder eine Tabelle.
+  << wert >> setzt einen Wert ein und maskiert ihn, <% ... %> steuert. Was sich mit der
+  Freigabe ändert, kommt aus angaben.tex, damit Entwurf und Freigabe sonst gleich bleiben.
+  Nach einer sichtbaren Änderung VORLAGE in setzen.py erhöhen.
+#>
+<% set s = d.stammdaten %>
+\documentclass[11pt,a4paper,landscape,parskip=half]{scrartcl}
+\usepackage[top=25mm,bottom=20mm,left=20mm,right=20mm,headsep=8mm,footskip=10mm]{geometry}
+\usepackage{fontspec}
+% Ohne Ersetzungen: Sonst würde aus -- ein Gedankenstrich und aus " ein anderes Zeichen
+\setmainfont{TeX Gyre Heros}[Ligatures=TeXOff]
+\setsansfont{TeX Gyre Heros}[Ligatures=TeXOff]
+\usepackage[nswissgerman]{babel}
+\babelprovide[import]{nswissgerman}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{scrlayer-scrpage}
+\usepackage{hyperref}
+\input{angaben.tex}
+
+% Maskierte Zeichen, die in den Angaben zum Dokument sonst verloren gingen
+\pdfstringdefDisableCommands{%
+  \let\allowbreak\empty
+  \edef\symbol#1{\string"}%
+}
+\hypersetup{
+  hidelinks, pdfview=Fit, pdfstartview=Fit, pdfpagelayout=SinglePage, pdfpagemode=UseOutlines,
+  pdfdisplaydoctitle, pdflang=de-CH,
+  pdftitle={Prüfbericht << s.versuch >>, Fassung \Fassung\ifFreigegeben\else{} (Entwurf)\fi},
+  pdfauthor={\ifFreigegeben\FreigegebenVon\else\ErstelltVon\fi},
+  pdfsubject={Dauerlauf << s.versuch >>, Prüfling << s.pruefling >>},
+  pdfkeywords={<< s.auftrag >>, << s.projekt >>, << s.pruefstand >>},
+}
+
+% Farben: eine für die Messwerte, eine nur für Verletztes, der Rest tritt zurück
+\definecolor{messwert}{HTML}{257DE0}
+\definecolor{verletzt}{HTML}{DC3C3D}
+\definecolor{tinte}{HTML}{191919}
+\definecolor{leise}{HTML}{666666}
+\definecolor{gitter}{HTML}{E7E7E7}
+\definecolor{achse}{HTML}{C2C2C2}
+\color{tinte}
+
+% --- Benannte Seiten -----------------------------------------------------------------------
+% \seite{ziel}{Name} beginnt eine Seite. Der Name ist Überschrift, Lesezeichen, Eintrag im
+% Inhalt und Seitenbezeichnung, das Ziel lässt sich mit bericht.pdf#ziel anspringen.
+\newcommand{\Seitenname}{}
+\newcounter{folgeseite}
+\newcommand{\neueseite}[2]{%
+  \clearpage
+  \gdef\Seitenname{#2}\setcounter{folgeseite}{0}%
+  \phantomsection\hypertarget{#1}{}\addcontentsline{toc}{section}{#2}}
+\newcommand{\seite}[2]{\neueseite{#1}{#2}{\Large\bfseries #2\par}\medskip}
+% hyperref liest die Bezeichnung zu Beginn der Ausgabe, darum gilt sie immer für die nächste
+\newcommand{\Seitenbezeichnung}{%
+  \Seitenname\ifnum\value{folgeseite}>0 , \the\numexpr\value{folgeseite}+1\relax\fi}
+\AtBeginDocument{\thispdfpagelabel{\Seitenbezeichnung}}
+\AddToHook{shipout/after}{\stepcounter{folgeseite}\thispdfpagelabel{\Seitenbezeichnung}}
+\DeclareTOCStyleEntry[beforeskip=2pt,entryformat=\normalfont,pagenumberformat=\normalfont\color{leise},
+  linefill=\hfill]{tocline}{section}
+
+\pagestyle{scrheadings}
+\clearpairofpagestyles
+\setkomafont{pageheadfoot}{\normalfont\footnotesize\color{leise}}
+% Auf dem Deckblatt steht das alles gross, dort bleibt der Kopf leer
+\ihead{\ifnum\value{page}>1 Prüfbericht << s.versuch >>, Fassung \Fassung\fi}
+\ohead{\ifnum\value{page}>1 \ifFreigegeben freigegeben am \FreigegebenAm\else\textbf{Entwurf, nicht freigegeben}\fi\fi}
+\ifoot{Übungsprojekt, alle Daten synthetisch}
+\cfoot{\ifnum\value{page}>2 \hyperlink{ergebnis}{Zum Inhalt}\fi}
+\ofoot{Seite \thepage{} von \pageref{ende}}
+\ifFreigegeben\else
+  \DeclareNewLayer[background,page,contents={%
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[rotate=35,scale=11,text=gitter!55] at (current page.center) {\bfseries ENTWURF};
+    \end{tikzpicture}}]{entwurf}
+  \AddLayersAtBeginOfPageStyle{scrheadings}{entwurf}
+\fi
+
+\pgfkeys{/pgf/number format/.cd,1000 sep={’},assume math mode=true}
+\pgfplotsset{
+  bericht/.style={
+    scale only axis, width=\linewidth-20mm, height=110mm,
+    xlabel={Lastzyklus}, xmin=<< d.x_von >>, xmax=<< d.x_bis >>, xtick distance=<< d.x_teilung >>,
+    axis x line*=bottom, axis y line*=left, axis line style={achse}, tick style={achse},
+    ymajorgrids, grid style={gitter}, tick align=outside,
+    label style={font=\small,text=leise}, tick label style={font=\small,text=leise},
+    scaled ticks=false, enlarge y limits=0.08, clip=false,
+    title style={font=\small,text=leise,at={(0,1)},anchor=south west,align=left,xshift=-2pt,yshift=2pt},
+  },
+  werte/.style={messwert,line width=1.2pt,mark=*,mark size=<< d.punktgroesse >>pt},
+  schlecht/.style={only marks,mark=square*,mark size=2.6pt,verletzt},
+  grenze/.style={verletzt,dashed,line width=0.9pt,forget plot},
+}
+
+% Die Achsen beginnen auf jeder Seite an derselben Stelle, gleich wie breit die Zahlen sind
+\newcommand{\diagramm}{\par\medskip\noindent\hspace*{18mm}\begin{tikzpicture}[trim axis left,trim axis right]}
+\newcommand{\diagrammende}{\end{tikzpicture}\par}
+
+\setlength{\LTleft}{0pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\feld}[1]{\textcolor{leise}{#1}}
+\newcommand{\schlecht}[1]{\textcolor{verletzt}{\textbf{#1}}}
+% Eine Angabe über dem Diagramm, vier haben nebeneinander Platz
+\newcommand{\angabe}[2]{\begin{minipage}[t]{0.24\linewidth}\raggedright
+  {\leavevmode\small\color{leise}#1\par}\vspace{1pt}#2\end{minipage}\hspace{0.013\linewidth}\ignorespaces}
+\newenvironment{angaben}{\par\noindent\ignorespaces}{\unskip\par}
+
+\begin{document}
+\neueseite{deckblatt}{Deckblatt}
+\vspace*{16mm}
+{\Large\color{leise}Prüfbericht zum Dauerlauf\par}
+\vspace{2mm}
+{\fontsize{40}{48}\selectfont\bfseries << s.versuch >>\par}
+\vspace{12mm}
+
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\color{leise}}p{32mm} L >{\leavevmode\color{leise}}p{32mm} L@{}}
+  \toprule
+  Prüfling & << s.pruefling >> & Prüfstand & << s.pruefstand >> \\
+  \addlinespace[4pt]
+  Auftrag & << s.auftrag >> & Messprogramm & << s.messprogramm >> \\
+  \addlinespace[4pt]
+  Projekt & << s.projekt >> & Lastzyklen &
+<% if s.lastzyklen_geplant %>
+  << d.ausgewertet | zahl >> von << s.lastzyklen_geplant | zahl >> ausgewertet
+<% else %>
+  << d.ausgewertet | zahl >> ausgewertet
+<% endif %>
+  \\
+  \addlinespace[4pt]
+  Erster Start & << d.erster_start | zeit >> & Letzter Start & << d.letzter_start | zeit >> \\
+  \midrule
+  Fassung & \Fassung{}, erstellt am \ErstelltAm{} von \ErstelltVon & Freigabe &
+  \ifFreigegeben
+    \FreigegebenVon, \FreigegebenAm
+    \ifx\Bemerkung\empty\else\newline\Bemerkung\fi
+  \else
+    \schlecht{Entwurf, nicht freigegeben}
+  \fi \\
+  \bottomrule
+\end{tabularx}
+
+\neueseite{ergebnis}{Ergebnis und Inhalt}
+\begin{minipage}[t]{0.60\linewidth}
+{\Large\bfseries Ergebnis\par}\medskip
+\begin{tabularx}{\linewidth}{@{}>{\leavevmode\color{leise}}p{40mm} L@{}}
+  Lastzyklen &
+<% if s.lastzyklen_geplant %>
+  << d.ausgewertet | zahl >> ausgewertet, << s.lastzyklen_geplant | zahl >> geplant
+<% else %>
+  << d.ausgewertet | zahl >> ausgewertet, geplante Anzahl nicht angegeben
+<% endif %>
+<% if d.fehlend %>
+  \newline\schlecht{Ohne Kennwerte: << d.fehlend_kurz >>}
+<% endif %>
+  \\
+  \addlinespace[5pt]
+  Schwingspiele & << d.schwingspiele | zahl >> \\
+  \addlinespace[5pt]
+<% for r in d.regelguete %>
+  Regelgüte << r.name >> &
+<% if r.ausserhalb %>
+  \schlecht{<< r.ausserhalb | length | zahl >> von << r.lastzyklen | zahl >> Lastzyklen ausserhalb der Grenzen}
+<% else %>
+  Alle << r.lastzyklen | zahl >> ausgewerteten Lastzyklen innerhalb der Grenzen
+<% endif %>
+  \\
+  \addlinespace[5pt]
+<% endfor %>
+<% for v in d.verlaeufe if v.aenderung_anteil is not none %>
+  << v.name >> & << v.erster[1] | kennwert >> << v.einheit >> im Lastzyklus << v.erster[0] >>,
+  << v.letzter[1] | kennwert >> << v.einheit >> im Lastzyklus << v.letzter[0] >>
+  (<< "+" if v.aenderung_anteil > 0 else "" >><< v.aenderung_anteil | prozent >>) \\
+  \addlinespace[5pt]
+<% endfor %>
+<% if d.aenderungen %>
+  Seit Fassung << d.aenderungen.nummer >> &
+<% if d.aenderungen.werte_gleich %>
+  Alle Werte gleich geblieben,
+<% else %>
+  \textbf{Werte haben sich geändert},
+<% endif %>
+  siehe \hyperlink{aenderungen}{Seite \pageref{aenderungen}} \\
+  \addlinespace[5pt]
+<% endif %>
+\end{tabularx}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.33\linewidth}
+{\Large\bfseries Inhalt\par}\medskip
+\listoftoc*{toc}
+\end{minipage}
+
+<% if d.aenderungen %>
+<% set v = d.aenderungen %>
+\seite{aenderungen}{Änderungen seit Fassung << v.nummer >>}\label{aenderungen}
+
+Verglichen mit der letzten freigegebenen Fassung << v.nummer >>, freigegeben am
+<< v.freigegeben_am | zeit >> von << v.freigegeben_von >>.
+<% if v.werte_gleich %>
+\textbf{Alle Werte sind gleich geblieben.}
+<% endif %>
+<% if not v.angaben %>
+Auch die Angaben zum Lauf sind dieselben.
+<% endif %>
+
+<% if v.angaben %>
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{74mm}>{\raggedright\arraybackslash}p{84mm}>{\raggedright\arraybackslash}p{84mm}@{}}
+  \toprule
+  \feld{Geändert} & \feld{Fassung << v.nummer >>} & \feld{Diese Fassung} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+<% for a in v.angaben %>
+  << a.was >> & << a.vorher >> & << a.jetzt >> \\
+<% endfor %>
+\end{longtable}
+
+<% endif %>
+<% if v.reihen %>
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{74mm}>{\raggedright\arraybackslash}p{84mm}>{\raggedright\arraybackslash}p{84mm}@{}}
+  \toprule
+  \feld{Je Lastzyklus verglichen} & \feld{Geändert} & \feld{Grösste Änderung} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+<% for r in v.reihen %>
+  << r.name >> &
+<% if r.geaendert %>
+  \textbf{<< r.geaendert | zahl >> von << r.verglichen | zahl >>}<% else %>keiner von << r.verglichen | zahl >><% endif %>
+<% if r.neu %>, << r.neu | zahl >> neu<% endif %>
+<% if r.weggefallen %>, << r.weggefallen | zahl >> weggefallen<% endif %>
+ &
+<% if r.geaendert %>
+  << r.vorher >> → << r.jetzt >> im Lastzyklus << r.lastzyklus >>
+<% else %>
+  –
+<% endif %>
+  \\
+<% endfor %>
+\end{longtable}
+
+<% endif %>
+<% endif %>
+<% for r in d.regelguete %>
+<% set grenzwort = "Eigene Grenze" if r.grenze.eigen else "Übliche Grenze" %>
+<% if r.r2 %>
+\seite{regelguete-<< r.regelkreis >>-r2}{Regelgüte << r.name >>: R²}
+
+\begin{angaben}
+  \angabe{<< grenzwort >>}{mindestens << r.grenze.r2_mindestens | zahl(4) >>}
+  \angabe{Kleinster Wert}{<< r.r2_kleinstes[1] | zahl(4) >> im Lastzyklus << r.r2_kleinstes[0] >>}
+  \angabe{Ausserhalb der Grenze}{<% if r.r2_anzahl %>\schlecht{<< r.r2_anzahl | zahl >> von << r.lastzyklen | zahl >>}<% else %>0 von << r.lastzyklen | zahl >><% endif %>}
+\end{angaben}
+
+\diagramm
+  \begin{axis}[bericht,title={R² je Lastzyklus: wie gut der Istwert dem Sollwert folgt. Gestrichelt die Grenze},yticklabel style={/pgf/number format/.cd,fixed,fixed zerofill,precision=4}]
+    \addplot[werte] coordinates {<< r.r2 | koordinaten >>};
+    \addplot[schlecht] coordinates {<< r.r2_schlecht | koordinaten >>};
+    \addplot[grenze] coordinates {(<< d.x_von >>,<< r.grenze.r2_mindestens >>) (<< d.x_bis >>,<< r.grenze.r2_mindestens >>)};
+  \end{axis}
+\diagrammende
+
+<% endif %>
+<% if r.abweichung %>
+\seite{regelguete-<< r.regelkreis >>-abweichung}{Regelgüte << r.name >>: grösste Abweichung}
+
+\begin{angaben}
+  \angabe{<< grenzwort >>}{höchstens << r.grenze.abweichung_hoechstens | prozent >>}
+  \angabe{Grösster Wert}{<< r.abweichung_groesste[1] | prozent >> im Lastzyklus << r.abweichung_groesste[0] >>}
+  \angabe{Ausserhalb der Grenze}{<% if r.abweichung_anzahl %>\schlecht{<< r.abweichung_anzahl | zahl >> von << r.lastzyklen | zahl >>}<% else %>0 von << r.lastzyklen | zahl >><% endif %>}
+  \angabe{RMSE, Mittel über die Lastzyklen}{<< r.rmse_mittel | kennwert >> << r.einheit >>}
+\end{angaben}
+
+\diagramm
+  \begin{axis}[bericht,title={Grösste Abweichung je Lastzyklus in \% der Soll-Amplitude. Gestrichelt die Grenze},yticklabel style={/pgf/number format/.cd,fixed,precision=2}]
+    \addplot[werte] coordinates {<< r.abweichung | koordinaten(100) >>};
+    \addplot[schlecht] coordinates {<< r.abweichung_schlecht | koordinaten(100) >>};
+    \addplot[grenze] coordinates {(<< d.x_von >>,<< 100 * r.grenze.abweichung_hoechstens >>) (<< d.x_bis >>,<< 100 * r.grenze.abweichung_hoechstens >>)};
+  \end{axis}
+\diagrammende
+
+<% endif %>
+<% if r.ausserhalb %>
+\seite{regelguete-<< r.regelkreis >>-ausserhalb}{Regelgüte << r.name >>: ausserhalb der Grenzen}
+
+Rot ist, was die Grenze verletzt.
+<% if r.ausserhalb | length > 100 %>
+Gezeigt sind die ersten 100 von << r.ausserhalb | length | zahl >> Lastzyklen.
+<% endif %>
+
+\begin{longtable}{@{}rrrr@{}}
+  \toprule
+  \feld{Lastzyklus} & \feld{R²} & \feld{Grösste Abweichung} & \feld{RMSE in << r.einheit >>} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+<% for p in r.ausserhalb[:100] %>
+  << p.lastzyklus >> &
+  <% if p.r2_verletzt %>\schlecht{<< p.r2 | zahl(4) >>}<% else %><< p.r2 | zahl(4) >><% endif %> &
+  <% if p.abweichung_verletzt %>\schlecht{<< p.abweichung_anteil | prozent >>}<% else %><< p.abweichung_anteil | prozent >><% endif %> &
+  << p.rmse | kennwert >> \\
+<% endfor %>
+\end{longtable}
+
+<% endif %>
+<% endfor %>
+<% for v in d.verlaeufe %>
+\seite{verlauf-<< loop.index >>}{Verlauf: << v.name >>}
+
+\begin{angaben}
+  \angabe{Erster}{<< v.erster[1] | kennwert >> << v.einheit >> im Lastzyklus << v.erster[0] >>}
+  \angabe{Letzter}{<< v.letzter[1] | kennwert >> << v.einheit >> im Lastzyklus << v.letzter[0] >>}
+  \angabe{Kleinster}{<< v.kleinster[1] | kennwert >> << v.einheit >> im Lastzyklus << v.kleinster[0] >>}
+  \angabe{Grösster}{<< v.groesster[1] | kennwert >> << v.einheit >> im Lastzyklus << v.groesster[0] >>}
+\end{angaben}
+
+\diagramm
+  \begin{axis}[bericht,title={<< v.name >> in << v.einheit >>},yticklabel style={/pgf/number format/.cd,fixed,precision=3}]
+    \addplot[werte] coordinates {<< v.punkte | koordinaten >>};
+  \end{axis}
+\diagrammende
+
+<% endfor %>
+<% for k in d.kollektive %>
+\seite{kollektiv-<< loop.index >>}{Kollektiv << k.name >>}
+
+\begin{angaben}
+  \angabe{Schwingspiele, gezählt mit Rainflow}{<< k.summe | zahl >>}
+  \angabe{Messdateien}{<< k.messdateien | zahl >>}
+<% if k.klassenbreite %>
+  \angabe{Klassenbreite}{<< k.klassenbreite | zahl >> << k.einheit >>, kleinere Schwankungen zählen nicht}
+<% endif %>
+\end{angaben}
+
+\diagramm
+  \begin{axis}[bericht,title={Schwingbreite in << k.einheit >>, so oft erreicht oder überschritten},
+      xmode=log,xtick distance=,xmin=1,xmax=<< k.x_bis >>,ymin=0,xlabel={Summenhäufigkeit},
+      xticklabel style={/pgf/number format/.cd,fixed,precision=0},
+      log ticks with fixed point,yticklabel style={/pgf/number format/.cd,fixed}]
+    \addplot[messwert,line width=1.6pt] coordinates {<< k.summenlinie | koordinaten >>};
+  \end{axis}
+\diagrammende
+
+\seite{kollektiv-<< loop.index >>-tabelle}{Kollektiv << k.name >>: Tabelle}
+
+\begin{longtable}{@{}rrr@{}}
+  \toprule
+  \feld{Schwingbreite in << k.einheit >>} & \feld{Mittelwert in << k.einheit >>} & \feld{Schwingspiele} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+<% for stufe in k.stufen %>
+  << stufe.schwingbreite | zahl >> & << stufe.mittelwert | zahl >> & << stufe.anzahl | zahl >> \\
+<% endfor %>
+\end{longtable}
+
+<% endfor %>
+<% if d.ohne_kennwerte or d.fehlend %>
+\seite{ohne-kennwerte}{Ohne Kennwerte}
+
+<% if d.fehlend %>
+Lastzyklen ohne Kennwerte: << d.fehlend >>.
+
+<% endif %>
+<% if d.ohne_kennwerte %>
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{62mm}r>{\raggedright\arraybackslash}p{42mm}>{\raggedright\arraybackslash}p{112mm}@{}}
+  \toprule
+  \feld{Datei} & \feld{Lastzyklus} & \feld{Status} & \feld{Grund} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+<% for o in d.ohne_kennwerte[:100] %>
+  << o.datei >> & << o.lastzyklus >> & << o.status_wort >> & << o.grund >> \\
+<% endfor %>
+\end{longtable}
+<% if d.ohne_kennwerte | length > 100 %>
+Gezeigt sind die ersten 100 von << d.ohne_kennwerte | length | zahl >> Dateien.
+<% endif %>
+
+<% endif %>
+<% endif %>
+\seite{herkunft}{Herkunft der Daten}
+
+Gezeigt ist je Lastzyklus die gültige Fassung der Messdatei, gerechnet mit der zuletzt
+freigegebenen Rechenvorschrift.
+<% if d.nachgeliefert %>
+Nachgeliefert:
+<% for lastzyklus, fassung in d.nachgeliefert[:50] %>
+Lastzyklus << lastzyklus >> (Fassung << fassung >>)<% if not loop.last %>,<% elif d.nachgeliefert | length > 50 %> und << d.nachgeliefert | length - 50 >> weitere.<% else %>.<% endif %>
+
+<% endfor %>
+<% endif %>
+
+\begin{tabularx}{\linewidth}{@{}l r L l@{}}
+  \toprule
+  \feld{Rechenvorschrift} & \feld{Messdateien} & \feld{Freigegeben von} & \feld{Freigegeben am} \\
+  \midrule
+<% for v in d.vorschriften %>
+  << v.version >> & << v.messdateien | zahl >> & << v.freigegeben_von >> & << v.freigegeben_am | zeit >> \\
+<% endfor %>
+  \bottomrule
+\end{tabularx}
+
+{\footnotesize\color{leise}
+Erstellt von \ErstelltVon{} am \ErstelltAm. Vorlage << vorlage >>. Alle Zeiten in Ortszeit (Europe/Zurich).\\
+Grundlage << d.grundlage >>\par}
+\label{ende}
+\end{document}

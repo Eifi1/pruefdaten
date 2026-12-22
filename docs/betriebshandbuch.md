@@ -176,6 +176,10 @@ nicht.
 4. Freigeben (Rolle Fachverantwortung), Seite «Rechenvorschriften».
 5. Die Steuerung rechnet die älteren Dateien nach. Bis eine Datei nachgerechnet ist, zeigt
    sie die Werte der vorigen Version. Die Seite nennt, wie viele noch ausstehen.
+6. Prüfberichte: Ist ein fertiger Dauerlauf ganz nachgerechnet, erstellt die Steuerung eine
+   neue Fassung als Entwurf, auch wenn alle Werte gleich geblieben sind. Die
+   Fachverantwortung gibt jede wieder frei. Die Seite «Änderungen» darin sagt, ob sich
+   seit der letzten freigegebenen Fassung Werte geändert haben. Die bisherige bleibt unverändert erhalten.
 
 Zwischen Schritt 2 und 4 erscheinen neu eingegangene Dateien nicht in den Sichten des
 Labors. Die Freigabe sollte deshalb bald auf das Ausrollen folgen.
@@ -218,6 +222,25 @@ prüft diesen Weg bei jedem Lauf der Pipeline.
 
 Fachliche Meldungen (Quarantäne, liegen gebliebene Messungen) gehören nicht in die
 Überwachung der IT. Sie stehen in der Oberfläche bei der Rolle Prüfen.
+
+## 12. Ein Prüfbericht fehlt oder lässt sich nicht freigeben
+
+**Es entsteht keiner.** Von selbst nur, wenn die geplante Zahl der Lastzyklen bekannt ist, alle
+freigegebene Kennwerte derselben Version haben und keine Datei mehr wartet. Die Karte
+«Prüfbericht» am Versuch nennt, welche Lastzyklen fehlen. Kommen sie nicht mehr, dort
+«Prüfbericht erstellen» (Rolle Prüfen): Der Bericht nennt die Lücken.
+
+**Das Erstellen scheitert.** In Dagster steht der Lauf `pruefberichte` mit der Meldung von
+LuaLaTeX. «LuaLaTeX ist hier nicht installiert»: Die Pakete fehlen (README, «Befehle»), im
+Abbild sind sie enthalten. Nach dem Beheben von Hand erstellen, denn der Sensor versucht
+denselben Stand nicht noch einmal.
+
+«Die Daten der freigegebenen Fassung fehlen»: Im Speicher fehlt `daten.json` der genannten
+Fassung, und ohne sie gibt es keinen Vergleich. Die IT holt sie dort aus der früheren Version
+des Objekts oder aus dem Spiegel zurück.
+
+**Die Freigabe wird abgelehnt.** Seit dem Entwurf haben sich Daten geändert, etwa durch eine
+Nachlieferung oder berichtigte Stammdaten. Neue Fassung erstellen, ansehen, freigeben.
 
 ## Was hier nicht gebaut ist
 

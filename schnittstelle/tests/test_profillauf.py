@@ -2,8 +2,9 @@
 
 from datetime import UTC, datetime, timedelta
 
+from pruefdaten_plattform.grenzen import pruefe
 from pruefdaten_schnittstelle import modelle as m
-from pruefdaten_schnittstelle.profillauf import _laufend_verletzt, _zustand, pruefe
+from pruefdaten_schnittstelle.profillauf import _laufend_verletzt, _zustand
 
 JETZT = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
 

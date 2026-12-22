@@ -38,6 +38,7 @@ from pruefdaten_datenbank.modelle import (
 )
 from pruefdaten_datenbank.modelle import Grenze as GrenzeDb
 from pruefdaten_fachlogik.verzeichnis import REGELKREISE
+from pruefdaten_plattform.grenzen import pruefe
 from pruefdaten_schnittstelle import modelle as m
 
 STOCKT_NACH_TAKTEN = 3
@@ -54,32 +55,6 @@ GRENZEN = [
     for r in REGELKREISE
 ]
 _GRENZE = {g.regelkreis: g for g in GRENZEN}
-
-
-def _zahl(wert: float, stellen: int) -> str:
-    """Wie die Oberfläche Zahlen schreibt: Schweizer Schreibweise, mit Punkt."""
-    return f"{wert:.{stellen}f}"
-
-
-def pruefe(
-    regelkreis: str,
-    r2: float | None,
-    abweichung_anteil: float | None,
-    grenzen: dict[str, m.Grenze] = _GRENZE,
-) -> str | None:
-    """Was an der Regelgüte eines Lastzyklus die Grenze verletzt, in Worten. None, wenn nichts."""
-    grenze = grenzen.get(regelkreis)
-    if grenze is None:
-        return None
-    teile = []
-    if r2 is not None and r2 < grenze.r2_mindestens:
-        teile.append(f"R² {_zahl(r2, 4)} unter {_zahl(grenze.r2_mindestens, 4)}")
-    if abweichung_anteil is not None and abweichung_anteil > grenze.abweichung_hoechstens:
-        teile.append(
-            f"grösste Abweichung {_zahl(100 * abweichung_anteil, 1)} % der Amplitude, "
-            f"erlaubt {_zahl(100 * grenze.abweichung_hoechstens, 1)} %"
-        )
-    return f"{regelkreis}: {', '.join(teile)}" if teile else None
 
 
 def _regelguete(sitzung: Session) -> dict[int, list[tuple[int, str, float | None, float | None]]]:

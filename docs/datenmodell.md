@@ -72,6 +72,12 @@ Ergebnis und, wo er anhielt, dem Schritt und Grund. Ein Lauf ohne Ende läuft no
 aus der Oberfläche, mit Zeit, Person, vorher und nachher) und `buch.grenze` (eigene Grenzen
 der Regelgüte je Versuch und Regelkreis; ohne gilt das Verzeichnis der Fachlogik).
 
+Und `buch.pruefbericht`: je Fassung eines Prüfberichts eine Zeile mit Versuch, Nummer,
+Version der Vorlage, wer ihn erstellt und wer ihn freigegeben hat, dazu die SHA-256 des
+freigegebenen PDF. `grundlage` ist eine Prüfsumme über alles, worauf der Inhalt beruht:
+Stammdaten, Grenzen, Dateien mit Fassung und Version, Dateien ohne Kennwerte. Weicht sie vom
+heutigen Stand ab, ist der Bericht überholt.
+
 - **Status** einer Datei: `eingegangen`, `geprueft`, `quarantaene`, `abgebrochen`. Jeder
   Wechsel ist ein Ereignis mit Zeit, Grund und Auslöser.
 - **Löschvermerk** (`deleted`, `deleted_at`): Fehlt die Rohdatei im Speicher, bleibt

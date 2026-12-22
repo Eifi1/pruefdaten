@@ -22,6 +22,7 @@ def test_definitionen_lassen_sich_laden() -> None:
         "verarbeiten",
         "abgleichen",
         "neuberechnung",
+        "pruefberichte",
     }
 
 

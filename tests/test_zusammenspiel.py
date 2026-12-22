@@ -15,11 +15,11 @@ from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
 from pruefdaten_agent.mitlesen import Mitlesen
 from pruefdaten_plattform import eingang, rueckweg
+from pruefdaten_plattform.grenzen import pruefe
 from pruefdaten_plattform.regeln import GRUNDSTOCK
 from pruefdaten_plattform.untersuchen import Untersuchung, untersuche
 from pruefdaten_plattform.vorgabe import vorgabe
 from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
-from pruefdaten_schnittstelle.profillauf import pruefe
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import FORMEN, schreibe_lastzyklus
 

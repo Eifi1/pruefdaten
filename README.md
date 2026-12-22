@@ -123,6 +123,14 @@ Speicherprüfung, Datenbanktests, Umgebungstests und Sicherung laufen gegen die 
 Entwicklung. Gegen die Container: `make UMGEBUNG=docker datenbanktests` und so weiter. Die
 Pipeline in GitHub Actions ruft dieselben Befehle auf, mit den Containern.
 
+**Prüfberichte** setzt LuaLaTeX. Ohne die Pakete läuft alles andere, nur das Erstellen meldet
+dann, dass LuaLaTeX fehlt:
+
+```bash
+sudo apt-get install --no-install-recommends fonts-texgyre texlive-lang-german \
+    texlive-latex-recommended texlive-luatex texlive-pictures
+```
+
 ## Simulierter Prüfstand
 
 Drei Prüfstände fahren je einen Dauerlauf. Ein Dauerlauf besteht aus Lastzyklen, jeder
@@ -258,6 +266,16 @@ Dateien nach, deren Werte der alten Version bleiben in der Tabelle. Eine Datei, 
 zwischen dem Ausrollen einer neuen Version und ihrer Freigabe eingeht, erscheint erst mit
 der Freigabe.
 
+**Prüfbericht.** Je Dauerlauf ein PDF im Querformat: Deckblatt, Ergebnis mit Inhalt, dann je
+Seite ein Diagramm zu Regelgüte, Verlauf und Kollektiv, am Schluss die Herkunft der Daten
+(`plattform/…/pruefbericht/`). Jede Seite hat einen Namen, als Lesezeichen und als
+Seitenbezeichnung. Der Bericht zeigt nur Kennwerte freigegebener Rechenvorschriften. Sind alle geplanten Lastzyklen ausgewertet, erstellt die
+Steuerung den Entwurf. Für einen abgebrochenen Lauf oder einen Zwischenstand gibt es einen
+Knopf auf der Seite des Versuchs. Freigeben muss ihn die Fachverantwortung, ihr Name steht
+danach im PDF. Ändern sich die Daten oder die Rechenvorschrift, entsteht eine neue Fassung,
+die alte bleibt. Was sich seit der letzten freigegebenen geändert hat, steht auf Seite 3. Daten,
+TeX und PDF liegen im Speicher unter `pruefberichte/`.
+
 ```bash
 alias plattform="uv run --env-file infra/lokal.env plattform"
 plattform stand                          # Dateien je Status, Versionen der Rechenvorschrift
@@ -320,6 +338,7 @@ warten als «eingegangen».
 | Sensor `eingegangene_dateien` | alle 10 Sekunden | startet je eingegangener Datei einen Lauf `verarbeiten` |
 | Zeitplan `abgleich_alle_15_minuten` | alle 15 Minuten | Lauf `abgleichen`, das Ergebnis steht in `buch.abgleich` |
 | Sensor `nachzurechnende_dateien` | alle 30 Sekunden | rechnet nach der Freigabe der installierten Version die älteren Dateien nach, je Datei ein Lauf |
+| Sensor `faellige_pruefberichte` | jede Minute | erstellt zu fertigen Dauerläufen den Prüfbericht als Entwurf, neu auch, wenn sich seine Daten geändert haben |
 | Auftrag `neuberechnung` | von Hand | dasselbe in einem Lauf, falls der Sensor nicht genügt |
 
 - **Ein Lauf je Datei, Fassung und Anstoss.** Derselbe Anstoss ergibt nie zwei Läufe. Eine
@@ -343,8 +362,8 @@ Beschreibung steht unter http://localhost:9020/docs.
 | Rolle | Darf |
 |-------|------|
 | lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
-| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden |
-| fachverantwortung | Rechenvorschriften freigeben |
+| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen |
+| fachverantwortung | Rechenvorschriften und Prüfberichte freigeben |
 | verwaltung | den Abgleich sofort auslösen |
 
 | Weg | Liefert |
@@ -357,6 +376,8 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/dateien/{id}/vorschau`, `/original` | Hüllkurven, Messdatei zum Herunterladen |
 | `POST /api/dateien/{id}/anstoss` | noch einmal verarbeiten |
 | `GET /api/versuche/{id}/verlauf`, `/kollektiv` | Kennwerte je Lastzyklus, Kollektive zusammengezählt |
+| `GET /api/versuche/{id}/pruefberichte`, `POST` ebenda | Fassungen des Prüfberichts, neue Fassung erstellen |
+| `GET /api/pruefberichte/{id}/pdf`, `POST …/freigabe` | PDF herunterladen, freigeben |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
 | `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
 | `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |

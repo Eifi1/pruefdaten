@@ -268,6 +268,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pruefberichte/{bericht_id}/freigabe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pruefbericht Freigeben
+         * @description Gibt die jüngste Fassung frei. Rolle: fachverantwortung.
+         *
+         *     Der Name der Person und die Zeit stehen danach im PDF.
+         */
+        post: operations["pruefbericht_freigeben_api_pruefberichte__bericht_id__freigabe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pruefberichte/{bericht_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pruefbericht Pdf
+         * @description Der freigegebene Bericht, sonst der Entwurf.
+         */
+        get: operations["pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pruefstaende": {
         parameters: {
             query?: never;
@@ -620,6 +662,33 @@ export interface paths {
         get: operations["kollektiv_des_versuchs_api_versuche__versuch_id__kollektiv_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/pruefberichte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pruefberichte
+         * @description Alle Fassungen des Prüfberichts zu einem Dauerlauf, die jüngste zuerst.
+         */
+        get: operations["pruefberichte_api_versuche__versuch_id__pruefberichte_get"];
+        put?: never;
+        /**
+         * Pruefbericht Erstellen
+         * @description Erstellt eine neue Fassung als Entwurf. Rolle: pruefen.
+         *
+         *     Zu fertigen Dauerläufen geschieht das von selbst. Von Hand braucht es das für einen
+         *     abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
+         */
+        post: operations["pruefbericht_erstellen_api_versuche__versuch_id__pruefberichte_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1386,6 +1455,61 @@ export interface components {
              * @enum {string}
              */
             zustand: "laeuft" | "stockt" | "beendet" | "ruht";
+        };
+        /**
+         * PruefberichtAus
+         * @description Eine Fassung des Prüfberichts zu einem Dauerlauf.
+         *
+         *     stand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),
+         *     freigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).
+         */
+        PruefberichtAus: {
+            /** Aktuell */
+            aktuell: boolean;
+            /** Bemerkung */
+            bemerkung: string | null;
+            /**
+             * Erstellt Am
+             * Format: date-time
+             */
+            erstellt_am: string;
+            /** Erstellt Von */
+            erstellt_von: string;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Id */
+            id: number;
+            /** Nummer */
+            nummer: number;
+            /** Sha256 */
+            sha256: string | null;
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "entwurf" | "freigegeben" | "ueberholt";
+            /** Vorlage */
+            vorlage: string;
+        };
+        /** PruefberichtFreigabe */
+        PruefberichtFreigabe: {
+            /** Bemerkung */
+            bemerkung?: string | null;
+        };
+        /** Pruefberichte */
+        Pruefberichte: {
+            /** Berichte */
+            berichte: components["schemas"]["PruefberichtAus"][];
+            /** Fehlend */
+            fehlend: string;
+            /** Fertig */
+            fertig: boolean;
+            /** Moeglich */
+            moeglich: boolean;
+            /** Neu Sinnvoll */
+            neu_sinnvoll: boolean;
         };
         /** PruefstandAus */
         PruefstandAus: {
@@ -2328,6 +2452,72 @@ export interface operations {
             };
         };
     };
+    pruefbericht_freigeben_api_pruefberichte__bericht_id__freigabe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PruefberichtFreigabe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pruefstaende_api_pruefstaende_get: {
         parameters: {
             query?: never;
@@ -2850,6 +3040,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KollektivAus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefberichte_api_versuche__versuch_id__pruefberichte_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefbericht_erstellen_api_versuche__versuch_id__pruefberichte_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
                 };
             };
             /** @description Validation Error */

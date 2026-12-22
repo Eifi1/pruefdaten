@@ -1,7 +1,7 @@
 """Was die Schnittstelle antwortet. Aus diesen Modellen entstehen die Typen der Oberfläche."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -381,6 +381,38 @@ class Entscheid(BaseModel):
     pruefstand: str
     datei: str
     entscheid: Literal["uebergeben", "verwerfen"]
+
+
+class PruefberichtAus(BaseModel):
+    """Eine Fassung des Prüfberichts zu einem Dauerlauf.
+
+    stand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),
+    freigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).
+    """
+
+    id: int
+    nummer: int
+    stand: Literal["entwurf", "freigegeben", "ueberholt"]
+    aktuell: bool  # zeigt den heutigen Stand der Daten
+    vorlage: str
+    erstellt_am: datetime
+    erstellt_von: str
+    freigegeben_am: datetime | None
+    freigegeben_von: str | None
+    bemerkung: str | None
+    sha256: str | None  # des freigegebenen PDF
+
+
+class Pruefberichte(BaseModel):
+    berichte: list[PruefberichtAus]  # die jüngste Fassung zuerst
+    moeglich: bool  # es gibt freigegebene Kennwerte
+    neu_sinnvoll: bool  # eine neue Fassung sähe anders aus als die jüngste
+    fertig: bool  # alle geplanten Lastzyklen sind ausgewertet, die Steuerung erstellt von selbst
+    fehlend: str  # Lastzyklen ohne Kennwerte, «4, 7–9»
+
+
+class PruefberichtFreigabe(BaseModel):
+    bemerkung: Annotated[str | None, Field(max_length=500)] = None
 
 
 class Meldung(BaseModel):

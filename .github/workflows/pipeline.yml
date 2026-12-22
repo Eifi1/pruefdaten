@@ -75,6 +75,13 @@ jobs:
         with:
           report: junit-datenbank.xml
           prefix: datenbank.tests.
+      # Die Tests setzen Prüfberichte auf dem Runner, mit denselben Paketen wie das Abbild
+      - name: LuaLaTeX installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-texgyre texlive-lang-german texlive-latex-recommended texlive-luatex \
+            texlive-pictures
       - name: make umgebungstests
         run: make umgebungstests
       - name: Die Tests der Umgebung sind wirklich gelaufen

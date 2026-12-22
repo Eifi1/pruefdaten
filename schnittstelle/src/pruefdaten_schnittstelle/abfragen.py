@@ -25,6 +25,7 @@ from pruefdaten_datenbank.modelle import (
     FaktKollektiv,
     FaktRegelguete,
     Fassung,
+    Pruefbericht,
     Pruefstand,
     Regel,
     Untersuchung,
@@ -51,6 +52,8 @@ from pruefdaten_plattform import (
     schluessel_entscheid,
 )
 from pruefdaten_plattform.einheiten import UMRECHNUNG
+from pruefdaten_plattform.pruefbericht.daten import bereiche, grundlagen
+from pruefdaten_plattform.pruefbericht.setzen import VORLAGE
 from pruefdaten_plattform.regelpflege import ohne_zuordnung
 from pruefdaten_plattform.regelwerk import ausnahme_aus, programm_aus
 from pruefdaten_plattform.speicher import Speicher
@@ -661,6 +664,82 @@ def verlauf(sitzung: Session, versuch_id: int) -> m.Verlauf | None:
     )
 
 
+# --- Prüfberichte ------------------------------------------------------------------------
+
+
+def pruefberichte(sitzung: Session, versuch_id: int) -> m.Pruefberichte | None:
+    """Alle Fassungen des Prüfberichts zu einem Versuch, und ob eine neue etwas brächte."""
+    grundlage = grundlagen(sitzung, versuch_id).get(versuch_id)
+    if grundlage is None:
+        return None
+    heute = grundlage.pruefsumme
+    eintraege = sitzung.scalars(
+        select(Pruefbericht)
+        .where(Pruefbericht.versuch_id == versuch_id)
+        .order_by(Pruefbericht.nummer.desc())
+    ).all()
+
+    def stand(b: Pruefbericht) -> Literal["entwurf", "freigegeben", "ueberholt"]:
+        if b.freigegeben_am is not None:
+            return "freigegeben"
+        return "entwurf" if b is eintraege[0] and b.grundlage == heute else "ueberholt"
+
+    juengster = eintraege[0] if eintraege else None
+    return m.Pruefberichte(
+        berichte=[
+            m.PruefberichtAus(
+                id=b.id,
+                nummer=b.nummer,
+                stand=stand(b),
+                aktuell=b.grundlage == heute,
+                vorlage=b.vorlage,
+                erstellt_am=b.erstellt_am,
+                erstellt_von=b.erstellt_von,
+                freigegeben_am=b.freigegeben_am,
+                freigegeben_von=b.freigegeben_von,
+                bemerkung=b.bemerkung,
+                sha256=b.sha256,
+            )
+            for b in eintraege
+        ],
+        moeglich=bool(grundlage.nummern),
+        neu_sinnvoll=juengster is None
+        or (juengster.grundlage, juengster.vorlage) != (heute, VORLAGE),
+        fertig=grundlage.fertig,
+        fehlend=bereiche(grundlage.fehlend),
+    )
+
+
+def pruefbericht(sitzung: Session, bericht_id: int) -> tuple[Pruefbericht, str] | None:
+    """Der Eintrag und der Name des Versuchs."""
+    zeile = sitzung.execute(
+        select(Pruefbericht, Versuch.name)
+        .join(Versuch, Versuch.id == Pruefbericht.versuch_id)
+        .where(Pruefbericht.id == bericht_id)
+    ).one_or_none()
+    return (zeile[0], zeile[1]) if zeile else None
+
+
+def _offene_entwuerfe(sitzung: Session) -> list[tuple[Pruefbericht, str]]:
+    """Jüngste Fassungen, die noch niemand freigegeben hat."""
+    juengste = (
+        select(func.max(Pruefbericht.nummer))
+        .where(Pruefbericht.versuch_id == Versuch.id)
+        .correlate(Versuch)
+        .scalar_subquery()
+    )
+    return [
+        (z[0], z[1])
+        for z in sitzung.execute(
+            select(Pruefbericht, Versuch.name)
+            .join(Versuch, Versuch.id == Pruefbericht.versuch_id)
+            .where(Pruefbericht.freigegeben_am.is_(None), Pruefbericht.nummer == juengste)
+            .order_by(Pruefbericht.erstellt_am.desc())
+            .limit(50)
+        )
+    ]
+
+
 # --- Rechenvorschriften ------------------------------------------------------------------
 
 
@@ -823,7 +902,10 @@ ABGLEICH_FAELLIG_S = 3600
 
 
 def _meldungen(
-    s: m.Stand, quarantaene: list[Datei], erste_datei: datetime | None
+    s: m.Stand,
+    quarantaene: list[Datei],
+    erste_datei: datetime | None,
+    entwuerfe: Sequence[tuple[Pruefbericht, str]],
 ) -> list[m.Meldung]:
     """Wo jemand hinsehen muss, und wer. Fachliches geht an pruefen, Technisches an verwaltung."""
     meldungen = [
@@ -951,6 +1033,16 @@ def _meldungen(
                 seit=None,
             )
         )
+    meldungen += [
+        m.Meldung(
+            art="pruefbericht",
+            zustaendig="fachverantwortung",
+            text=f"{versuch}: Prüfbericht, Fassung {b.nummer} wartet auf die Freigabe",
+            verweis=f"/versuche/{b.versuch_id}",
+            seit=b.erstellt_am,
+        )
+        for b, versuch in entwuerfe
+    ]
     return meldungen
 
 
@@ -1088,7 +1180,7 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
         )
     )
     erste_datei = sitzung.scalars(select(func.min(Datei.eingegangen_am))).one()
-    ergebnis.meldungen = _meldungen(ergebnis, quarantaene, erste_datei)
+    ergebnis.meldungen = _meldungen(ergebnis, quarantaene, erste_datei, _offene_entwuerfe(sitzung))
     return ergebnis
 
 

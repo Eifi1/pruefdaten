@@ -22,6 +22,8 @@ der auf dem Messrechner läuft und dieses Paket nicht kennt.
                                                        gelöscht hat
   vorgaben/<Prüfstand>.json                            welche Kanäle Soll und Ist sind, für
                                                        die Regelgüte während der Messung
+  pruefberichte/<Versuch>/<Fassung>/…                  Prüfberichte: daten.json, bericht.tex,
+                                                       entwurf.pdf, nach der Freigabe bericht.pdf
 """
 
 import re
@@ -39,6 +41,7 @@ FERTIG_SEIT = "fertig-seit"
 LEBENSZEICHEN = "lebenszeichen"
 BERICHTE = "berichte"
 VORGABEN = "vorgaben"
+PRUEFBERICHTE = "pruefberichte"
 PRUEFSTAND_UNBEKANNT = "unbekannt"
 
 _AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}/[^/]+")
@@ -68,3 +71,7 @@ def pruefstand_aus(schluessel: str) -> str | None:
 
 def schluessel_vorgabe(pruefstand: str) -> str:
     return f"{VORGABEN}/{pruefstand}.json"
+
+
+def schluessel_pruefbericht(versuch_id: int, nummer: int, teil: str) -> str:
+    return f"{PRUEFBERICHTE}/{versuch_id}/{nummer}/{teil}"

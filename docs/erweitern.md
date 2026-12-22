@@ -91,6 +91,21 @@ Nie die bestehenden ändern: Kollektive, die mit verschiedenen Grenzen gezählt 
 sich nicht addieren. In `verzeichnis.py` eine neue `Klassierung` mit höherer `fassung`
 eintragen. Die Plattform bricht ab, wenn sich Grenzen ändern, ohne dass die Fassung steigt.
 
+## Den Prüfbericht ändern
+
+1. **Aussehen und Text:** `plattform/src/pruefdaten_plattform/pruefbericht/vorlagen/einzelbericht.tex.j2`.
+   `<< wert >>` setzt einen Wert ein und maskiert ihn, `<% … %>` steuert. Was sich erst mit
+   der Freigabe entscheidet, steht in `angaben.tex.j2`. Eine neue Seite beginnt mit
+   `\seite{ziel}{Name}`: Der Name wird Überschrift, Lesezeichen, Eintrag im Inhalt und
+   Seitenbezeichnung, `bericht.pdf#ziel` springt dorthin.
+2. **Neue Werte:** in `daten.py` sammeln (`Berichtsdaten`). Hängt der Inhalt damit von etwas
+   Neuem ab, gehört das auch in `Grundlage`, sonst bemerkt niemand eine Änderung daran.
+3. Was eine neue Fassung mit der letzten freigegebenen vergleicht, steht in `vergleich.py`. Es
+   liest deren abgelegte `daten.json`: Was dort neu dazukommt, fehlt in älteren Fassungen.
+4. `VORLAGE` in `setzen.py` erhöhen. Alte Berichte bleiben. Am Versuch lässt sich danach von
+   Hand eine neue Fassung erstellen, von selbst entsteht keine.
+5. `make umgebungstests` setzt Berichte mit echtem LuaLaTeX, auch mit Sonderzeichen.
+
 ## Das Schema ändern
 
 1. Modell in `datenbank/…/modelle.py` ändern.

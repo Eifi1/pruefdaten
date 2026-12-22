@@ -134,6 +134,12 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
   alles bisher Geschriebene mit dem Lebenszeichen. Die Grenzen prüft die Plattform. Ein Test
   über die Paketgrenzen stellt sicher, dass Mitlesen und Auswertung am Ende dasselbe rechnen. Stockt ein Lauf oder verletzt sein jüngster
   Lastzyklus eine Grenze, geht eine Meldung an Prüfen.
+- **Der Prüfbericht hat zwei Hälften.** Zuerst werden die Daten gesammelt, aus einem einzigen
+  Stand der Datenbank, und als JSON abgelegt. Daraus und aus einer Vorlage (Jinja2) entsteht
+  TeX, LuaLaTeX setzt das PDF. Die Freigabe setzt genau das TeX des Entwurfs noch einmal, nur
+  Name und Zeit kommen dazu: Freigegeben wird, was angesehen wurde, auch wenn die Vorlage
+  inzwischen eine andere ist. Text aus Daten wird immer maskiert, und LuaLaTeX darf keine
+  Befehle ausführen.
 - **Der Rückweg kommt als Bericht.** Was der Übergabedienst abgeholt, gelöscht oder wieder
   vorgefunden hat, legt er nach dem Durchlauf als Bericht unter `berichte/` ab. Bis das
   gelingt, steht es in seinem Journal. Der Speicher meldet den Bericht an den Eingang, der
