@@ -1,7 +1,7 @@
 """Sicherung der Datenbank und Probe der Wiederherstellung, für Entwicklung und Umgebung.
 
-  uv run python infra/sicherung.py sichern   Sicherung nach daten/sicherung schreiben
-  uv run python infra/sicherung.py proben    jüngste Sicherung in eine leere Datenbank
+  uv run python -m infra.sicherung sichern   Sicherung nach daten/sicherung schreiben
+  uv run python -m infra.sicherung proben    jüngste Sicherung in eine leere Datenbank
                                              einspielen und prüfen, dann wieder entfernen
 
 Eine Sicherung, die nie eingespielt wurde, ist eine Hoffnung. Die Probe spielt sie ein und
@@ -22,6 +22,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from infra.testdatenbank import entferne_datenbank
 from sqlalchemy import URL, Connection, create_engine, make_url, text
 
 from pruefdaten_datenbank.modelle import BUCH, KENNWERTE
@@ -130,7 +131,7 @@ def probe(datei: Path) -> dict[str, int]:
         return zahlen
     finally:
         with verwaltung.connect() as verbindung:
-            verbindung.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
+            entferne_datenbank(verbindung, name)
         verwaltung.dispose()
 
 

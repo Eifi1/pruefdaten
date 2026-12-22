@@ -75,10 +75,10 @@ migrieren: einrichten
 
 # Datenbank sichern, und die jüngste Sicherung zur Probe in eine leere Datenbank einspielen
 sicherung: einrichten
-	uv run python infra/sicherung.py sichern
+	uv run python -m infra.sicherung sichern
 
 wiederherstellung-probe: einrichten
-	uv run python infra/sicherung.py proben
+	uv run python -m infra.sicherung proben
 
 # Migrationen hin und zurück, Bedingungen der Buchführung, Sichten. Braucht die laufende
 # Entwicklung oder Umgebung.
