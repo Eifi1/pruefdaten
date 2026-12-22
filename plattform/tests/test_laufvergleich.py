@@ -26,8 +26,10 @@ from pruefdaten_plattform.pruefbericht.laufvergleich import (
     diagramme,
     erstelle_vergleich,
     hinweise,
+    inhalt_des_vergleichs,
     kennwerte,
     kopfdaten,
+    seit_der_letzten,
 )
 
 
@@ -220,3 +222,29 @@ def test_unpassende_auswahl(auswahl: list[int]) -> None:
 
     with pytest.raises(ValueError, match=r"Läufe|Lauf"):
         erstelle_vergleich(keine_datenbank, auswahl, "Paul")  # type: ignore[arg-type]
+
+
+def test_eine_neue_fassung_nennt_jeden_geaenderten_wert_mit_seinem_lauf() -> None:
+    alt = inhalt_des_vergleichs([KURZ, LANG])
+    neu = inhalt_des_vergleichs([KURZ, lauf("P1-V002", {1: 24_000.0, 2: 21_000.0, 3: 12_000.0})])
+
+    gleich = seit_der_letzten(alt, alt, 1, "2026-12-22T08:00:00+00:00", "Frieda")
+    anders = seit_der_letzten(alt, neu, 1, "2026-12-22T08:00:00+00:00", "Frieda")
+
+    assert (gleich.werte_gleich, gleich.werte, gleich.angaben) == (True, [], [])
+    assert not anders.werte_gleich
+    assert {w.lauf for w in anders.werte} == {"P1-V002"}
+    steifigkeit = next(w for w in anders.werte if w.was == "Steifigkeit (Lastzyklus 2)")
+    assert (steifigkeit.vorher, steifigkeit.jetzt) == ("21’600 N/mm", "21’000 N/mm")
+
+
+def test_faellt_eine_zeile_weg_steht_auch_das_unter_den_aenderungen() -> None:
+    """Fehlt ein gemeinsamer Lastzyklus, heisst die Zeile anders: alte und neue erscheinen."""
+    alt = inhalt_des_vergleichs([KURZ, LANG])
+    neu = inhalt_des_vergleichs([lauf("P1-V001", {1: 24_000.0}), LANG])
+
+    werte = seit_der_letzten(alt, neu, 1, "2026-12-22T08:00:00+00:00", "Frieda").werte
+
+    je_zeile = {(w.was, w.lauf): (w.vorher, w.jetzt) for w in werte}
+    assert je_zeile["Steifigkeit (Lastzyklus 2)", "P1-V002"] == ("21’600 N/mm", "–")
+    assert je_zeile["Steifigkeit (Lastzyklus 1)", "P1-V002"] == ("–", "24’000 N/mm")

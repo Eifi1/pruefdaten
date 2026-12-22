@@ -18,13 +18,7 @@
 \ihead{\ifnum\value{page}>1 Prüfbericht << s.versuch >>, Fassung \Fassung\fi}
 \ohead{\ifnum\value{page}>1 \ifFreigegeben freigegeben am \FreigegebenAm\else\textbf{Entwurf, nicht freigegeben}\fi\fi}
 \cfoot{\ifnum\value{page}>2 \hyperlink{ergebnis}{Zum Inhalt}\fi}
-\ifFreigegeben\else
-  \DeclareNewLayer[background,page,contents={%
-    \begin{tikzpicture}[remember picture,overlay]
-      \node[rotate=35,scale=11,text=gitter!55] at (current page.center) {\bfseries ENTWURF};
-    \end{tikzpicture}}]{entwurf}
-  \AddLayersAtBeginOfPageStyle{scrheadings}{entwurf}
-\fi
+<% include "entwurf.tex.j2" %>
 
 \begin{document}
 \neueseite{deckblatt}{Deckblatt}

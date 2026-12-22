@@ -9,7 +9,7 @@ import {
   type AppShellNavItem,
 } from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Calculator, Files, Gauge, LineChart, ListTree, LogOut, ShieldAlert } from "lucide-react";
+import { Activity, Calculator, Files, Gauge, GitCompareArrows, LineChart, ListTree, LogOut, ShieldAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 
@@ -33,6 +33,8 @@ const Quelltext = lazy(() => import("./seiten/Quelltext").then((m) => ({ default
 const Pruefstaende = lazy(() => import("./seiten/Pruefstaende").then((m) => ({ default: m.Pruefstaende })));
 const Regeln = lazy(() => import("./seiten/Regeln").then((m) => ({ default: m.Regeln })));
 const Versuch = lazy(() => import("./seiten/Versuch").then((m) => ({ default: m.Versuch })));
+const Vergleich = lazy(() => import("./seiten/Vergleich").then((m) => ({ default: m.Vergleich })));
+const Vergleiche = lazy(() => import("./seiten/Vergleiche").then((m) => ({ default: m.Vergleiche })));
 const Versuche = lazy(() => import("./seiten/Versuche").then((m) => ({ default: m.Versuche })));
 
 function Zeichen() {
@@ -70,6 +72,7 @@ function Rahmen() {
     { to: "/dateien", label: "Dateien", icon: Files },
     { to: "/quarantaene", label: "Quarantäne", icon: ShieldAlert, count: offen || null },
     { to: "/versuche", label: "Versuche", icon: LineChart },
+    { to: "/vergleiche", label: "Vergleiche", icon: GitCompareArrows },
     { to: "/rechenvorschriften", label: "Rechenvorschriften", icon: Calculator },
     { to: "/regeln", label: "Regeln", icon: ListTree },
     // Nur in der Entwicklung gibt es simulierte Prüfstände
@@ -109,6 +112,8 @@ function Rahmen() {
           <Route path="quarantaene" element={<Quarantaene />} />
           <Route path="versuche" element={<Versuche />} />
           <Route path="versuche/:versuchId" element={<Versuch />} />
+          <Route path="vergleiche" element={<Vergleiche />} />
+          <Route path="vergleiche/:vergleichId" element={<Vergleich />} />
           <Route path="rechenvorschriften" element={<Rechenvorschriften />} />
           <Route path="rechenvorschriften/:version" element={<Quelltext />} />
           <Route path="regeln" element={<Regeln />} />

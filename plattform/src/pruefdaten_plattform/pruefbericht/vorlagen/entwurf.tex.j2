@@ -1,0 +1,8 @@
+<# Das Wort ENTWURF hinter jeder Seite, bis zur Freigabe. Beide Berichte binden es ein. #>
+\ifFreigegeben\else
+  \DeclareNewLayer[background,page,contents={%
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[rotate=35,scale=11,text=gitter!55] at (current page.center) {\bfseries ENTWURF};
+    \end{tikzpicture}}]{entwurf}
+  \AddLayersAtBeginOfPageStyle{scrheadings}{entwurf}
+\fi

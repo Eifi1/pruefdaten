@@ -164,7 +164,7 @@ export function Versuch() {
             ) : null}
             <StammdatenKarte key={`${v.auftrag}/${v.projekt}/${v.pruefling}/${v.lastzyklen_geplant}`} v={v} />
             {lauf ? <ProfillaufKarte lauf={lauf} jetzt={new Date(profile.dataUpdatedAt)} /> : null}
-            <PruefberichteKarte versuchId={v.id} versuch={v.name} />
+            <PruefberichteKarte reihe={{ art: "versuche", id: v.id, name: v.name }} />
             <Card>
               <CardHeader>
                 <CardTitle as="h2">Verlauf über den Dauerlauf</CardTitle>

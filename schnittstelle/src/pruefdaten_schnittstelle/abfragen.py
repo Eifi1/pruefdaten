@@ -29,8 +29,10 @@ from pruefdaten_datenbank.modelle import (
     Pruefstand,
     Regel,
     Untersuchung,
+    Vergleich,
     Versuch,
     VersuchAenderung,
+    Weitergabe,
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_fachlogik import VERSION
@@ -52,8 +54,17 @@ from pruefdaten_plattform import (
     schluessel_entscheid,
 )
 from pruefdaten_plattform.einheiten import UMRECHNUNG
+from pruefdaten_plattform.pruefbericht.ablage import (
+    Reihe,
+    laeufe_des_vergleichs,
+    lage_des_vergleichs,
+    reihe_von,
+)
 from pruefdaten_plattform.pruefbericht.daten import bereiche, grundlagen
+from pruefdaten_plattform.pruefbericht.laufvergleich import VORLAGE as VORLAGE_VERGLEICH
+from pruefdaten_plattform.pruefbericht.laufvergleich import kennung, stand_des_pruefberichts
 from pruefdaten_plattform.pruefbericht.setzen import VORLAGE
+from pruefdaten_plattform.pruefbericht.weitergabe import ausstehende
 from pruefdaten_plattform.regelpflege import ohne_zuordnung
 from pruefdaten_plattform.regelwerk import ausnahme_aus, programm_aus
 from pruefdaten_plattform.speicher import Speicher
@@ -676,30 +687,54 @@ def verlauf(sitzung: Session, versuch_id: int) -> m.Verlauf | None:
 # --- Prüfberichte ------------------------------------------------------------------------
 
 
-def pruefberichte(sitzung: Session, versuch_id: int) -> m.Pruefberichte | None:
-    """Alle Fassungen des Prüfberichts zu einem Versuch, und ob eine neue etwas brächte."""
-    grundlage = grundlagen(sitzung, versuch_id).get(versuch_id)
-    if grundlage is None:
-        return None
-    heute = grundlage.pruefsumme
-    eintraege = sitzung.scalars(
-        select(Pruefbericht)
-        .where(Pruefbericht.versuch_id == versuch_id)
-        .order_by(Pruefbericht.nummer.desc())
+Berichtsstand = Literal["entwurf", "freigegeben", "ueberholt"]
+
+
+def _stand(b: Pruefbericht, juengste: Pruefbericht, heute: str) -> Berichtsstand:
+    if b.freigegeben_am is not None:
+        return "freigegeben"
+    return "entwurf" if b is juengste and b.grundlage == heute else "ueberholt"
+
+
+def _fassungen_der_reihe(sitzung: Session, reihe: Reihe) -> Sequence[Pruefbericht]:
+    return sitzung.scalars(
+        select(Pruefbericht).where(reihe.gehoert_dazu).order_by(Pruefbericht.nummer.desc())
     ).all()
 
-    def stand(b: Pruefbericht) -> Literal["entwurf", "freigegeben", "ueberholt"]:
-        if b.freigegeben_am is not None:
-            return "freigegeben"
-        return "entwurf" if b is eintraege[0] and b.grundlage == heute else "ueberholt"
 
-    juengster = eintraege[0] if eintraege else None
+def pruefberichte(sitzung: Session, reihe: Reihe) -> m.Pruefberichte | None:
+    """Alle Fassungen einer Reihe, und ob eine neue etwas brächte."""
+    if reihe.art == "versuch":
+        grundlage = grundlagen(sitzung, reihe.id).get(reihe.id)
+        if grundlage is None:
+            return None
+        heute, fertig, vorlage = grundlage.pruefsumme, grundlage.fertig, VORLAGE
+        fehlend = bereiche(grundlage.fehlend)
+        hindernis = None if grundlage.nummern else "Es gibt noch keine freigegebenen Kennwerte"
+    else:
+        laeufe = laeufe_des_vergleichs(sitzung, reihe.id)
+        if not laeufe:
+            return None
+        lage = lage_des_vergleichs(sitzung, laeufe)
+        heute, fertig, vorlage = lage.grundlage, lage.fertig, VORLAGE_VERGLEICH
+        fehlend, hindernis = "", lage.hindernis
+    eintraege = _fassungen_der_reihe(sitzung, reihe)
+    weitergaben: dict[int, list[m.WeitergabeAus]] = {b.id: [] for b in eintraege}
+    for w in sitzung.scalars(
+        select(Weitergabe)
+        .where(Weitergabe.pruefbericht_id.in_(weitergaben))
+        .order_by(Weitergabe.am, Weitergabe.id)
+    ):
+        weitergaben[w.pruefbericht_id].append(
+            m.WeitergabeAus.model_validate(w, from_attributes=True)
+        )
+    juengste = eintraege[0] if eintraege else None
     return m.Pruefberichte(
         berichte=[
             m.PruefberichtAus(
                 id=b.id,
                 nummer=b.nummer,
-                stand=stand(b),
+                stand=_stand(b, eintraege[0], heute),
                 aktuell=b.grundlage == heute,
                 vorlage=b.vorlage,
                 erstellt_am=b.erstellt_am,
@@ -708,29 +743,77 @@ def pruefberichte(sitzung: Session, versuch_id: int) -> m.Pruefberichte | None:
                 freigegeben_von=b.freigegeben_von,
                 bemerkung=b.bemerkung,
                 sha256=b.sha256,
+                weitergaben=weitergaben[b.id],
             )
             for b in eintraege
         ],
-        moeglich=bool(grundlage.nummern),
-        neu_sinnvoll=juengster is None
-        or (juengster.grundlage, juengster.vorlage) != (heute, VORLAGE),
-        fertig=grundlage.fertig,
-        fehlend=bereiche(grundlage.fehlend),
+        hindernis=hindernis,
+        neu_sinnvoll=juengste is None or (juengste.grundlage, juengste.vorlage) != (heute, vorlage),
+        fertig=fertig,
+        fehlend=fehlend,
+        ausstehend=[
+            m.AusstehendAus(empfaenger=a.empfaenger, hat=a.hat, gilt=a.gilt.nummer)
+            for a in ausstehende(sitzung)
+            if reihe_von(a.gilt) == reihe
+        ],
     )
 
 
 def pruefbericht(sitzung: Session, bericht_id: int) -> tuple[Pruefbericht, str] | None:
-    """Der Eintrag und der Name des Versuchs."""
-    zeile = sitzung.execute(
-        select(Pruefbericht, Versuch.name)
-        .join(Versuch, Versuch.id == Pruefbericht.versuch_id)
-        .where(Pruefbericht.id == bericht_id)
-    ).one_or_none()
-    return (zeile[0], zeile[1]) if zeile else None
+    """Der Eintrag und wie sein PDF heisst, ohne Fassung und Endung."""
+    bericht = sitzung.get(Pruefbericht, bericht_id)
+    if bericht is None:
+        return None
+    if bericht.versuch_id is not None:
+        return bericht, f"pruefbericht-{sitzung.get_one(Versuch, bericht.versuch_id).name}"
+    nummer = sitzung.get_one(Vergleich, bericht.vergleich_id).nummer
+    return bericht, f"vergleichsbericht-{kennung(nummer)}"
+
+
+def _laeufe(sitzung: Session, versuch_ids: Sequence[int]) -> list[m.VergleichslaufAus]:
+    laeufe = []
+    for versuch_id in versuch_ids:
+        g = grundlagen(sitzung, versuch_id)[versuch_id]
+        stand = stand_des_pruefberichts(sitzung, versuch_id, g.pruefsumme)
+        laeufe.append(
+            m.VergleichslaufAus(
+                versuch_id=versuch_id,
+                name=str(g.stammdaten["versuch"]),
+                pruefstand=str(g.stammdaten["pruefstand"]),
+                pruefbericht=stand.text,
+                freigegeben=stand.freigegeben,
+            )
+        )
+    return laeufe
+
+
+def vergleiche(sitzung: Session, vergleich_id: int | None = None) -> list[m.VergleichAus]:
+    """Die abgelegten Vergleiche, der jüngste zuerst."""
+    abfrage = select(Vergleich).order_by(Vergleich.nummer.desc())
+    if vergleich_id is not None:
+        abfrage = abfrage.where(Vergleich.id == vergleich_id)
+    ergebnis = []
+    for v in sitzung.scalars(abfrage):
+        versuch_ids = laeufe_des_vergleichs(sitzung, v.id)
+        heute = lage_des_vergleichs(sitzung, versuch_ids).grundlage
+        juengste = _fassungen_der_reihe(sitzung, Reihe("vergleich", v.id))[0]
+        ergebnis.append(
+            m.VergleichAus(
+                id=v.id,
+                kennung=kennung(v.nummer),
+                laeufe=_laeufe(sitzung, versuch_ids),
+                angelegt_am=v.angelegt_am,
+                angelegt_von=v.angelegt_von,
+                fassung=juengste.nummer,
+                stand=_stand(juengste, juengste, heute),
+                aktuell=juengste.grundlage == heute,
+            )
+        )
+    return ergebnis
 
 
 def _offene_entwuerfe(sitzung: Session) -> list[tuple[Pruefbericht, str]]:
-    """Jüngste Fassungen, die noch niemand freigegeben hat."""
+    """Jüngste Fassungen zu Dauerläufen, die noch niemand freigegeben hat."""
     juengste = (
         select(func.max(Pruefbericht.nummer))
         .where(Pruefbericht.versuch_id == Versuch.id)
@@ -747,6 +830,69 @@ def _offene_entwuerfe(sitzung: Session) -> list[tuple[Pruefbericht, str]]:
             .limit(50)
         )
     ]
+
+
+def _meldungen_zu_berichten(sitzung: Session) -> list[m.Meldung]:
+    """Was freizugeben ist, und welchem Kunden eine neue Fassung fehlt."""
+    meldungen = [
+        m.Meldung(
+            art="pruefbericht",
+            zustaendig="fachverantwortung",
+            text=f"{versuch}: Prüfbericht, Fassung {b.nummer} wartet auf die Freigabe",
+            verweis=f"/versuche/{b.versuch_id}",
+            seit=b.erstellt_am,
+        )
+        for b, versuch in _offene_entwuerfe(sitzung)
+    ]
+    for v in sitzung.scalars(select(Vergleich).order_by(Vergleich.nummer.desc())):
+        lage = lage_des_vergleichs(sitzung, laeufe_des_vergleichs(sitzung, v.id))
+        fassungen = _fassungen_der_reihe(sitzung, Reihe("vergleich", v.id))
+        juengste, name = fassungen[0], kennung(v.nummer)
+        if juengste.freigegeben_am is None and juengste.grundlage == lage.grundlage:
+            meldungen.append(
+                m.Meldung(
+                    art="vergleichsbericht",
+                    zustaendig="fachverantwortung",
+                    text=f"{name}: Vergleichsbericht, Fassung {juengste.nummer} wartet auf die "
+                    "Freigabe",
+                    verweis=f"/vergleiche/{v.id}",
+                    seit=juengste.erstellt_am,
+                )
+            )
+        # Eine neue Fassung entsteht hier nie von selbst. Gemeldet wird das erst, wenn sie
+        # sich erstellen lässt und jemand auf sie wartet
+        elif juengste.grundlage != lage.grundlage and lage.fertig and lage.hindernis is None:
+            wartet = sitzung.scalar(
+                select(func.count())
+                .select_from(Weitergabe)
+                .where(Weitergabe.pruefbericht_id.in_([b.id for b in fassungen]))
+            )
+            if wartet:
+                meldungen.append(
+                    m.Meldung(
+                        art="vergleich_ueberholt",
+                        zustaendig="pruefen",
+                        text=f"{name} ging an Kunden und ist überholt, eine neue Fassung fehlt",
+                        verweis=f"/vergleiche/{v.id}",
+                        seit=None,
+                    )
+                )
+    for a in ausstehende(sitzung):
+        _, name = pruefbericht(sitzung, a.gilt.id) or (None, "")
+        hat = f"hat Fassung {a.hat}" if a.hat else "hat keine Fassung"
+        meldungen.append(
+            m.Meldung(
+                art="weitergabe",
+                zustaendig="pruefen",
+                text=f"{name.partition('-')[2]}: {a.empfaenger} {hat}, gültig ist "
+                f"Fassung {a.gilt.nummer}",
+                verweis=f"/versuche/{a.gilt.versuch_id}"
+                if a.gilt.versuch_id
+                else f"/vergleiche/{a.gilt.vergleich_id}",
+                seit=a.gilt.freigegeben_am,
+            )
+        )
+    return meldungen
 
 
 # --- Rechenvorschriften ------------------------------------------------------------------
@@ -914,7 +1060,6 @@ def _meldungen(
     s: m.Stand,
     quarantaene: list[Datei],
     erste_datei: datetime | None,
-    entwuerfe: Sequence[tuple[Pruefbericht, str]],
 ) -> list[m.Meldung]:
     """Wo jemand hinsehen muss, und wer. Fachliches geht an pruefen, Technisches an verwaltung."""
     meldungen = [
@@ -1042,16 +1187,6 @@ def _meldungen(
                 seit=None,
             )
         )
-    meldungen += [
-        m.Meldung(
-            art="pruefbericht",
-            zustaendig="fachverantwortung",
-            text=f"{versuch}: Prüfbericht, Fassung {b.nummer} wartet auf die Freigabe",
-            verweis=f"/versuche/{b.versuch_id}",
-            seit=b.erstellt_am,
-        )
-        for b, versuch in entwuerfe
-    ]
     return meldungen
 
 
@@ -1189,7 +1324,8 @@ def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
         )
     )
     erste_datei = sitzung.scalars(select(func.min(Datei.eingegangen_am))).one()
-    ergebnis.meldungen = _meldungen(ergebnis, quarantaene, erste_datei, _offene_entwuerfe(sitzung))
+    ergebnis.meldungen = _meldungen(ergebnis, quarantaene, erste_datei)
+    ergebnis.meldungen += _meldungen_zu_berichten(sitzung)
     return ergebnis
 
 

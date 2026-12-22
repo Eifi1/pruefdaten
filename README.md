@@ -285,6 +285,17 @@ verglichen, den alle haben. Seite 2 sagt, was gegen den Vergleich spricht, etwa 
 Rechenvorschriften. Das ist ein Arbeitsmittel: Es entsteht bei jedem Abruf neu, wird nicht
 abgelegt und trägt auf jeder Seite «Auswertung, nicht freigegeben».
 
+**Vergleichsbericht.** Geht ein Vergleich an einen Kunden, legt man ihn als Bericht ab. Er
+bekommt eine Kennung (VB-0001), und für ihn gilt dasselbe wie für den Prüfbericht: nummerierte
+Fassungen, Entwurf und Freigabe mit Namen, eine freigegebene Fassung ändert sich nie. Ablegen
+und freigeben geht nur, wenn zu jedem Lauf der heutige Prüfbericht freigegeben ist. Eine neue
+Fassung entsteht nur von Hand und nennt, was seit der letzten freigegebenen anders ist.
+
+**Weitergabe.** Zu jeder freigegebenen Fassung lässt sich eintragen, welcher Kunde sie wann
+bekommen hat. Verschickt wird hier nichts. Ist später eine neue Fassung freigegeben, steht auf
+«Stand», welcher Kunde noch die alte hat. Braucht er die neue nicht, ist auch das ein Eintrag,
+mit Begründung. Einträge lassen sich nicht löschen.
+
 ```bash
 alias plattform="uv run --env-file infra/lokal.env plattform"
 plattform stand                          # Dateien je Status, Versionen der Rechenvorschrift
@@ -371,8 +382,8 @@ Beschreibung steht unter http://localhost:9020/docs.
 | Rolle | Darf |
 |-------|------|
 | lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
-| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen |
-| fachverantwortung | Rechenvorschriften und Prüfberichte freigeben |
+| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen, Vergleiche als Bericht ablegen, Weitergaben eintragen |
+| fachverantwortung | Rechenvorschriften, Prüfberichte und Vergleichsberichte freigeben, Weitergaben eintragen |
 | verwaltung | den Abgleich sofort auslösen |
 
 | Weg | Liefert |
@@ -388,6 +399,9 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/versuche/{id}/pruefberichte`, `POST` ebenda | Fassungen des Prüfberichts, neue Fassung erstellen |
 | `GET /api/pruefberichte/{id}/pdf`, `POST …/freigabe` | PDF herunterladen, freigeben |
 | `GET /api/vergleich/pdf?versuch_id=1&versuch_id=2` | zwei bis sechs Läufe im Vergleich als PDF, der erste ist der Bezug |
+| `GET /api/vergleiche`, `POST` ebenda | abgelegte Vergleiche, einen neuen ablegen |
+| `GET /api/vergleiche/{id}/pruefberichte`, `POST` ebenda | Fassungen des Vergleichsberichts, neue Fassung erstellen. PDF und Freigabe wie beim Prüfbericht |
+| `POST /api/pruefberichte/{id}/weitergaben`, `GET /api/kunden` | eintragen, wer eine Fassung bekommen hat, bisherige Kunden |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
 | `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
 | `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
@@ -417,7 +431,9 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Datei, Reiter Fassungen und Verlauf | jede Fassung mit Prüfsumme, Quittung und Originaldatei, jedes Ereignis mit Zeit, Grund und Auslöser | Nachlieferung, Löschvermerk, Quittung |
 | Quarantäne | Dateien mit Grund, getrennt nach Quarantäne und technischem Fehler, mit «Erneut verarbeiten» | Klassifizieren, Wiederholung |
 | Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
-| Versuche, Läufe ankreuzen | Vergleich als PDF: Kopfdaten, Kennwerte mit Abweichung vom Bezug, alle Läufe je Diagramm | Vergleichbarkeit zwischen Dauerläufen |
+| Versuche, Läufe ankreuzen | Vergleich als PDF: Kopfdaten, Kennwerte mit Abweichung vom Bezug, alle Läufe je Diagramm. Oder «Als Bericht ablegen» | Vergleichbarkeit zwischen Dauerläufen |
+| Vergleiche | abgelegte Vergleiche mit Fassungen, Freigabe, und ob jeder Lauf einen freigegebenen Prüfbericht hat | Vergleichsbericht |
+| Versuch und Vergleich, Weitergabe an Kunden | wer welche Fassung bekommen hat und wem die neue fehlt | Weitergabe |
 | Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
 | Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
 

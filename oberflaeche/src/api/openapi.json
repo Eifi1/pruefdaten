@@ -198,6 +198,37 @@
     "title": "AusnahmeInhalt",
     "type": "object"
    },
+   "AusstehendAus": {
+    "description": "Ein Kunde, der noch mit einer älteren Fassung arbeitet.",
+    "properties": {
+     "empfaenger": {
+      "title": "Empfaenger",
+      "type": "string"
+     },
+     "gilt": {
+      "title": "Gilt",
+      "type": "integer"
+     },
+     "hat": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hat"
+     }
+    },
+    "required": [
+     "empfaenger",
+     "hat",
+     "gilt"
+    ],
+    "title": "AusstehendAus",
+    "type": "object"
+   },
    "Dateidetail": {
     "properties": {
      "eingegangen_am": {
@@ -2165,7 +2196,7 @@
     "type": "object"
    },
    "PruefberichtAus": {
-    "description": "Eine Fassung des Prüfberichts zu einem Dauerlauf.\n\nstand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),\nfreigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).",
+    "description": "Eine Fassung des Berichts zu einem Dauerlauf oder zu einem Vergleich.\n\nstand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),\nfreigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).",
     "properties": {
      "aktuell": {
       "title": "Aktuell",
@@ -2245,6 +2276,13 @@
      "vorlage": {
       "title": "Vorlage",
       "type": "string"
+     },
+     "weitergaben": {
+      "items": {
+       "$ref": "#/components/schemas/WeitergabeAus"
+      },
+      "title": "Weitergaben",
+      "type": "array"
      }
     },
     "required": [
@@ -2258,7 +2296,8 @@
      "freigegeben_am",
      "freigegeben_von",
      "bemerkung",
-     "sha256"
+     "sha256",
+     "weitergaben"
     ],
     "title": "PruefberichtAus",
     "type": "object"
@@ -2283,6 +2322,13 @@
    },
    "Pruefberichte": {
     "properties": {
+     "ausstehend": {
+      "items": {
+       "$ref": "#/components/schemas/AusstehendAus"
+      },
+      "title": "Ausstehend",
+      "type": "array"
+     },
      "berichte": {
       "items": {
        "$ref": "#/components/schemas/PruefberichtAus"
@@ -2298,9 +2344,16 @@
       "title": "Fertig",
       "type": "boolean"
      },
-     "moeglich": {
-      "title": "Moeglich",
-      "type": "boolean"
+     "hindernis": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hindernis"
      },
      "neu_sinnvoll": {
       "title": "Neu Sinnvoll",
@@ -2309,10 +2362,11 @@
     },
     "required": [
      "berichte",
-     "moeglich",
+     "hindernis",
      "neu_sinnvoll",
      "fertig",
-     "fehlend"
+     "fehlend",
+     "ausstehend"
     ],
     "title": "Pruefberichte",
     "type": "object"
@@ -3446,6 +3500,131 @@
     "title": "ValidationError",
     "type": "object"
    },
+   "VergleichAbgelegt": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "neu": {
+      "title": "Neu",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "neu"
+    ],
+    "title": "VergleichAbgelegt",
+    "type": "object"
+   },
+   "VergleichAus": {
+    "description": "Ein abgelegter Vergleich mit seiner jüngsten Fassung.",
+    "properties": {
+     "aktuell": {
+      "title": "Aktuell",
+      "type": "boolean"
+     },
+     "angelegt_am": {
+      "format": "date-time",
+      "title": "Angelegt Am",
+      "type": "string"
+     },
+     "angelegt_von": {
+      "title": "Angelegt Von",
+      "type": "string"
+     },
+     "fassung": {
+      "title": "Fassung",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kennung": {
+      "title": "Kennung",
+      "type": "string"
+     },
+     "laeufe": {
+      "items": {
+       "$ref": "#/components/schemas/VergleichslaufAus"
+      },
+      "title": "Laeufe",
+      "type": "array"
+     },
+     "stand": {
+      "enum": [
+       "entwurf",
+       "freigegeben",
+       "ueberholt"
+      ],
+      "title": "Stand",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kennung",
+     "laeufe",
+     "angelegt_am",
+     "angelegt_von",
+     "fassung",
+     "stand",
+     "aktuell"
+    ],
+    "title": "VergleichAus",
+    "type": "object"
+   },
+   "VergleichEin": {
+    "properties": {
+     "versuch_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Versuch Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "versuch_ids"
+    ],
+    "title": "VergleichEin",
+    "type": "object"
+   },
+   "VergleichslaufAus": {
+    "properties": {
+     "freigegeben": {
+      "title": "Freigegeben",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pruefbericht": {
+      "title": "Pruefbericht",
+      "type": "string"
+     },
+     "pruefstand": {
+      "title": "Pruefstand",
+      "type": "string"
+     },
+     "versuch_id": {
+      "title": "Versuch Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "versuch_id",
+     "name",
+     "pruefstand",
+     "pruefbericht",
+     "freigegeben"
+    ],
+    "title": "VergleichslaufAus",
+    "type": "object"
+   },
    "Verlauf": {
     "properties": {
      "groessen": {
@@ -4012,6 +4191,111 @@
      "aufbewahrung_tage"
     ],
     "title": "Weg",
+    "type": "object"
+   },
+   "WeitergabeAus": {
+    "description": "Eine Fassung ging an einen Kunden, oder er braucht sie nicht (dann sagt bemerkung warum).",
+    "properties": {
+     "am": {
+      "format": "date",
+      "title": "Am",
+      "type": "string"
+     },
+     "art": {
+      "enum": [
+       "weitergegeben",
+       "nicht_noetig"
+      ],
+      "title": "Art",
+      "type": "string"
+     },
+     "bemerkung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "empfaenger": {
+      "title": "Empfaenger",
+      "type": "string"
+     },
+     "erfasst_am": {
+      "format": "date-time",
+      "title": "Erfasst Am",
+      "type": "string"
+     },
+     "erfasst_von": {
+      "title": "Erfasst Von",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "empfaenger",
+     "art",
+     "am",
+     "bemerkung",
+     "erfasst_am",
+     "erfasst_von"
+    ],
+    "title": "WeitergabeAus",
+    "type": "object"
+   },
+   "WeitergabeEin": {
+    "properties": {
+     "am": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Am"
+     },
+     "art": {
+      "default": "weitergegeben",
+      "enum": [
+       "weitergegeben",
+       "nicht_noetig"
+      ],
+      "title": "Art",
+      "type": "string"
+     },
+     "bemerkung": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bemerkung"
+     },
+     "empfaenger": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Empfaenger",
+      "type": "string"
+     }
+    },
+    "required": [
+     "empfaenger"
+    ],
+    "title": "WeitergabeEin",
     "type": "object"
    },
    "Zelle": {
@@ -4820,6 +5104,37 @@
     ]
    }
   },
+  "/api/kunden": {
+   "get": {
+    "description": "Wer schon einmal einen Bericht bekommen hat, als Vorschlag beim Eintragen.",
+    "operationId": "kunden_api_kunden_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Kunden Api Kunden Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Kunden",
+    "tags": [
+     "Prüfberichte"
+    ]
+   }
+  },
   "/api/liegen-geblieben/entscheid": {
    "post": {
     "description": "Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.\n\nDer Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten\nDurchlauf aus: als abgebrochen übergeben oder lokal löschen.",
@@ -4958,7 +5273,7 @@
   },
   "/api/pruefberichte/{bericht_id}/pdf": {
    "get": {
-    "description": "Der freigegebene Bericht, sonst der Entwurf.",
+    "description": "Der freigegebene Bericht, sonst der Entwurf. Zu einem Lauf oder zu einem Vergleich.",
     "operationId": "pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get",
     "parameters": [
      {
@@ -4997,6 +5312,64 @@
      }
     ],
     "summary": "Pruefbericht Pdf",
+    "tags": [
+     "Prüfberichte"
+    ]
+   }
+  },
+  "/api/pruefberichte/{bericht_id}/weitergaben": {
+   "post": {
+    "description": "Hält fest, dass ein Kunde diese Fassung bekommen hat oder nicht braucht.\n\nRolle: pruefen oder fachverantwortung. Verschickt wird hier nichts.",
+    "operationId": "weitergabe_festhalten_api_pruefberichte__bericht_id__weitergaben_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "bericht_id",
+      "required": true,
+      "schema": {
+       "title": "Bericht Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WeitergabeEin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Weitergabe Festhalten",
     "tags": [
      "Prüfberichte"
     ]
@@ -5587,7 +5960,224 @@
     ],
     "summary": "Vergleich Pdf",
     "tags": [
-     "Prüfberichte"
+     "Vergleiche"
+    ]
+   }
+  },
+  "/api/vergleiche": {
+   "get": {
+    "description": "Die als Bericht abgelegten Vergleiche, der jüngste zuerst.",
+    "operationId": "vergleiche_api_vergleiche_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/VergleichAus"
+         },
+         "title": "Response Vergleiche Api Vergleiche Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleiche",
+    "tags": [
+     "Vergleiche"
+    ]
+   },
+   "post": {
+    "description": "Legt einen Vergleich als Bericht ab, als Entwurf. Rolle: pruefen.\n\nZu jedem Lauf muss der heutige Prüfbericht freigegeben sein. Gibt es den Vergleich\nschon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.",
+    "operationId": "vergleich_ablegen_api_vergleiche_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VergleichEin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VergleichAbgelegt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleich Ablegen",
+    "tags": [
+     "Vergleiche"
+    ]
+   }
+  },
+  "/api/vergleiche/{vergleich_id}": {
+   "get": {
+    "operationId": "vergleich_api_vergleiche__vergleich_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vergleich_id",
+      "required": true,
+      "schema": {
+       "title": "Vergleich Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VergleichAus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleich",
+    "tags": [
+     "Vergleiche"
+    ]
+   }
+  },
+  "/api/vergleiche/{vergleich_id}/pruefberichte": {
+   "get": {
+    "description": "Alle Fassungen des Vergleichsberichts, die jüngste zuerst.",
+    "operationId": "vergleichsberichte_api_vergleiche__vergleich_id__pruefberichte_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vergleich_id",
+      "required": true,
+      "schema": {
+       "title": "Vergleich Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleichsberichte",
+    "tags": [
+     "Vergleiche"
+    ]
+   },
+   "post": {
+    "description": "Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie.",
+    "operationId": "vergleichsbericht_erstellen_api_vergleiche__vergleich_id__pruefberichte_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vergleich_id",
+      "required": true,
+      "schema": {
+       "title": "Vergleich Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pruefberichte"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Vergleichsbericht Erstellen",
+    "tags": [
+     "Vergleiche"
     ]
    }
   },

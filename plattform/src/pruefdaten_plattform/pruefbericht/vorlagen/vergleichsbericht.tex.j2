@@ -2,6 +2,8 @@
   Vergleich mehrerer Dauerläufe, gleich aufgebaut wie der Einzelbericht: Deckblatt,
   Vergleichbarkeit mit Inhalt, Kennwerte, dann je Seite ein Diagramm mit allen Läufen.
   Jeder Lauf hat überall dieselbe Farbe und dasselbe Zeichen, der erste ist der Bezug.
+  Auf Abruf ist es eine Auswertung, abgelegt ein Bericht mit Kennung, Fassung und Freigabe.
+  Das entscheidet angaben.tex, damit Entwurf und Freigabe sonst gleich bleiben.
   Nach einer sichtbaren Änderung VORLAGE in laufvergleich.py erhöhen.
 #>
 <% set anzahl = d.laeufe | length %>
@@ -9,13 +11,20 @@
 <% include "praeambel.tex.j2" %>
 
 \hypersetup{
-  pdftitle={Vergleich <% for l in d.laeufe %><< l >><% if not loop.last %>, <% endif %><% endfor %>},
-  pdfauthor={\ErstelltVon},
-  pdfsubject={Auswertung, nicht freigegeben},
+  pdftitle={\Titel},
+  pdfauthor={\Verfasser},
+  pdfsubject={Vergleich von << anzahl >> Dauerläufen: << d.laeufe | join(", ") >>},
 }
-\ihead{\ifnum\value{page}>1 Vergleich von << anzahl >> Dauerläufen, Bezug << bezug >>\fi}
-\ohead{\ifnum\value{page}>1 \textbf{Auswertung, nicht freigegeben}\fi}
+\ihead{\ifnum\value{page}>1
+  \ifAbgelegt Vergleichsbericht \Kennung, Fassung \Fassung
+  \else Vergleich von << anzahl >> Dauerläufen, Bezug << bezug >>\fi\fi}
+\ohead{\ifnum\value{page}>1
+  \ifFreigegeben freigegeben am \FreigegebenAm
+  \else\textbf{\ifAbgelegt Entwurf\else Auswertung\fi, nicht freigegeben}\fi\fi}
 \cfoot{\ifnum\value{page}>2 \hyperlink{vergleichbarkeit}{Zum Inhalt}\fi}
+\ifAbgelegt
+<% include "entwurf.tex.j2" %>
+\fi
 
 % Farben in fester Reihenfolge, benachbarte auch bei Farbenblindheit verschieden. Das Zeichen
 % unterscheidet die Läufe ohne Farbe. Rot bleibt der Grenze vorbehalten
@@ -48,9 +57,20 @@
 
 \begin{document}
 \neueseite{deckblatt}{Deckblatt}
-{\fontsize{26}{32}\selectfont\bfseries Vergleich von << anzahl >> Dauerläufen\par}
+{\fontsize{26}{32}\selectfont\bfseries
+  \ifAbgelegt Vergleichsbericht \Kennung\else Vergleich von << anzahl >> Dauerläufen\fi\par}
 \vspace{1mm}
-\schlecht{Auswertung, nicht freigegeben.} Erstellt am \ErstelltAm{} von \ErstelltVon.
+\ifAbgelegt
+  Fassung \Fassung, erstellt am \ErstelltAm{} von \ErstelltVon.
+  \ifFreigegeben
+    \textbf{Freigegeben am \FreigegebenAm{} von \FreigegebenVon.}
+    \ifx\Bemerkung\empty\else\Bemerkung\fi
+  \else
+    \schlecht{Entwurf, nicht freigegeben.}
+  \fi
+\else
+  \schlecht{Auswertung, nicht freigegeben.} Erstellt am \ErstelltAm{} von \ErstelltVon.
+\fi
 \medskip
 
 {\small
@@ -66,13 +86,53 @@
 <% if h.betont %>\textbf{<< h.text >>}<% else %><< h.text >><% endif %>\par\smallskip
 <% endfor %>
 \medskip
-Der Vergleich ist ein Arbeitsmittel. Gültig ist zu jedem Lauf sein freigegebener Prüfbericht.
+\ifAbgelegt
+  Grundlage sind die freigegebenen Prüfberichte der Läufe, ihre Fassungen nennt das Deckblatt.
+\else
+  Der Vergleich ist ein Arbeitsmittel. Gültig ist zu jedem Lauf sein freigegebener Prüfbericht.
+\fi
+<% if d.aenderungen %>
+\par\smallskip
+Seit Fassung << d.aenderungen.nummer >>:
+<% if d.aenderungen.werte_gleich %>
+alle Kennwerte gleich geblieben,
+<% else %>
+\textbf{Kennwerte haben sich geändert},
+<% endif %>
+siehe \hyperlink{aenderungen}{Seite \pageref{aenderungen}}.
+<% endif %>
 \end{minipage}\hfill
 \begin{minipage}[t]{0.33\linewidth}
 {\Large\bfseries Inhalt\par}\medskip
 \listoftoc*{toc}
 \end{minipage}
 
+<% if d.aenderungen %>
+<% set v = d.aenderungen %>
+\seite{aenderungen}{Änderungen seit Fassung << v.nummer >>}\label{aenderungen}
+
+Verglichen mit der letzten freigegebenen Fassung << v.nummer >>, freigegeben am
+<< v.freigegeben_am | zeit >> von << v.freigegeben_von >>. Verglichen ist, was in den Tabellen steht.
+<% if v.werte_gleich %>
+\textbf{Alle Kennwerte sind gleich geblieben.}
+<% endif %>
+
+<% if v.werte or v.angaben %>
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{99mm} >{\raggedright\arraybackslash}p{45mm} >{\raggedright\arraybackslash}p{50mm} >{\raggedright\arraybackslash}p{50mm}@{}}
+  \toprule
+  \feld{Geändert} & \feld{Lauf} & \feld{Fassung << v.nummer >>} & \feld{Diese Fassung} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+<% for a in v.werte + v.angaben %>
+  << a.was >> & << a.lauf >> & << a.vorher >> & << a.jetzt >> \\
+<% endfor %>
+\end{longtable}}
+<% endif %>
+
+<% endif %>
 \seite{kennwerte}{Kennwerte im Vergleich}
 
 {\small

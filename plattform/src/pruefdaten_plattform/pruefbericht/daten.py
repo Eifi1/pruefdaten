@@ -32,6 +32,10 @@ class NichtsZuBerichten(Exception):
     """Zu diesem Versuch gibt es noch keine freigegebenen Kennwerte."""
 
 
+class Unpassend(ValueError):
+    """Was jemand angegeben hat, geht so nicht. Der Text sagt der Person, warum."""
+
+
 # --- Grundlage: worauf ein Bericht beruht ------------------------------------------------
 
 

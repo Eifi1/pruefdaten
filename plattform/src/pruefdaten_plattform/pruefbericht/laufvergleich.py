@@ -1,13 +1,17 @@
-"""Vergleich mehrerer Dauerläufe als PDF, auf Abruf.
+"""Vergleich mehrerer Dauerläufe als PDF.
 
-Ein Arbeitsmittel: Es gibt keine Freigabe, keine Fassungen und nichts wird abgelegt. Der
-zuerst genannte Lauf ist der Bezug, gegen ihn stehen die Abweichungen. Gelesen wird dasselbe
-wie für den Prüfbericht (daten.py), für alle Läufe aus einem Stand der Datenbank.
+Auf Abruf ist er ein Arbeitsmittel: keine Freigabe, keine Fassungen, nichts wird abgelegt
+(erstelle_vergleich). Als Bericht abgelegt hat er eine Kennung und Fassungen, das macht
+ablage.py mit dem, was hier steht.
+
+Der zuerst genannte Lauf ist der Bezug, gegen ihn stehen die Abweichungen. Gelesen wird
+dasselbe wie für den Prüfbericht (daten.py), für alle Läufe aus einem Stand der Datenbank.
 """
 
+import hashlib
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
@@ -21,6 +25,7 @@ from pruefdaten_plattform.pruefbericht.daten import (
     Kollektiv,
     Punkt,
     Regelguete,
+    Unpassend,
     Verlauf,
     bereiche,
     momentaufnahme,
@@ -40,37 +45,53 @@ from pruefdaten_plattform.pruefbericht.setzen import (
 )
 from pruefdaten_plattform.verbuchen import Sitzungen
 
-VORLAGE = "1"  # der Vorlage vergleichsbericht.tex.j2, bei sichtbaren Änderungen erhöhen
+VORLAGE = "2"  # der Vorlage vergleichsbericht.tex.j2, bei sichtbaren Änderungen erhöhen
 MINDESTENS = 2
 HOECHSTENS = 6  # so viele Linien lassen sich in einem Diagramm noch unterscheiden
 
 
 @dataclass(frozen=True)
 class Vergleichsangaben:
+    """Ohne kennung ist es die Auswertung auf Abruf, mit kennung eine Fassung des Berichts."""
+
     vorlage: ClassVar[str] = "angaben-vergleich.tex.j2"
 
-    laeufe: tuple[str, ...]
+    laeufe: tuple[str, ...]  # nur für den Titel der Auswertung auf Abruf
     erstellt_am: datetime
     erstellt_von: str
+    kennung: str | None = None
+    nummer: int | None = None
+    freigegeben_am: datetime | None = None
+    freigegeben_von: str | None = None
+    bemerkung: str | None = None
 
     @property
     def titel(self) -> str:
-        return f"Vergleich {', '.join(self.laeufe)}"
+        if self.kennung is None:
+            return f"Vergleich {', '.join(self.laeufe)}"
+        entwurf = "" if self.freigegeben_am else " (Entwurf)"
+        return f"Vergleichsbericht {self.kennung}, Fassung {self.nummer}{entwurf}"
 
     @property
     def wer(self) -> str:
-        return self.erstellt_von
+        return self.freigegeben_von or self.erstellt_von
 
     @property
     def stand(self) -> datetime:
-        return self.erstellt_am
+        return self.freigegeben_am or self.erstellt_am
+
+
+def kennung(nummer: int) -> str:
+    """So heisst ein abgelegter Vergleich überall: VB-0001."""
+    return f"VB-{nummer:04d}"
 
 
 @dataclass(frozen=True)
 class Lauf:
     name: str
     daten: Berichtsdaten
-    pruefbericht: str  # ob es zu diesem Stand einen freigegebenen gibt
+    pruefbericht: str  # ob es zu diesem Stand einen freigegebenen gibt, als Text
+    freigegeben: bool = False  # und als Bedingung
 
 
 @dataclass(frozen=True)
@@ -109,7 +130,13 @@ class Diagramm:
 # --- Sammeln -----------------------------------------------------------------------------
 
 
-def _stand_des_pruefberichts(sitzung: Session, versuch_id: int, grundlage: str) -> str:
+@dataclass(frozen=True)
+class Berichtsstand:
+    text: str
+    freigegeben: bool  # der letzte freigegebene Prüfbericht zeigt den heutigen Stand
+
+
+def stand_des_pruefberichts(sitzung: Session, versuch_id: int, grundlage: str) -> Berichtsstand:
     frei = sitzung.scalars(
         select(Pruefbericht)
         .where(Pruefbericht.versuch_id == versuch_id, Pruefbericht.freigegeben_am.is_not(None))
@@ -117,9 +144,19 @@ def _stand_des_pruefberichts(sitzung: Session, versuch_id: int, grundlage: str) 
         .limit(1)
     ).one_or_none()
     if frei is None:
-        return "nicht freigegeben"
-    seither = "" if frei.grundlage == grundlage else ", Daten seither geändert"
-    return f"Fassung {frei.nummer} freigegeben{seither}"
+        return Berichtsstand("nicht freigegeben", freigegeben=False)
+    heutig = frei.grundlage == grundlage
+    seither = "" if heutig else ", Daten seither geändert"
+    return Berichtsstand(f"Fassung {frei.nummer} freigegeben{seither}", freigegeben=heutig)
+
+
+def fehlende_freigabe(versuch: str) -> str:
+    return f"Zu {versuch} ist der aktuelle Prüfbericht nicht freigegeben"
+
+
+def grundlage_des_vergleichs(summen: Sequence[str]) -> str:
+    """Aus den Grundlagen der Läufe: Ändert sich eine, ist der Vergleich überholt."""
+    return hashlib.sha256("\n".join(summen).encode()).hexdigest()
 
 
 def sammle_laeufe(sitzungen: Sitzungen, versuch_ids: Sequence[int]) -> list[Lauf]:
@@ -131,8 +168,9 @@ def sammle_laeufe(sitzungen: Sitzungen, versuch_ids: Sequence[int]) -> list[Lauf
         laeufe = []
         for versuch_id in versuch_ids:
             daten = sammle_lauf(sitzung, versuch_id)
-            stand = _stand_des_pruefberichts(sitzung, versuch_id, daten.grundlage)
-            laeufe.append(Lauf(str(daten.stammdaten["versuch"]), daten, stand))
+            stand = stand_des_pruefberichts(sitzung, versuch_id, daten.grundlage)
+            name = str(daten.stammdaten["versuch"])
+            laeufe.append(Lauf(name, daten, stand.text, stand.freigegeben))
     # Zwei Prüfstände dürfen denselben Namen vergeben, hier muss er eindeutig sein
     haeufig = Counter(lauf.name for lauf in laeufe)
     return [
@@ -415,6 +453,73 @@ def hinweise(laeufe: Sequence[Lauf]) -> list[Zelle]:
     return ergebnis
 
 
+# --- Fassungen ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Abweichung:
+    was: str
+    lauf: str
+    vorher: str
+    jetzt: str
+
+
+@dataclass(frozen=True)
+class SeitDerLetzten:
+    """Was der Vergleich anders zeigt als in seiner letzten freigegebenen Fassung."""
+
+    nummer: int
+    freigegeben_am: str
+    freigegeben_von: str
+    werte_gleich: bool  # alle Kennwerte, so wie sie in der Tabelle stehen
+    angaben: list[Abweichung] = field(default_factory=list)
+    werte: list[Abweichung] = field(default_factory=list)
+
+
+def inhalt_des_vergleichs(laeufe: Sequence[Lauf]) -> dict[str, Any]:
+    """Was zu einer Fassung abgelegt wird, damit die nächste sich damit vergleichen kann."""
+    return {
+        "laeufe": [{"name": lauf.name, "grundlage": lauf.daten.grundlage} for lauf in laeufe],
+        "kopfdaten": [asdict(z) for z in kopfdaten(laeufe)],
+        "kennwerte": [asdict(z) for z in kennwerte(laeufe)],
+        "hinweise": [h.text for h in hinweise(laeufe)],
+    }
+
+
+def _abweichungen(alt: dict[str, Any], neu: dict[str, Any], teil: str) -> list[Abweichung]:
+    """Zelle für Zelle. Die Läufe und ihre Reihenfolge sind in jeder Fassung dieselben."""
+    vorher, jetzt = (
+        {z["was"]: [c["text"] for c in z["zellen"]] for z in d[teil]} for d in (alt, neu)
+    )
+    leer = ["–"] * len(neu["laeufe"])
+    return [
+        Abweichung(was, lauf["name"], a, b)
+        for was in dict.fromkeys([*jetzt, *vorher])
+        for lauf, a, b in zip(
+            neu["laeufe"], vorher.get(was, leer), jetzt.get(was, leer), strict=True
+        )
+        if a != b
+    ]
+
+
+def seit_der_letzten(
+    alt: dict[str, Any],
+    neu: dict[str, Any],
+    nummer: int,
+    freigegeben_am: str,
+    freigegeben_von: str,
+) -> SeitDerLetzten:
+    werte = _abweichungen(alt, neu, "kennwerte")
+    return SeitDerLetzten(
+        nummer=nummer,
+        freigegeben_am=freigegeben_am,
+        freigegeben_von=freigegeben_von,
+        werte_gleich=not werte,
+        angaben=_abweichungen(alt, neu, "kopfdaten"),
+        werte=werte,
+    )
+
+
 # --- Diagramme ---------------------------------------------------------------------------
 
 
@@ -553,7 +658,15 @@ def anhang(laeufe: Sequence[Lauf]) -> list[Tabelle]:
     ]
 
 
-def als_tex(laeufe: Sequence[Lauf], beigelegt: Sequence[Tabelle]) -> str:
+def als_tex(
+    laeufe: Sequence[Lauf],
+    beigelegt: Sequence[Tabelle],
+    aenderungen: dict[str, Any] | None = None,
+) -> str:
+    """Der Vergleich als TeX. Kennung, Fassung und Freigabe stehen in angaben.tex.
+
+    aenderungen gibt es nur in einer Fassung (seit_der_letzten).
+    """
     nummern = [n for lauf in laeufe for v in lauf.daten.verlaeufe for n, _ in v.punkte]
     nummern += [n for lauf in laeufe for r in lauf.daten.regelguete for n, _ in r.r2]
     d: dict[str, Any] = {
@@ -575,6 +688,7 @@ def als_tex(laeufe: Sequence[Lauf], beigelegt: Sequence[Tabelle]) -> str:
             for lauf in laeufe
         ],
         "achse": achse_der_lastzyklen(nummern),
+        "aenderungen": aenderungen,
     }
     return fuelle(
         "vergleichsbericht.tex.j2",
@@ -584,6 +698,14 @@ def als_tex(laeufe: Sequence[Lauf], beigelegt: Sequence[Tabelle]) -> str:
     )
 
 
+def pruefe_auswahl(versuch_ids: Sequence[int]) -> None:
+    """Unpassend bei zu wenigen, zu vielen oder doppelten Läufen."""
+    if len(set(versuch_ids)) != len(versuch_ids):
+        raise Unpassend("Jeder Lauf kann nur einmal vorkommen")
+    if not MINDESTENS <= len(versuch_ids) <= HOECHSTENS:
+        raise Unpassend(f"Vergleichen lassen sich {MINDESTENS} bis {HOECHSTENS} Läufe")
+
+
 def erstelle_vergleich(
     sitzungen: Sitzungen,
     versuch_ids: Sequence[int],
@@ -591,15 +713,11 @@ def erstelle_vergleich(
     *,
     jetzt: datetime | None = None,
 ) -> tuple[str, bytes]:
-    """Name und Inhalt des PDF. Der erste genannte Lauf ist der Bezug.
+    """Name und Inhalt des PDF auf Abruf. Der erste genannte Lauf ist der Bezug.
 
-    ValueError bei zu wenigen, zu vielen oder doppelten Läufen, sonst wie sammle_laeufe und
-    als_pdf.
+    Unpassend wie pruefe_auswahl, sonst wie sammle_laeufe und als_pdf.
     """
-    if len(set(versuch_ids)) != len(versuch_ids):
-        raise ValueError("Jeder Lauf kann nur einmal vorkommen")
-    if not MINDESTENS <= len(versuch_ids) <= HOECHSTENS:
-        raise ValueError(f"Vergleichen lassen sich {MINDESTENS} bis {HOECHSTENS} Läufe")
+    pruefe_auswahl(versuch_ids)
     laeufe = sammle_laeufe(sitzungen, versuch_ids)
     beigelegt = anhang(laeufe)
     namen = tuple(lauf.name for lauf in laeufe)

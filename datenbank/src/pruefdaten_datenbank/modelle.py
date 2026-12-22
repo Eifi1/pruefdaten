@@ -262,8 +262,32 @@ class Bericht(Basis):
     unbekannt: Mapped[int]  # Ereignisse zu einer Fassung, die die Buchführung nicht kennt
 
 
+class Vergleich(Basis):
+    """Ein abgelegter Vergleich mehrerer Dauerläufe. Seine Fassungen sind Prüfberichte."""
+
+    __tablename__ = "vergleich"
+    __table_args__ = {"schema": BUCH}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    nummer: Mapped[int] = mapped_column(unique=True)  # fortlaufend ohne Lücken: VB-0001
+    angelegt_am: Mapped[datetime] = _zeit(server_default=func.now())
+    angelegt_von: Mapped[str] = mapped_column(String(100))
+
+
+class Vergleichslauf(Basis):
+    """Welche Dauerläufe ein Vergleich zeigt, in welcher Reihenfolge."""
+
+    __tablename__ = "vergleichslauf"
+    __table_args__ = (UniqueConstraint("vergleich_id", "versuch_id"), {"schema": BUCH})
+
+    vergleich_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.vergleich.id"), primary_key=True)
+    stelle: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)  # 0 ist der Bezug
+    versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"))
+
+
 class Pruefbericht(Basis):
-    """Eine Fassung des Prüfberichts zu einem Dauerlauf: erst Entwurf, dann freigegeben.
+    """Eine Fassung eines Berichts, zu einem Dauerlauf oder zu einem Vergleich: erst Entwurf,
+    dann freigegeben.
 
     Daten, Satzvorlage und PDF liegen im Speicher. grundlage fasst zusammen, worauf der
     Bericht beruht: Weicht sie vom heutigen Stand ab, ist er überholt.
@@ -272,6 +296,8 @@ class Pruefbericht(Basis):
     __tablename__ = "pruefbericht"
     __table_args__ = (
         UniqueConstraint("versuch_id", "nummer"),
+        UniqueConstraint("vergleich_id", "nummer"),
+        CheckConstraint("num_nonnulls(versuch_id, vergleich_id) = 1", name="wozu"),
         CheckConstraint(
             "(freigegeben_am IS NULL) = (freigegeben_von IS NULL) "
             "AND (freigegeben_am IS NULL) = (sha256 IS NULL)",
@@ -281,7 +307,8 @@ class Pruefbericht(Basis):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"))
+    versuch_id: Mapped[int | None] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"))
+    vergleich_id: Mapped[int | None] = mapped_column(ForeignKey(f"{BUCH}.vergleich.id"))
     nummer: Mapped[int]
     grundlage: Mapped[str] = mapped_column(String(64))
     vorlage: Mapped[str] = mapped_column(String(20))  # Version der Satzvorlage
@@ -291,6 +318,30 @@ class Pruefbericht(Basis):
     freigegeben_von: Mapped[str | None] = mapped_column(String(100))
     bemerkung: Mapped[str | None]
     sha256: Mapped[str | None] = mapped_column(String(64))  # des freigegebenen PDF
+
+
+class Weitergabe(Basis):
+    """Welche freigegebene Fassung ein Kunde bekommen hat, oder dass er sie nicht braucht.
+
+    Einträge kommen nur dazu. Was für einen Kunden gilt, sagt der zur jüngsten Fassung.
+    """
+
+    __tablename__ = "weitergabe"
+    __table_args__ = (
+        CheckConstraint("art IN ('weitergegeben', 'nicht_noetig')", name="art"),
+        # Wer eine Fassung nicht weitergibt, sagt warum
+        CheckConstraint("art = 'weitergegeben' OR bemerkung IS NOT NULL", name="grund"),
+        {"schema": BUCH},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    pruefbericht_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.pruefbericht.id"), index=True)
+    empfaenger: Mapped[str] = mapped_column(String(200))
+    art: Mapped[str] = mapped_column(String(20))
+    am: Mapped[date] = mapped_column(Date)
+    bemerkung: Mapped[str | None]
+    erfasst_am: Mapped[datetime] = _zeit(server_default=func.now())
+    erfasst_von: Mapped[str] = mapped_column(String(100))
 
 
 class Ereignis(Basis):

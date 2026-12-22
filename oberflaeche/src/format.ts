@@ -12,6 +12,12 @@ export function tag(wert: string | null | undefined): string {
   return wert ? TAG.format(new Date(wert)) : "–";
 }
 
+/** Der heutige Tag dieses Rechners, wie die Schnittstelle ihn erwartet: 2026-12-22. */
+export function heute(jetzt: Date = new Date()): string {
+  const zwei = (n: number) => String(n).padStart(2, "0");
+  return `${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())}`;
+}
+
 /** Eine Zahl mit so vielen geltenden Stellen, wie ein Kennwert sinnvoll trägt. */
 export function zahl(wert: number | null | undefined, stellen = 4): string {
   if (wert === null || wert === undefined) return "–";

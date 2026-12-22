@@ -1,8 +1,8 @@
-// Die Prüfberichte zu einem Dauerlauf: ansehen (alle), erstellen (Rolle «pruefen»),
-// freigeben (Rolle «fachverantwortung»).
+// Die Fassungen eines Berichts, zu einem Dauerlauf oder zu einem abgelegten Vergleich: ansehen
+// (alle), erstellen (Rolle «pruefen»), freigeben (Rolle «fachverantwortung»), und welcher
+// Kunde welche bekommen hat.
 import {
   AlertBanner,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -19,26 +19,50 @@ import { useState } from "react";
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import { ladeHerunter, type Schemas } from "../api/client";
 import { zeit } from "../format";
+import { ABGELOEST, standWort } from "./berichtsstand";
 import { Geladen } from "./Geladen";
+import { Knopf } from "./Knopf";
+import { Weitergaben } from "./Weitergaben";
 
 type Daten = Schemas["Pruefberichte"];
 type Bericht = Schemas["PruefberichtAus"];
 
-const STAND: Record<Bericht["stand"], { wort: string; ton: "success" | "warning" | "neutral" }> = {
-  entwurf: { wort: "Entwurf", ton: "warning" },
-  freigegeben: { wort: "freigegeben", ton: "success" },
-  ueberholt: { wort: "überholt", ton: "neutral" },
+/** Wozu die Fassungen gehören. Der Name steht im Dateinamen des PDF. */
+interface Reihe {
+  art: "versuche" | "vergleiche";
+  id: number;
+  name: string;
+}
+
+const TEXTE: Record<Reihe["art"], { titel: string; beschreibung: string; datei: string }> = {
+  versuche: {
+    titel: "Prüfbericht",
+    beschreibung:
+      "Der Dauerlauf als PDF: Ergebnis, Regelgüte, Verlauf, Kollektiv und Herkunft der Daten. Gültig ist er mit der Freigabe durch die Fachverantwortung.",
+    datei: "pruefbericht",
+  },
+  vergleiche: {
+    titel: "Vergleichsbericht",
+    beschreibung:
+      "Der Vergleich als PDF, mit Kennung und Fassung. Gültig ist er mit der Freigabe durch die Fachverantwortung, danach ändert sich eine Fassung nicht mehr.",
+    datei: "vergleichsbericht",
+  },
 };
 
 /** Warum es gerade nichts zu erstellen gibt. Leer, wenn doch. */
 function grundGegenErstellen(d: Daten, ohneRolle: string | undefined): string | undefined {
   if (ohneRolle) return ohneRolle;
-  if (!d.moeglich) return "Es gibt noch keine freigegebenen Kennwerte";
+  if (d.hindernis) return d.hindernis;
   if (!d.neu_sinnvoll) return "Die jüngste Fassung zeigt schon den heutigen Stand";
   return undefined;
 }
 
-function hinweis(d: Daten): string {
+function hinweis(d: Daten, art: Reihe["art"]): string {
+  if (art === "vergleiche") {
+    return d.hindernis
+      ? `${d.hindernis}. Erst danach gibt es eine neue Fassung.`
+      : "Eine neue Fassung entsteht hier nur von Hand.";
+  }
   if (d.fertig && d.neu_sinnvoll) return "Alle geplanten Lastzyklen sind ausgewertet, der Entwurf entsteht von selbst.";
   if (d.fertig) return "Ändern sich die Daten, entsteht von selbst eine neue Fassung.";
   if (d.fehlend) return `Noch ohne Kennwerte: Lastzyklus ${d.fehlend}. Ein Bericht zeigt bis dahin einen Zwischenstand.`;
@@ -71,52 +95,58 @@ function Freigabe({ bericht }: { bericht: Bericht }) {
           placeholder="Steht danach im Prüfbericht"
         />
       </div>
-      <Button
+      <Knopf
         type="submit"
         variant="accent"
         pending={freigabe.isPending}
         disabled={!rolle.darf}
         disabledReason={rolle.grund}
-        refused={freigabe.error?.message}
+        fehler={freigabe.error?.message}
       >
         Freigeben
-      </Button>
+      </Knopf>
     </form>
   );
 }
 
-function Pdf({ bericht, versuch }: { bericht: Bericht; versuch: string }) {
+function Pdf({ bericht, reihe }: { bericht: Bericht; reihe: Reihe }) {
   const zusatz = bericht.stand === "freigegeben" ? "" : "-entwurf";
   const laden = useMutation({
     mutationFn: () =>
-      ladeHerunter(`/api/pruefberichte/${bericht.id}/pdf`, `pruefbericht-${versuch}-${bericht.nummer}${zusatz}.pdf`),
+      ladeHerunter(
+        `/api/pruefberichte/${bericht.id}/pdf`,
+        `${TEXTE[reihe.art].datei}-${reihe.name}-${bericht.nummer}${zusatz}.pdf`,
+      ),
   });
   return (
-    <Button
+    <Knopf
       size="sm"
       variant="secondary"
       pending={laden.isPending}
-      refused={laden.error?.message}
+      fehler={laden.error?.message}
       aria-label={`Fassung ${bericht.nummer} als PDF herunterladen`}
       onClick={() => laden.mutate()}
     >
       Herunterladen
-    </Button>
+    </Knopf>
   );
 }
 
-function spalten(versuch: string): DataTableColumn<Bericht>[] {
+function spalten(reihe: Reihe, gueltig: number | undefined): DataTableColumn<Bericht>[] {
   return [
     { key: "nummer", header: "Fassung", mobile: "primary", cell: (b) => `Fassung ${b.nummer}` },
     {
       key: "stand",
       header: "Stand",
       role: "status",
-      cell: (b) => (
-        <Chip size="xs" tone={STAND[b.stand].ton}>
-          {STAND[b.stand].wort}
-        </Chip>
-      ),
+      cell: (b) => {
+        const { wort, ton } = b.stand === "freigegeben" && b.id !== gueltig ? ABGELOEST : standWort(b.stand);
+        return (
+          <Chip size="xs" tone={ton}>
+            {wort}
+          </Chip>
+        );
+      },
     },
     { key: "erstellt", header: "Erstellt", mobile: "hidden", cell: (b) => `${zeit(b.erstellt_am)}, ${b.erstellt_von}` },
     {
@@ -125,13 +155,13 @@ function spalten(versuch: string): DataTableColumn<Bericht>[] {
       cell: (b) => (b.freigegeben_am ? `${zeit(b.freigegeben_am)}, ${b.freigegeben_von}` : "–"),
     },
     { key: "bemerkung", header: "Bemerkung", cell: (b) => b.bemerkung ?? "–" },
-    { key: "pdf", header: "PDF", className: "text-right", headClassName: "text-right", cell: (b) => <Pdf bericht={b} versuch={versuch} /> },
+    { key: "pdf", header: "PDF", className: "text-right", headClassName: "text-right", cell: (b) => <Pdf bericht={b} reihe={reihe} /> },
   ];
 }
 
-function Liste({ d, versuchId, versuch }: { d: Daten; versuchId: number; versuch: string }) {
+function Liste({ d, reihe }: { d: Daten; reihe: Reihe }) {
   const rolle = useRolle("pruefen");
-  const erstellen = useAusloesen<Daten>(() => `/api/versuche/${versuchId}/pruefberichte`);
+  const erstellen = useAusloesen<Daten>(() => `/api/${reihe.art}/${reihe.id}/pruefberichte`);
   const gesperrt = grundGegenErstellen(d, rolle.grund);
   const offen = d.berichte.find((b) => b.stand === "entwurf");
   const veraltet = d.berichte.length > 0 && !d.berichte[0].aktuell;
@@ -145,48 +175,46 @@ function Liste({ d, versuchId, versuch }: { d: Daten; versuchId: number; versuch
       ) : null}
       {d.berichte.length > 0 ? (
         <DataTable<Bericht>
-          caption="Prüfberichte"
+          caption="Fassungen"
           hideCaption
           density="compact"
           rows={d.berichte}
           rowKey={(b) => b.id}
-          columns={spalten(versuch)}
+          columns={spalten(reihe, d.berichte.find((b) => b.stand === "freigegeben")?.id)}
           paginated={false}
           columnSettings={false}
         />
       ) : null}
       {offen ? <Freigabe key={offen.id} bericht={offen} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
+        <Knopf
           variant="secondary"
           size="sm"
           pending={erstellen.isPending}
           disabled={gesperrt !== undefined}
           disabledReason={gesperrt}
-          refused={erstellen.error?.message}
+          fehler={erstellen.error?.message}
           onClick={() => erstellen.mutate()}
         >
-          {d.berichte.length > 0 ? "Neue Fassung erstellen" : "Prüfbericht erstellen"}
-        </Button>
-        <span className="text-sm text-muted">{hinweis(d)}</span>
+          {d.berichte.length > 0 ? "Neue Fassung erstellen" : `${TEXTE[reihe.art].titel} erstellen`}
+        </Knopf>
+        <span className="text-sm text-muted">{hinweis(d, reihe.art)}</span>
       </div>
+      <Weitergaben d={d} />
     </div>
   );
 }
 
-export function PruefberichteKarte({ versuchId, versuch }: { versuchId: number; versuch: string }) {
-  const daten = useAbfrage<Daten>(`/api/versuche/${versuchId}/pruefberichte`, undefined, { alleSekunden: 30 });
+export function PruefberichteKarte({ reihe }: { reihe: Reihe }) {
+  const daten = useAbfrage<Daten>(`/api/${reihe.art}/${reihe.id}/pruefberichte`, undefined, { alleSekunden: 30 });
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">Prüfbericht</CardTitle>
-        <CardDescription>
-          Der Dauerlauf als PDF: Ergebnis, Regelgüte, Verlauf, Kollektiv und Herkunft der Daten. Gültig ist er mit
-          der Freigabe durch die Fachverantwortung.
-        </CardDescription>
+        <CardTitle as="h2">{TEXTE[reihe.art].titel}</CardTitle>
+        <CardDescription>{TEXTE[reihe.art].beschreibung}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Geladen abfrage={daten}>{(d) => <Liste d={d} versuchId={versuchId} versuch={versuch} />}</Geladen>
+        <Geladen abfrage={daten}>{(d) => <Liste d={d} reihe={reihe} />}</Geladen>
       </CardContent>
     </Card>
   );

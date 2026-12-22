@@ -112,7 +112,10 @@ eintragen. Die Plattform bricht ab, wenn sich Grenzen ändern, ohne dass die Fas
 Papier, Farben, benannte Seiten und Anhang stehen in `praeambel.tex.j2` und gelten auch für den
 Vergleich mehrerer Läufe. Dessen Seiten stehen in `vergleichsbericht.tex.j2`, was verglichen
 wird, in `laufvergleich.py`, mit eigener Nummer der Vorlage. Eine neue Messgrösse erscheint
-dort von selbst, sobald sie im Prüfbericht ein Verlauf oder ein Kollektiv ist.
+dort von selbst, sobald sie im Prüfbericht ein Verlauf oder ein Kollektiv ist. Ob es eine
+Auswertung auf Abruf oder ein abgelegter Bericht ist, entscheidet nur `angaben-vergleich.tex.j2`.
+Fassungen und Freigabe beider Berichte stehen in `ablage.py`, die Weitergabe an Kunden in
+`weitergabe.py`.
 
 ## Das Schema ändern
 

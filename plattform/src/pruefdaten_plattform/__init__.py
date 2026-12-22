@@ -75,3 +75,7 @@ def schluessel_vorgabe(pruefstand: str) -> str:
 
 def schluessel_pruefbericht(versuch_id: int, nummer: int, teil: str) -> str:
     return f"{PRUEFBERICHTE}/{versuch_id}/{nummer}/{teil}"
+
+
+def schluessel_vergleichsbericht(vergleich_id: int, nummer: int, teil: str) -> str:
+    return f"{PRUEFBERICHTE}/vergleich-{vergleich_id}/{nummer}/{teil}"

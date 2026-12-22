@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Schemas } from "../api/client";
-import { fehlantwort, gesperrt, schnittstelle, stelleAuf } from "../test/hilfen";
+import { fehlantwort, gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { Versuche } from "./Versuche";
 
 function versuch(id: number, vergleichbar = true): Schemas["VersuchZeile"] {
@@ -74,4 +74,34 @@ it("sagt, warum ein Vergleich nicht entstanden ist", async () => {
   await userEvent.click(knopf());
 
   expect((await screen.findAllByText(/LuaLaTeX ist hier nicht installiert/)).length).toBeGreaterThan(0);
+});
+
+it("legt den Vergleich als Bericht ab und sagt, wenn ein Prüfbericht noch nicht freigegeben ist", async () => {
+  const gesehen = schnittstelle({
+    "GET /api/ich": PAUL,
+    "GET /api/versuche": [versuch(1), versuch(2)],
+    "POST /api/vergleiche": fehlantwort(409, "Zu P1-V001 ist der aktuelle Prüfbericht nicht freigegeben"),
+  });
+  stelleAuf(<Versuche />, "/versuche");
+
+  await userEvent.click(await kasten(2));
+  await userEvent.click(await kasten(1));
+  const ablegen = () => screen.getByRole("button", { name: "Als Bericht ablegen" });
+  await waitFor(() => expect(gesperrt(ablegen())).toBe(false));
+  await userEvent.click(ablegen());
+
+  expect((await screen.findAllByText(/Zu P1-V001 ist der aktuelle Prüfbericht nicht freigegeben/)).length).toBeGreaterThan(0);
+  expect(gesehen.find((a) => a.art === "POST")?.inhalt).toEqual({ versuch_ids: [2, 1] });
+  // Ist der Prüfbericht freigegeben, geht es ohne Neuladen weiter
+  expect(gesperrt(ablegen())).toBe(false);
+});
+
+it("lässt ohne die Rolle pruefen nur ansehen, nicht ablegen", async () => {
+  schnittstelle({ "GET /api/ich": LEA, "GET /api/versuche": [versuch(1), versuch(2)] });
+  stelleAuf(<Versuche />, "/versuche");
+
+  await userEvent.click(await kasten(1));
+  await userEvent.click(await kasten(2));
+  await waitFor(() => expect(gesperrt(knopf())).toBe(false));
+  expect(gesperrt(screen.getByRole("button", { name: "Als Bericht ablegen" }))).toBe(true);
 });

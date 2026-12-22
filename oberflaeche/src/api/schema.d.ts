@@ -225,6 +225,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kunden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kunden
+         * @description Wer schon einmal einen Bericht bekommen hat, als Vorschlag beim Eintragen.
+         */
+        get: operations["kunden_api_kunden_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/liegen-geblieben/entscheid": {
         parameters: {
             query?: never;
@@ -299,11 +319,33 @@ export interface paths {
         };
         /**
          * Pruefbericht Pdf
-         * @description Der freigegebene Bericht, sonst der Entwurf.
+         * @description Der freigegebene Bericht, sonst der Entwurf. Zu einem Lauf oder zu einem Vergleich.
          */
         get: operations["pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pruefberichte/{bericht_id}/weitergaben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Weitergabe Festhalten
+         * @description Hält fest, dass ein Kunde diese Fassung bekommen hat oder nicht braucht.
+         *
+         *     Rolle: pruefen oder fachverantwortung. Verschickt wird hier nichts.
+         */
+        post: operations["weitergabe_festhalten_api_pruefberichte__bericht_id__weitergaben_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,6 +632,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vergleiche": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleiche
+         * @description Die als Bericht abgelegten Vergleiche, der jüngste zuerst.
+         */
+        get: operations["vergleiche_api_vergleiche_get"];
+        put?: never;
+        /**
+         * Vergleich Ablegen
+         * @description Legt einen Vergleich als Bericht ab, als Entwurf. Rolle: pruefen.
+         *
+         *     Zu jedem Lauf muss der heutige Prüfbericht freigegeben sein. Gibt es den Vergleich
+         *     schon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.
+         */
+        post: operations["vergleich_ablegen_api_vergleiche_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vergleiche/{vergleich_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vergleich */
+        get: operations["vergleich_api_vergleiche__vergleich_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vergleiche/{vergleich_id}/pruefberichte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleichsberichte
+         * @description Alle Fassungen des Vergleichsberichts, die jüngste zuerst.
+         */
+        get: operations["vergleichsberichte_api_vergleiche__vergleich_id__pruefberichte_get"];
+        put?: never;
+        /**
+         * Vergleichsbericht Erstellen
+         * @description Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie.
+         */
+        post: operations["vergleichsbericht_erstellen_api_vergleiche__vergleich_id__pruefberichte_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/versuche": {
         parameters: {
             query?: never;
@@ -848,6 +958,18 @@ export interface components {
              * @default []
              */
             ohne: string[];
+        };
+        /**
+         * AusstehendAus
+         * @description Ein Kunde, der noch mit einer älteren Fassung arbeitet.
+         */
+        AusstehendAus: {
+            /** Empfaenger */
+            empfaenger: string;
+            /** Gilt */
+            gilt: number;
+            /** Hat */
+            hat: number | null;
         };
         /** Dateidetail */
         Dateidetail: {
@@ -1480,7 +1602,7 @@ export interface components {
         };
         /**
          * PruefberichtAus
-         * @description Eine Fassung des Prüfberichts zu einem Dauerlauf.
+         * @description Eine Fassung des Berichts zu einem Dauerlauf oder zu einem Vergleich.
          *
          *     stand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),
          *     freigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).
@@ -1514,6 +1636,8 @@ export interface components {
             stand: "entwurf" | "freigegeben" | "ueberholt";
             /** Vorlage */
             vorlage: string;
+            /** Weitergaben */
+            weitergaben: components["schemas"]["WeitergabeAus"][];
         };
         /** PruefberichtFreigabe */
         PruefberichtFreigabe: {
@@ -1522,14 +1646,16 @@ export interface components {
         };
         /** Pruefberichte */
         Pruefberichte: {
+            /** Ausstehend */
+            ausstehend: components["schemas"]["AusstehendAus"][];
             /** Berichte */
             berichte: components["schemas"]["PruefberichtAus"][];
             /** Fehlend */
             fehlend: string;
             /** Fertig */
             fertig: boolean;
-            /** Moeglich */
-            moeglich: boolean;
+            /** Hindernis */
+            hindernis: string | null;
             /** Neu Sinnvoll */
             neu_sinnvoll: boolean;
         };
@@ -1891,6 +2017,59 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VergleichAbgelegt */
+        VergleichAbgelegt: {
+            /** Id */
+            id: number;
+            /** Neu */
+            neu: boolean;
+        };
+        /**
+         * VergleichAus
+         * @description Ein abgelegter Vergleich mit seiner jüngsten Fassung.
+         */
+        VergleichAus: {
+            /** Aktuell */
+            aktuell: boolean;
+            /**
+             * Angelegt Am
+             * Format: date-time
+             */
+            angelegt_am: string;
+            /** Angelegt Von */
+            angelegt_von: string;
+            /** Fassung */
+            fassung: number;
+            /** Id */
+            id: number;
+            /** Kennung */
+            kennung: string;
+            /** Laeufe */
+            laeufe: components["schemas"]["VergleichslaufAus"][];
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "entwurf" | "freigegeben" | "ueberholt";
+        };
+        /** VergleichEin */
+        VergleichEin: {
+            /** Versuch Ids */
+            versuch_ids: number[];
+        };
+        /** VergleichslaufAus */
+        VergleichslaufAus: {
+            /** Freigegeben */
+            freigegeben: boolean;
+            /** Name */
+            name: string;
+            /** Pruefbericht */
+            pruefbericht: string;
+            /** Pruefstand */
+            pruefstand: string;
+            /** Versuch Id */
+            versuch_id: number;
+        };
         /** Verlauf */
         Verlauf: {
             /** Groessen */
@@ -2031,6 +2210,50 @@ export interface components {
             /** Sichtbar Seit */
             sichtbar_seit: string | null;
             untersuchung: components["schemas"]["UntersuchungAus"] | null;
+        };
+        /**
+         * WeitergabeAus
+         * @description Eine Fassung ging an einen Kunden, oder er braucht sie nicht (dann sagt bemerkung warum).
+         */
+        WeitergabeAus: {
+            /**
+             * Am
+             * Format: date
+             */
+            am: string;
+            /**
+             * Art
+             * @enum {string}
+             */
+            art: "weitergegeben" | "nicht_noetig";
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Empfaenger */
+            empfaenger: string;
+            /**
+             * Erfasst Am
+             * Format: date-time
+             */
+            erfasst_am: string;
+            /** Erfasst Von */
+            erfasst_von: string;
+            /** Id */
+            id: number;
+        };
+        /** WeitergabeEin */
+        WeitergabeEin: {
+            /** Am */
+            am?: string | null;
+            /**
+             * Art
+             * @default weitergegeben
+             * @enum {string}
+             */
+            art: "weitergegeben" | "nicht_noetig";
+            /** Bemerkung */
+            bemerkung?: string | null;
+            /** Empfaenger */
+            empfaenger: string;
         };
         /** Zelle */
         Zelle: {
@@ -2423,6 +2646,26 @@ export interface operations {
             };
         };
     };
+    kunden_api_kunden_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
     entscheid_api_liegen_geblieben_entscheid_post: {
         parameters: {
             query?: never;
@@ -2529,6 +2772,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    weitergabe_festhalten_api_pruefberichte__bericht_id__weitergaben_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeitergabeEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
                 };
             };
             /** @description Validation Error */
@@ -2908,6 +3186,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleiche_api_vergleiche_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAus"][];
+                };
+            };
+        };
+    };
+    vergleich_ablegen_api_vergleiche_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VergleichEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAbgelegt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleich_api_vergleiche__vergleich_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleichsberichte_api_vergleiche__vergleich_id__pruefberichte_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleichsbericht_erstellen_api_vergleiche__vergleich_id__pruefberichte_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
                 };
             };
             /** @description Validation Error */

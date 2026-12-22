@@ -37,6 +37,8 @@ def test_jede_migration_laesst_sich_zuruecknehmen(leere_datenbank: str) -> None:
         "0015",
         "0016",
         "0017",
+        "0018",
+        "0019",
     ]
 
     vorher = "base"

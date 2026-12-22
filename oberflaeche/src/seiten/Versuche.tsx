@@ -1,11 +1,13 @@
-import { BulkActionBar, Button, Card, CardContent, DataTable, type DataTableColumn } from "@eifi1/ui-kit";
+import { BulkActionBar, Card, CardContent, DataTable, type DataTableColumn } from "@eifi1/ui-kit";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 
-import { useAbfrage } from "../api/abfragen";
+import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import { adresse, ladeHerunter, type Schemas } from "../api/client";
 import { ganz, tag } from "../format";
 import { Geladen } from "../teile/Geladen";
+import { Knopf } from "../teile/Knopf";
 import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
@@ -44,13 +46,23 @@ function grundGegenVergleich(anzahl: number): string | undefined {
 
 /** gewaehlt in der Reihenfolge des Ankreuzens: Der erste Lauf ist der Bezug. */
 function Vergleich({ gewaehlt, beiAufheben }: { gewaehlt: Versuch[]; beiAufheben: () => void }) {
+  const ids = gewaehlt.map((v) => v.id);
   const vergleich = useMutation({
-    mutationFn: () =>
+    mutationFn: (laeufe: number[]) =>
       ladeHerunter(
-        adresse("/api/vergleich/pdf", { versuch_id: gewaehlt.map((v) => v.id) }),
+        adresse("/api/vergleich/pdf", { versuch_id: laeufe }),
         `vergleich-${gewaehlt.map((v) => v.name).join("-")}.pdf`,
       ),
   });
+  const zumVergleich = useNavigate();
+  const rolle = useRolle("pruefen");
+  const ablegen = useAusloesen<Schemas["VergleichAbgelegt"], number[]>(
+    () => "/api/vergleiche",
+    (versuch_ids) => ({ versuch_ids }),
+  );
+  // Ein Fehler gilt für die Auswahl, mit der er entstand
+  const fehler = (m: { error: Error | null; variables?: number[] }) =>
+    m.variables?.join() === ids.join() ? m.error?.message : undefined;
   const grund = grundGegenVergleich(gewaehlt.length);
   return (
     <BulkActionBar
@@ -63,17 +75,28 @@ function Vergleich({ gewaehlt, beiAufheben }: { gewaehlt: Versuch[]; beiAufheben
         ) : null
       }
     >
-      <Button
+      <Knopf
         size="sm"
         variant="accent"
         pending={vergleich.isPending}
         disabled={grund !== undefined}
         disabledReason={grund}
-        refused={vergleich.error?.message}
-        onClick={() => vergleich.mutate()}
+        fehler={fehler(vergleich)}
+        onClick={() => vergleich.mutate(ids)}
       >
         Vergleich als PDF
-      </Button>
+      </Knopf>
+      <Knopf
+        size="sm"
+        variant="secondary"
+        pending={ablegen.isPending}
+        disabled={grund !== undefined || !rolle.darf}
+        disabledReason={rolle.grund ?? grund}
+        fehler={fehler(ablegen)}
+        onClick={() => ablegen.mutate(ids, { onSuccess: (v) => void zumVergleich(`/vergleiche/${v.id}`) })}
+      >
+        Als Bericht ablegen
+      </Knopf>
     </BulkActionBar>
   );
 }
@@ -91,7 +114,8 @@ function Liste({ versuche }: { versuche: Versuch[] }) {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
         Zum Vergleichen zwei bis sechs Läufe ankreuzen, auf dem Telefon einen lange drücken. Wählbar ist ein Lauf mit
-        freigegebenen Kennwerten.
+        freigegebenen Kennwerten. Als Bericht ablegen lässt sich ein Vergleich, wenn zu jedem Lauf der aktuelle
+        Prüfbericht freigegeben ist.
       </p>
       <Vergleich gewaehlt={gewaehlt} beiAufheben={() => setAuswahl([])} />
       <DataTable<Versuch>

@@ -8,6 +8,7 @@ keine Anmeldung: Eine Meldung stösst nur an, verbucht wird der Stand des Speich
 import functools
 import json
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -26,18 +27,25 @@ from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
 from pruefdaten_plattform.pruefbericht.ablage import (
     DatenFehlen,
+    NichtAbzulegen,
     NichtFreizugeben,
+    Reihe,
     erstelle,
+    erstelle_zum_vergleich,
+    lege_vergleich_ab,
     pdf_schluessel,
+    reihe_von,
 )
 from pruefdaten_plattform.pruefbericht.ablage import gib_frei as bericht_gib_frei
-from pruefdaten_plattform.pruefbericht.daten import NichtsZuBerichten
+from pruefdaten_plattform.pruefbericht.daten import NichtsZuBerichten, Unpassend
 from pruefdaten_plattform.pruefbericht.laufvergleich import (
     HOECHSTENS,
     MINDESTENS,
     erstelle_vergleich,
 )
 from pruefdaten_plattform.pruefbericht.setzen import SatzFehler
+from pruefdaten_plattform.pruefbericht.weitergabe import NichtFreigegeben, halte_fest
+from pruefdaten_plattform.pruefbericht.weitergabe import kunden as bekannte_kunden
 from pruefdaten_plattform.regelpflege import Ungueltig, schlage_vor, verwirf
 from pruefdaten_plattform.regelpflege import gib_frei as regel_gib_frei
 from pruefdaten_plattform.regelpflege import vorschau as regel_vorschau_lesen
@@ -73,6 +81,27 @@ def _pdf(name: str, inhalt: bytes) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}"},
     )
+
+
+@contextmanager
+def _berichtsfehler() -> Iterator[None]:
+    """Was beim Erstellen und Freigeben von Berichten schiefgeht, als Antwort mit Begründung."""
+    try:
+        yield
+    except Unpassend as fehler:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
+    except LookupError as fehler:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
+    except (
+        NichtsZuBerichten,
+        DatenFehlen,
+        NichtAbzulegen,
+        NichtFreizugeben,
+        NichtFreigegeben,
+    ) as fehler:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
+    except SatzFehler as fehler:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
 
 
 # So lange wartet die Oberfläche, bevor sie nach einem Abbruch neu verbindet
@@ -128,6 +157,8 @@ def anwendung(
         return person
 
     Pruefend = Annotated[Person, Depends(mit_rolle(PRUEFEN))]
+    # Berichte gehen von beiden Seiten hinaus, vom Labor und von der Fachverantwortung
+    Weitergebend = Annotated[Person, Depends(mit_einer_rolle(PRUEFEN, FACHVERANTWORTUNG))]
     # Regeln vorschlagen: Prüfen sieht die Dateien, die keine Regel lesen kann
     Vorschlagend = Annotated[Person, Depends(mit_einer_rolle(PRUEFEN, FACHVERANTWORTUNG))]
     Fachlich = Annotated[Person, Depends(mit_rolle(FACHVERANTWORTUNG))]
@@ -400,14 +431,21 @@ def anwendung(
 
     # --- Prüfberichte --------------------------------------------------------------------
 
-    def _berichte(versuch_id: int) -> m.Pruefberichte:
+    def _berichte(reihe: Reihe) -> m.Pruefberichte:
+        was = "Den Versuch" if reihe.art == "versuch" else "Den Vergleich"
         with sitzungen() as s:
-            return _oder_404(abfragen.pruefberichte(s, versuch_id), "Den Versuch")
+            return _oder_404(abfragen.pruefberichte(s, reihe), was)
+
+    def _neu_oder_409(neu: bool, nummer: int) -> None:
+        if not neu:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"Fassung {nummer} zeigt schon den heutigen Stand"
+            )
 
     @api.get("/versuche/{versuch_id}/pruefberichte", tags=["Prüfberichte"])
     def pruefberichte(versuch_id: int) -> m.Pruefberichte:
         """Alle Fassungen des Prüfberichts zu einem Dauerlauf, die jüngste zuerst."""
-        return _berichte(versuch_id)
+        return _berichte(Reihe("versuch", versuch_id))
 
     @api.post("/versuche/{versuch_id}/pruefberichte", tags=["Prüfberichte"])
     def pruefbericht_erstellen(person: Pruefend, versuch_id: int) -> m.Pruefberichte:
@@ -416,28 +454,18 @@ def anwendung(
         Zu fertigen Dauerläufen geschieht das von selbst. Von Hand braucht es das für einen
         abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
         """
-        try:
+        with _berichtsfehler():
             fassung = erstelle(sitzungen, speicher, versuch_id, wer=person.name)
-        except LookupError as fehler:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
-        except (NichtsZuBerichten, DatenFehlen) as fehler:
-            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-        except SatzFehler as fehler:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
-        if not fassung.neu:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                f"Fassung {fassung.nummer} zeigt schon den heutigen Stand",
-            )
-        return _berichte(versuch_id)
+        _neu_oder_409(fassung.neu, fassung.nummer)
+        return _berichte(Reihe("versuch", versuch_id))
 
     @api.get("/pruefberichte/{bericht_id}/pdf", tags=["Prüfberichte"])
     def pruefbericht_pdf(s: Lesend, bericht_id: int) -> Response:
-        """Der freigegebene Bericht, sonst der Entwurf."""
-        bericht, versuch = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
+        """Der freigegebene Bericht, sonst der Entwurf. Zu einem Lauf oder zu einem Vergleich."""
+        bericht, name = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
         inhalt = _oder_404(speicher.lies(pdf_schluessel(bericht)), "Das PDF im Speicher")
         zusatz = "" if bericht.freigegeben_am else "-entwurf"
-        return _pdf(f"pruefbericht-{versuch}-{bericht.nummer}{zusatz}.pdf", inhalt)
+        return _pdf(f"{name}-{bericht.nummer}{zusatz}.pdf", inhalt)
 
     @api.post("/pruefberichte/{bericht_id}/freigabe", tags=["Prüfberichte"])
     def pruefbericht_freigeben(
@@ -448,17 +476,42 @@ def anwendung(
         Der Name der Person und die Zeit stehen danach im PDF.
         """
         bericht, _ = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
-        versuch_id = bericht.versuch_id
+        reihe = reihe_von(bericht)
         bemerkung = (angaben.bemerkung or "").strip() or None
-        try:
+        with _berichtsfehler():
             bericht_gib_frei(sitzungen, speicher, bericht_id, person.name, bemerkung)
-        except NichtFreizugeben as fehler:
-            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-        except SatzFehler as fehler:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
-        return _berichte(versuch_id)
+        return _berichte(reihe)
 
-    @api.get("/vergleich/pdf", tags=["Prüfberichte"])
+    @api.post("/pruefberichte/{bericht_id}/weitergaben", tags=["Prüfberichte"])
+    def weitergabe_festhalten(
+        person: Weitergebend, s: Lesend, bericht_id: int, angaben: m.WeitergabeEin
+    ) -> m.Pruefberichte:
+        """Hält fest, dass ein Kunde diese Fassung bekommen hat oder nicht braucht.
+
+        Rolle: pruefen oder fachverantwortung. Verschickt wird hier nichts.
+        """
+        bericht, _ = _oder_404(abfragen.pruefbericht(s, bericht_id), "Den Prüfbericht")
+        reihe = reihe_von(bericht)
+        with _berichtsfehler():
+            halte_fest(
+                sitzungen,
+                bericht_id,
+                angaben.empfaenger,
+                person.name,
+                art=angaben.art,
+                am=angaben.am,
+                bemerkung=angaben.bemerkung,
+            )
+        return _berichte(reihe)
+
+    @api.get("/kunden", tags=["Prüfberichte"])
+    def kunden(s: Lesend) -> list[str]:
+        """Wer schon einmal einen Bericht bekommen hat, als Vorschlag beim Eintragen."""
+        return bekannte_kunden(s)
+
+    # --- Vergleiche ----------------------------------------------------------------------
+
+    @api.get("/vergleich/pdf", tags=["Vergleiche"])
     def vergleich_pdf(
         person: Angemeldet,
         versuch_id: Annotated[list[int], Query(min_length=MINDESTENS, max_length=HOECHSTENS)],
@@ -467,16 +520,41 @@ def anwendung(
 
         Entsteht bei jedem Abruf neu und wird nicht abgelegt. Eine Freigabe gibt es nicht.
         """
-        try:
+        with _berichtsfehler():
             return _pdf(*erstelle_vergleich(sitzungen, versuch_id, wer=person.name))
-        except ValueError as fehler:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(fehler)) from fehler
-        except LookupError as fehler:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
-        except NichtsZuBerichten as fehler:
-            raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
-        except SatzFehler as fehler:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(fehler)) from fehler
+
+    @api.get("/vergleiche", tags=["Vergleiche"])
+    def vergleiche(s: Lesend) -> list[m.VergleichAus]:
+        """Die als Bericht abgelegten Vergleiche, der jüngste zuerst."""
+        return abfragen.vergleiche(s)
+
+    @api.post("/vergleiche", tags=["Vergleiche"])
+    def vergleich_ablegen(person: Pruefend, angaben: m.VergleichEin) -> m.VergleichAbgelegt:
+        """Legt einen Vergleich als Bericht ab, als Entwurf. Rolle: pruefen.
+
+        Zu jedem Lauf muss der heutige Prüfbericht freigegeben sein. Gibt es den Vergleich
+        schon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.
+        """
+        with _berichtsfehler():
+            abgelegt = lege_vergleich_ab(sitzungen, speicher, angaben.versuch_ids, wer=person.name)
+        return m.VergleichAbgelegt(id=abgelegt.vergleich_id, neu=abgelegt.neu)
+
+    @api.get("/vergleiche/{vergleich_id}", tags=["Vergleiche"])
+    def vergleich(s: Lesend, vergleich_id: int) -> m.VergleichAus:
+        return _oder_404(next(iter(abfragen.vergleiche(s, vergleich_id)), None), "Den Vergleich")
+
+    @api.get("/vergleiche/{vergleich_id}/pruefberichte", tags=["Vergleiche"])
+    def vergleichsberichte(vergleich_id: int) -> m.Pruefberichte:
+        """Alle Fassungen des Vergleichsberichts, die jüngste zuerst."""
+        return _berichte(Reihe("vergleich", vergleich_id))
+
+    @api.post("/vergleiche/{vergleich_id}/pruefberichte", tags=["Vergleiche"])
+    def vergleichsbericht_erstellen(person: Pruefend, vergleich_id: int) -> m.Pruefberichte:
+        """Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie."""
+        with _berichtsfehler():
+            fassung = erstelle_zum_vergleich(sitzungen, speicher, vergleich_id, wer=person.name)
+        _neu_oder_409(fassung.neu, fassung.nummer)
+        return _berichte(Reihe("vergleich", vergleich_id))
 
     # --- Rechenvorschriften --------------------------------------------------------------
 

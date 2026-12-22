@@ -1,3 +1,25 @@
 \newcommand{\Zeitstempel}{<< a.stand | pdfzeit >>}
+\newcommand{\Titel}{<< a.titel >>}
+\newcommand{\Verfasser}{<< a.wer >>}
 \newcommand{\ErstelltAm}{<< a.erstellt_am | zeit >>}
 \newcommand{\ErstelltVon}{<< a.erstellt_von >>}
+\newif\ifAbgelegt
+\newif\ifFreigegeben
+<% if a.kennung %>
+\Abgelegttrue
+\newcommand{\Kennung}{<< a.kennung >>}
+\newcommand{\Fassung}{<< a.nummer >>}
+<% else %>
+\newcommand{\Kennung}{}
+\newcommand{\Fassung}{}
+<% endif %>
+<% if a.freigegeben_am %>
+\Freigegebentrue
+\newcommand{\FreigegebenAm}{<< a.freigegeben_am | zeit >>}
+\newcommand{\FreigegebenVon}{<< a.freigegeben_von >>}
+\newcommand{\Bemerkung}{<< a.bemerkung or "" >>}
+<% else %>
+\newcommand{\FreigegebenAm}{}
+\newcommand{\FreigegebenVon}{}
+\newcommand{\Bemerkung}{}
+<% endif %>
