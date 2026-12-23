@@ -41,6 +41,7 @@ from pruefdaten_plattform import (
     schluessel_quittung,
 )
 from pruefdaten_plattform.aufbau import trage_aufbau_nach
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.rueckweg import berichte_nachholen
 from pruefdaten_plattform.speicher import Bestand, Speicher
 
@@ -130,7 +131,7 @@ def verbuche(
     speicher: Speicher,
     schluessel: str,
     *,
-    wer: str = "eingang",
+    wer: Wer = "eingang",
     bestand: Bestand | None = None,
     quittungen: set[str] | None = None,
     jetzt: datetime | None = None,
@@ -186,7 +187,8 @@ def verbuche(
                     if erste
                     else f"Nachlieferung: Fassung {nummer} ersetzt Fassung "
                     f"{nummer - len(ergebnis.neue_fassungen)}",
-                    wer=wer,
+                    wer=name_von(wer),
+                    wer_kennung=kennung_von(wer),
                 )
             )
             # Die Kennwerte der alten Fassung gelten ab jetzt nicht mehr
@@ -209,7 +211,8 @@ def verbuche(
                     status_alt=datei.status,
                     status_neu=datei.status,
                     grund="Fehlt im Speicher" if datei.deleted else "Wieder im Speicher",
-                    wer=wer,
+                    wer=name_von(wer),
+                    wer_kennung=kennung_von(wer),
                 )
             )
         sitzung.flush()
@@ -230,7 +233,7 @@ def verbuche(
     return ergebnis
 
 
-def hole_zurueck(sitzungen: Sitzungen, speicher: Speicher, schluessel: str, wer: str) -> Verbucht:
+def hole_zurueck(sitzungen: Sitzungen, speicher: Speicher, schluessel: str, wer: Wer) -> Verbucht:
     """Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat.
 
     Der Speicher behält jede Fassung. Liegt obenauf nur ein Löschvermerk, nimmt diese
@@ -250,7 +253,7 @@ def abgleich(
     speicher: Speicher,
     *,
     vorsatz: str = f"{ROHDATEN}/",
-    wer: str = "abgleich",
+    wer: Wer = "abgleich",
     jetzt: datetime | None = None,
 ) -> Abgleich:
     """Vergleicht alle Schlüssel unter dem Vorsatz mit der Buchführung und gleicht aus."""
@@ -312,7 +315,8 @@ def abgleich(
         sitzung.add(
             Abgleichslauf(
                 zeit=jetzt or datetime.now(UTC),
-                wer=wer,
+                wer=name_von(wer),
+                wer_kennung=kennung_von(wer),
                 vorsatz=vorsatz,
                 nachverbucht=len(bericht.nachverbucht),
                 nachquittiert=len(bericht.nachquittiert),

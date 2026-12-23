@@ -4,8 +4,9 @@
   schnittstelle --neuladen      Dienst starten und bei jeder Änderung am Code neu starten
   schnittstelle --beschreibung  OpenAPI als JSON ausgeben, ohne Datenbank und Speicher
 
-Einstellungen aus der Umgebung: wie bei der Plattform, dazu SCHNITTSTELLE_ZUGAENGE mit den
-Personen und ihren Rollen.
+Einstellungen aus der Umgebung: wie bei der Plattform, dazu die Anmeldung. Entweder ein
+Anmeldedienst (SCHNITTSTELLE_OIDC_…, siehe oidc.py) oder in der lokalen Entwicklung die
+erfundenen Personen (SCHNITTSTELLE_ZUGAENGE und SCHNITTSTELLE_PERSONENWECHSEL, siehe lokal.py).
 """
 
 import argparse
@@ -19,15 +20,16 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI
 
+from pruefdaten_datenbank.verbindung import adresse
 from pruefdaten_plattform import einstellung
-from pruefdaten_schnittstelle import entwicklung
+from pruefdaten_schnittstelle import lokal, oidc
 from pruefdaten_schnittstelle.anwendung import anwendung, beschreibung
-from pruefdaten_schnittstelle.zugang import personen_aus
+from pruefdaten_schnittstelle.zugang import Verfahren
 
 
 def beschreibung_ohne_umgebung() -> dict[str, Any]:
     """Für die Beschreibung braucht es die Wege, aber weder Datenbank noch Speicher."""
-    return beschreibung(anwendung(None, None, "", {}))  # type: ignore[arg-type]
+    return beschreibung(anwendung(None, None, "", lokal.verfahren({})))  # type: ignore[arg-type]
 
 
 class _StroemeBeendet(logging.Filter):
@@ -47,19 +49,29 @@ class _StroemeBeendet(logging.Filter):
         return True
 
 
+def verfahren() -> Verfahren:
+    """Wie man sich anmeldet. Genau eines muss eingestellt sein."""
+    zugaenge = os.environ.get(lokal.EINSTELLUNG)
+    mit_dienst = os.environ.get(f"{oidc.VORSATZ}AUSSTELLER")
+    if mit_dienst and zugaenge:
+        raise SystemExit("Entweder ein Anmeldedienst oder erfundene Personen, nicht beides")
+    if mit_dienst:
+        return oidc.verfahren(oidc.einstellung_aus(os.environ))
+    if not zugaenge:
+        raise SystemExit(
+            f"Keine Anmeldung eingestellt: {oidc.VORSATZ}AUSSTELLER oder {lokal.EINSTELLUNG}"
+        )
+    lokal.pruefe_ob_lokal(adresse(), os.environ.get(lokal.SCHALTER))
+    return lokal.verfahren(lokal.personen_aus(zugaenge))
+
+
 def aus_der_umgebung() -> FastAPI:
-    """Die Anwendung mit Datenbank, Speicher und Personen aus der Umgebung."""
+    """Die Anwendung mit Datenbank, Speicher und Anmeldung aus der Umgebung."""
     # Hier und nicht in main(): uvicorn richtet die Ausgabe erst danach ein
     logging.getLogger("uvicorn.error").addFilter(_StroemeBeendet())
-    zugaenge = os.environ.get("SCHNITTSTELLE_ZUGAENGE")
-    if not zugaenge:
-        raise SystemExit("SCHNITTSTELLE_ZUGAENGE ist nicht gesetzt")
-    personen = personen_aus(zugaenge)
-    wechseln = entwicklung.erlaubt()
-    app = anwendung(einstellung.sitzungen(), einstellung.speicher(), einstellung.bucket(), personen)
-    if wechseln:
-        entwicklung.ergaenze(app, personen)
-    return app
+    return anwendung(
+        einstellung.sitzungen(), einstellung.speicher(), einstellung.bucket(), verfahren()
+    )
 
 
 def eigene_ordner() -> list[str]:

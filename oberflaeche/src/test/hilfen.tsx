@@ -7,10 +7,12 @@ import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
+import type { Schemas } from "../api/client";
+
 export interface Anfrage {
   art: string;
   weg: string;
-  kennwort: string | null;
+  zugang: string | null;
   inhalt: unknown;
 }
 
@@ -34,7 +36,7 @@ export function schnittstelle(antworten: Record<string, Antwort>): Anfrage[] {
       const anfrage: Anfrage = {
         art: wie.method ?? "GET",
         weg: ziel,
-        kennwort: kopf.get("Authorization")?.replace("Bearer ", "") ?? null,
+        zugang: kopf.get("Authorization")?.replace("Bearer ", "") ?? null,
         inhalt: typeof wie.body === "string" ? JSON.parse(wie.body) : undefined,
       };
       gesehen.push(anfrage);
@@ -65,9 +67,13 @@ export function stelleAuf(seite: ReactElement, weg = "/") {
   );
 }
 
-export const LEA = { name: "Lea Lesen", rollen: ["lesen"] };
-export const PAUL = { name: "Paul Prüfer", rollen: ["lesen", "pruefen"] };
-export const FRIEDA = { name: "Frieda Fachverantwortung", rollen: ["fachverantwortung", "lesen"] };
+function person(name: string, kennung: string, rollen: string[]): Schemas["Ich"] {
+  return { name, kennung, rollen, gruppen: [], gilt_bis: null, aussteller: null };
+}
+
+export const LEA = person("Lea Lesen", "lokal-lea", ["lesen"]);
+export const PAUL = person("Paul Prüfer", "lokal-paul", ["lesen", "pruefen"]);
+export const FRIEDA = person("Frieda Fachverantwortung", "lokal-frieda", ["fachverantwortung", "lesen"]);
 
 /**
  * Ob ein Knopf gesperrt ist. Das ui-kit sperrt einen Knopf mit Begründung über

@@ -5,6 +5,7 @@ Der Eingang für die Meldungen des Speichers hängt mit an dieser Anwendung. Er 
 keine Anmeldung: Eine Meldung stösst nur an, verbucht wird der Stand des Speichers.
 """
 
+import asyncio
 import functools
 import json
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -13,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy import select
@@ -53,17 +54,19 @@ from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.verarbeiten import stosse_an, stosse_quarantaene_an
 from pruefdaten_plattform.verbuchen import abgleich, hole_zurueck, verbuche
-from pruefdaten_schnittstelle import abfragen
+from pruefdaten_schnittstelle import abfragen, lokal
 from pruefdaten_schnittstelle import modelle as m
 from pruefdaten_schnittstelle.live import Quelle, Verteiler
 from pruefdaten_schnittstelle.profillauf import GRENZEN
 from pruefdaten_schnittstelle.zugang import (
     FACHVERANTWORTUNG,
+    LESEN,
     PRUEFEN,
     VERWALTUNG,
     Person,
+    Verfahren,
     anmeldung,
-    pruefe_rolle,
+    mit_rolle,
 )
 
 type Sitzungen = sessionmaker[Session]
@@ -112,7 +115,7 @@ def anwendung(
     sitzungen: Sitzungen,
     speicher: Speicher,
     bucket: str,
-    personen: dict[str, Person],
+    verfahren: Verfahren,
     aenderungen: Quelle | None = None,
 ) -> FastAPI:
     """Die Schnittstelle. aenderungen ersetzt in Tests das Hören auf die Datenbank."""
@@ -139,36 +142,68 @@ def anwendung(
             yield offen
 
     Lesend = Annotated[Session, Depends(sitzung)]
-    Angemeldet = Annotated[Person, Depends(anmeldung(personen))]
+    angemeldet = anmeldung(verfahren)
+    Angemeldet = Annotated[Person, Depends(angemeldet)]
 
-    def mit_rolle(rolle: str) -> Callable[[Person], Person]:
-        def person(angemeldet: Angemeldet) -> Person:
-            pruefe_rolle(angemeldet, rolle)
-            return angemeldet
+    def als(*rollen: str) -> Callable[[Person], Person]:
+        """Wer eine dieser Rollen hat. Mit ihr handelt die Person dann auch."""
 
-        return person
-
-    def mit_einer_rolle(*rollen: str) -> Callable[[Person], Person]:
-        def person(angemeldet: Angemeldet) -> Person:
-            if not set(rollen) & angemeldet.rollen:
-                pruefe_rolle(angemeldet, rollen[0])  # meldet, was fehlt
-            return angemeldet
+        def person(wer: Angemeldet) -> Person:
+            return mit_rolle(wer, *rollen)
 
         return person
 
-    Pruefend = Annotated[Person, Depends(mit_rolle(PRUEFEN))]
+    Pruefend = Annotated[Person, Depends(als(PRUEFEN))]
     # Berichte gehen von beiden Seiten hinaus, vom Labor und von der Fachverantwortung
-    Weitergebend = Annotated[Person, Depends(mit_einer_rolle(PRUEFEN, FACHVERANTWORTUNG))]
+    Weitergebend = Annotated[Person, Depends(als(PRUEFEN, FACHVERANTWORTUNG))]
     # Regeln vorschlagen: Prüfen sieht die Dateien, die keine Regel lesen kann
-    Vorschlagend = Annotated[Person, Depends(mit_einer_rolle(PRUEFEN, FACHVERANTWORTUNG))]
-    Fachlich = Annotated[Person, Depends(mit_rolle(FACHVERANTWORTUNG))]
-    Verwaltend = Annotated[Person, Depends(mit_rolle(VERWALTUNG))]
+    Vorschlagend = Annotated[Person, Depends(als(PRUEFEN, FACHVERANTWORTUNG))]
+    Fachlich = Annotated[Person, Depends(als(FACHVERANTWORTUNG))]
+    Verwaltend = Annotated[Person, Depends(als(VERWALTUNG))]
 
-    api = APIRouter(prefix="/api", dependencies=[Depends(anmeldung(personen))])
+    # --- Anmeldung -----------------------------------------------------------------------
 
-    @api.get("/ich", tags=["Anmeldung"])
+    # Diese Wege brauchen keine Rolle: Wer sich anmelden will oder keine hat, soll sehen,
+    # woran es liegt
+    vorab = APIRouter(prefix="/api", tags=["Anmeldung"])
+
+    @vorab.get("/anmeldung")
+    def wie_anmelden(anfrage: Request) -> m.Anmeldung:
+        """Wie sich die Oberfläche anmeldet. Der einzige Weg ohne Anmeldung."""
+        # Die Zugänge der erfundenen Personen bekommt nur, wer auf diesem Rechner sitzt
+        von_hier = lokal.von_diesem_rechner(anfrage.client.host if anfrage.client else None)
+        return m.Anmeldung(
+            art=verfahren.art,
+            aussteller=verfahren.aussteller,
+            client=verfahren.client,
+            umfang=verfahren.umfang,
+            personen=[
+                m.LokalePerson(name=p.name, rollen=sorted(p.rollen), zugang=zugang)
+                for zugang, p in (verfahren.personen or {}).items()
+                if von_hier
+            ],
+        )
+
+    @vorab.get("/ich")
     def ich(person: Angemeldet) -> m.Ich:
-        return m.Ich(name=person.name, rollen=sorted(person.rollen))
+        """Wer angemeldet ist, und warum die Person darf, was sie darf."""
+        zuordnung = verfahren.zuordnung or {}
+        return m.Ich(
+            name=person.name,
+            kennung=person.kennung,
+            rollen=sorted(person.rollen),
+            gruppen=[m.Gruppe(name=g, rolle=zuordnung.get(g)) for g in person.gruppen],
+            gilt_bis=person.gilt_bis,
+            aussteller=verfahren.aussteller,
+        )
+
+    @vorab.get("/ich/handlungen")
+    def eigene_handlungen(person: Angemeldet, s: Lesend) -> list[m.Handlung]:
+        """Was unter der eigenen Kennung festgehalten ist, das Jüngste zuerst."""
+        return abfragen.handlungen(s, person.kennung)
+
+    app.include_router(vorab)
+    api = APIRouter(prefix="/api", dependencies=[Depends(als(LESEN))])
 
     # --- Stand ---------------------------------------------------------------------------
 
@@ -177,17 +212,28 @@ def anwendung(
         return abfragen.stand(s, speicher)
 
     @api.get("/aenderungen", tags=["Stand"], response_class=EventSourceResponse)
-    async def aenderungen_live() -> AsyncIterator[ServerSentEvent]:
+    async def aenderungen_live(person: Angemeldet) -> AsyncIterator[ServerSentEvent]:
         """Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.
 
         Zuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je
         Änderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:
         Was davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt
         nach dem Neuverbinden wieder «bereit».
+
+        Der Strom endet mit dem Zugang der Person: Ein entzogenes Recht wirkt auch hier. Die
+        Oberfläche verbindet dann mit dem erneuerten Zugang neu.
         """
         async with verteiler.abonniere() as schlange:
             while True:
-                was = await schlange.get()
+                rest = (
+                    (person.gilt_bis - datetime.now(UTC)).total_seconds()
+                    if person.gilt_bis
+                    else None
+                )
+                try:
+                    was = await asyncio.wait_for(schlange.get(), rest)
+                except TimeoutError:
+                    return
                 if was == VERBUNDEN:
                     # Ohne data verwirft ein Empfänger das Ereignis (so will es die Norm)
                     yield ServerSentEvent(event="bereit", data={}, retry=WIEDER_VERBINDEN_MS)
@@ -203,7 +249,7 @@ def anwendung(
     @api.post("/abgleiche", tags=["Stand"])
     def abgleich_jetzt(person: Verwaltend, s: Lesend) -> m.AbgleichAus:
         """Gleicht jetzt ab, ohne auf den Zeitplan zu warten. Rolle: verwaltung."""
-        abgleich(sitzungen, speicher, wer=person.name)
+        abgleich(sitzungen, speicher, wer=person.wer)
         return abfragen.abgleiche(s, 1)[0]
 
     @api.get("/ueberwachung", tags=["Stand"])
@@ -227,6 +273,7 @@ def anwendung(
                 {
                     "entscheid": angaben.entscheid,
                     "wer": person.name,
+                    "kennung": person.kennung,
                     "zeit": datetime.now(UTC).isoformat(),
                 }
             ).encode(),
@@ -333,7 +380,7 @@ def anwendung(
                 status.HTTP_409_CONFLICT,
                 "Neu anstossen lässt sich nur eine Datei in der Quarantäne oder mit Fehler",
             )
-        stosse_an(sitzungen, datei_id, wer=person.name)
+        stosse_an(sitzungen, datei_id, wer=person.wer)
         s.expire_all()
         return _oder_404(abfragen.datei(s, speicher, datei_id), "Die Datei")
 
@@ -344,7 +391,7 @@ def anwendung(
         if not gebucht.deleted:
             raise HTTPException(status.HTTP_409_CONFLICT, "Die Datei liegt im Speicher")
         try:
-            hole_zurueck(sitzungen, speicher, gebucht.schluessel, wer=person.name)
+            hole_zurueck(sitzungen, speicher, gebucht.schluessel, wer=person.wer)
         except LookupError as fehler:
             raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
         s.expire_all()
@@ -353,7 +400,7 @@ def anwendung(
     @api.post("/quarantaene/anstoss", tags=["Dateien"])
     def quarantaene_anstoss(person: Pruefend) -> m.Angestossen:
         """Lässt jede Datei in der Quarantäne noch einmal verarbeiten. Rolle: pruefen."""
-        return m.Angestossen(dateien=stosse_quarantaene_an(sitzungen, wer=person.name))
+        return m.Angestossen(dateien=stosse_quarantaene_an(sitzungen, wer=person.wer))
 
     # --- Versuche ------------------------------------------------------------------------
 
@@ -373,7 +420,7 @@ def anwendung(
             pflege_versuch(
                 sitzungen,
                 versuch_id,
-                person.name,
+                person.wer,
                 angaben.model_dump(include=angaben.model_fields_set),
             )
         except LookupError as fehler:
@@ -409,7 +456,7 @@ def anwendung(
                 status.HTTP_404_NOT_FOUND, f"Den Regelkreis {regelkreis} gibt es nicht"
             )
         try:
-            setze_grenze(sitzungen, versuch_id, regelkreis, person.name, werte)
+            setze_grenze(sitzungen, versuch_id, regelkreis, person.wer, werte)
         except LookupError as fehler:
             raise HTTPException(status.HTTP_404_NOT_FOUND, str(fehler)) from fehler
         with sitzungen() as s:
@@ -455,7 +502,7 @@ def anwendung(
         abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
         """
         with _berichtsfehler():
-            fassung = erstelle(sitzungen, speicher, versuch_id, wer=person.name)
+            fassung = erstelle(sitzungen, speicher, versuch_id, wer=person.wer)
         _neu_oder_409(fassung.neu, fassung.nummer)
         return _berichte(Reihe("versuch", versuch_id))
 
@@ -479,7 +526,7 @@ def anwendung(
         reihe = reihe_von(bericht)
         bemerkung = (angaben.bemerkung or "").strip() or None
         with _berichtsfehler():
-            bericht_gib_frei(sitzungen, speicher, bericht_id, person.name, bemerkung)
+            bericht_gib_frei(sitzungen, speicher, bericht_id, person.wer, bemerkung)
         return _berichte(reihe)
 
     @api.post("/pruefberichte/{bericht_id}/weitergaben", tags=["Prüfberichte"])
@@ -497,7 +544,7 @@ def anwendung(
                 sitzungen,
                 bericht_id,
                 angaben.empfaenger,
-                person.name,
+                person.wer,
                 art=angaben.art,
                 am=angaben.am,
                 bemerkung=angaben.bemerkung,
@@ -536,7 +583,7 @@ def anwendung(
         schon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.
         """
         with _berichtsfehler():
-            abgelegt = lege_vergleich_ab(sitzungen, speicher, angaben.versuch_ids, wer=person.name)
+            abgelegt = lege_vergleich_ab(sitzungen, speicher, angaben.versuch_ids, wer=person.wer)
         return m.VergleichAbgelegt(id=abgelegt.vergleich_id, neu=abgelegt.neu)
 
     @api.get("/vergleiche/{vergleich_id}", tags=["Vergleiche"])
@@ -552,7 +599,7 @@ def anwendung(
     def vergleichsbericht_erstellen(person: Pruefend, vergleich_id: int) -> m.Pruefberichte:
         """Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie."""
         with _berichtsfehler():
-            fassung = erstelle_zum_vergleich(sitzungen, speicher, vergleich_id, wer=person.name)
+            fassung = erstelle_zum_vergleich(sitzungen, speicher, vergleich_id, wer=person.wer)
         _neu_oder_409(fassung.neu, fassung.nummer)
         return _berichte(Reihe("vergleich", vergleich_id))
 
@@ -577,7 +624,7 @@ def anwendung(
         """
         bekannt = s.scalars(select(Vorschrift).where(Vorschrift.version == version)).one_or_none()
         _oder_404(bekannt, f"Die Version {version}")
-        if not gib_frei(sitzungen, version, person.name, bemerkung=angaben.bemerkung):
+        if not gib_frei(sitzungen, version, person.wer, bemerkung=angaben.bemerkung):
             raise HTTPException(
                 status.HTTP_409_CONFLICT, f"Version {version} ist schon freigegeben"
             )
@@ -620,7 +667,7 @@ def anwendung(
                 messprogramm=angaben.messprogramm.strip(),
                 pruefstand=(angaben.pruefstand or "").strip() or None,
                 inhalt=inhalt.model_dump(),
-                wer=person.name,
+                wer=person.wer,
                 bemerkung=angaben.bemerkung,
             )
         except Ungueltig as fehler:
@@ -658,7 +705,7 @@ def anwendung(
         """
         _regel(regel_id)
         try:
-            frei = regel_gib_frei(sitzungen, regel_id, person.name, angaben.bemerkung)
+            frei = regel_gib_frei(sitzungen, regel_id, person.wer, angaben.bemerkung)
         except LookupError as fehler:
             raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
         except Ungueltig as fehler:

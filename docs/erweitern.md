@@ -117,6 +117,20 @@ Auswertung auf Abruf oder ein abgelegter Bericht ist, entscheidet nur `angaben-v
 Fassungen und Freigabe beider Berichte stehen in `ablage.py`, die Weitergabe an Kunden in
 `weitergabe.py`.
 
+## Einen anderen Anmeldedienst anbinden
+
+1. Beim Dienst die Oberfläche als öffentlichen Client eintragen: Authorization Code Flow mit PKCE,
+   Rückkehr nach `https://…/anmeldung`, nach dem Abmelden `https://…/`.
+2. Gruppen oder App-Rollen anlegen und dafür sorgen, dass sie im Zugriffstoken stehen.
+3. `SCHNITTSTELLE_OIDC_…` setzen, siehe `schnittstelle/…/oidc.py`. Auf zwei Felder kommt es an:
+   der Empfänger muss diese Schnittstelle sein, und das Kennungsfeld darf sich für eine Person nie
+   ändern. Nicht der Benutzername und nicht die E-Mail. Aussteller und Schlüsseladresse brauchen
+   https, sonst startet die Schnittstelle nicht.
+4. Anmelden und auf «Mein Zugang» nachsehen, ob Kennung, Gruppen und Rollen stimmen.
+
+Ein neues Feld, das festhält, wer etwas getan hat, bekommt immer eine zweite Spalte für die
+Kennung (`handelnd.py`) und einen Eintrag in `handlungen()` in `abfragen.py`.
+
 ## Das Schema ändern
 
 1. Modell in `datenbank/…/modelle.py` ändern.

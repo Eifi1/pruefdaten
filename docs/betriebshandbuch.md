@@ -242,11 +242,28 @@ des Objekts oder aus dem Spiegel zurück.
 **Die Freigabe wird abgelehnt.** Seit dem Entwurf haben sich Daten geändert, etwa durch eine
 Nachlieferung oder berichtigte Stammdaten. Neue Fassung erstellen, ansehen, freigeben.
 
+## Anmeldung
+
+**Jemand kommt hinein, sieht aber nur «Mein Zugang».** Keine Gruppe des Kontos gibt die Rolle
+«lesen». Die Seite nennt alle Gruppen, die der Anmeldedienst mitschickt, und ihre Rolle. Fehlt
+die richtige, gehört das Konto beim Anmeldedienst in die Gruppe. Steht sie da, aber ohne Rolle,
+fehlt sie in `SCHNITTSTELLE_OIDC_ZUORDNUNG`. Danach ab- und wieder anmelden.
+
+**Niemand kommt hinein.** Meldet die Oberfläche «Der Anmeldedienst antwortet nicht», ist er oder
+der Weg dorthin gestört. Wer schon angemeldet ist, arbeitet weiter, bis der Zugang abläuft. Kommt
+man vom Dienst zurück und ist trotzdem nicht angemeldet, stimmt das Token nicht mit der
+Einstellung überein, meist `EMPFAENGER` oder `TOKENAUSSTELLER`. Auch eine falsch gehende Uhr
+führt dazu: Mehr als 30 Sekunden Abweichung lehnt die Schnittstelle ab.
+
+**Ein Konto wird gesperrt.** Laufende Zugänge gelten noch, bis sie ablaufen. Erneuern lässt sich
+ein gesperrtes Konto nicht.
+
 ## Was hier nicht gebaut ist
 
-Das Projekt ist ein Übungsprojekt. Für einen Betrieb fehlen: die Anmeldung über ein
-Firmenkonto, die Zustellung von Meldungen per E-Mail, der Übergabedienst als
-Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
+Das Projekt ist ein Übungsprojekt. Die Anmeldung ist nur mit Keycloak und erfundenen Konten
+erprobt, nicht mit Entra ID oder AD FS. Für einen Betrieb fehlen ausserdem: verschlüsselte
+Verbindungen (https), ohne die sich die Oberfläche ausserhalb von localhost nicht anmelden kann,
+die Zustellung von Meldungen per E-Mail, der Übergabedienst als Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
 
 **Lebenszeichen und Sperrfrist.** Der Bucket führt Fassungen, und jeder Durchlauf eines
 Übergabedienstes überschreibt sein Lebenszeichen. Alte Fassungen darunter löscht eine Regel

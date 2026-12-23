@@ -19,6 +19,7 @@ from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
@@ -26,10 +27,12 @@ from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 
 P1 = dauerlaeufe(gesamt=20)[0]
 PERSONEN = {
-    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"})),
-    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
-    "kennwort-fach-00000000": Person("Frieda", frozenset({"lesen", "fachverantwortung"})),
-    "kennwort-verwaltung-00": Person("Vera", frozenset({"lesen", "verwaltung"})),
+    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}), "k-lea"),
+    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"}), "k-paul"),
+    "kennwort-fach-00000000": Person(
+        "Frieda", frozenset({"lesen", "fachverantwortung"}), "k-frieda"
+    ),
+    "kennwort-verwaltung-00": Person("Vera", frozenset({"lesen", "verwaltung"}), "k-vera"),
 }
 LEA, PAUL, FRIEDA, VERA = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 
@@ -72,7 +75,7 @@ def welt(
     assert fremd is not None
     verarbeite_alle(sitzungen, speicher, offene(sitzungen))
     gib_frei(sitzungen, VERSION, "Fachverantwortung")
-    api = TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
     return Welt(api, sitzungen, speicher, dateien, fremd, inhalt)
 
 

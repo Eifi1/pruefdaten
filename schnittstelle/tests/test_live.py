@@ -2,17 +2,20 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from pruefdaten_datenbank.aenderungen import VERBUNDEN
-from pruefdaten_schnittstelle import live
+from pruefdaten_schnittstelle import live, lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.live import Verteiler
 from pruefdaten_schnittstelle.zugang import Person
 
-PERSONEN = {"kennwort-nur-lesen-000": Person("Lea Lesen", frozenset({"lesen"}))}
+LEA = Person("Lea Lesen", frozenset({"lesen"}), "k-lea")
+PERSONEN = {"kennwort-nur-lesen-000": LEA}
 
 
 class Datenbank:
@@ -99,7 +102,13 @@ def test_ohne_zuhoerer_steht_keine_verbindung() -> None:
 
 def test_strom_braucht_eine_anmeldung() -> None:
     schnittstelle = TestClient(
-        anwendung(None, None, "pruefdaten", PERSONEN, aenderungen=Datenbank().hoere)  # type: ignore[arg-type]
+        anwendung(
+            None,  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            "pruefdaten",
+            lokal.verfahren(PERSONEN),
+            aenderungen=Datenbank().hoere,
+        )
     )
 
     assert schnittstelle.get("/api/aenderungen").status_code == 401
@@ -112,7 +121,7 @@ def test_strom_meldet_bereit_und_dann_die_aenderungen() -> None:
         await asyncio.Event().wait()  # die Datenbank schweigt danach
 
     schnittstelle = TestClient(
-        anwendung(None, None, "pruefdaten", PERSONEN, aenderungen=zwei_meldungen)  # type: ignore[arg-type]
+        anwendung(None, None, "pruefdaten", lokal.verfahren(PERSONEN), aenderungen=zwei_meldungen)  # type: ignore[arg-type]
     )
     with schnittstelle.stream(
         "GET", "/api/aenderungen", headers={"Authorization": "Bearer kennwort-nur-lesen-000"}
@@ -132,3 +141,24 @@ def test_strom_meldet_bereit_und_dann_die_aenderungen() -> None:
         "event: aenderung",
         'data: {"tabelle":"datei"}',
     ]
+
+
+def test_strom_endet_mit_dem_zugang() -> None:
+    """Danach verbindet die Oberfläche neu, und dabei wird der Zugang wieder geprüft."""
+
+    async def schweigt() -> AsyncIterator[str]:
+        yield VERBUNDEN
+        await asyncio.Event().wait()
+
+    bald = datetime.now(UTC) + timedelta(seconds=1)
+    personen = {"kennwort-nur-lesen-000": replace(LEA, gilt_bis=bald)}
+    schnittstelle = TestClient(
+        anwendung(None, None, "pruefdaten", lokal.verfahren(personen), aenderungen=schweigt)  # type: ignore[arg-type]
+    )
+
+    antwort = schnittstelle.get(
+        "/api/aenderungen", headers={"Authorization": "Bearer kennwort-nur-lesen-000"}
+    )
+
+    assert "bereit" in antwort.text
+    assert datetime.now(UTC) >= bald

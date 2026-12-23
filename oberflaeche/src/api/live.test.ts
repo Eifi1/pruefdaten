@@ -1,6 +1,15 @@
 import { expect, it, vi } from "vitest";
 
-import { abstandMs, buendler, NETZ_SEKUNDEN, SPEICHER_BUENDELN_MS, zeigtSpeicher } from "./live";
+import { fehlantwort, schnittstelle } from "../test/hilfen";
+import { merkeZugang, setzeErneuern } from "./client";
+import {
+  abstandMs,
+  buendler,
+  NETZ_SEKUNDEN,
+  SPEICHER_BUENDELN_MS,
+  stromMitZugang,
+  zeigtSpeicher,
+} from "./live";
 
 it("fragt ohne Strom so oft wie die Seite will, mit Strom nur als Netz", () => {
   expect(abstandMs(10, false)).toBe(10_000);
@@ -32,4 +41,21 @@ it("liest bei Lebenszeichen höchstens alle fünf Sekunden neu, bei der Buchfüh
   vi.advanceTimersByTime(SPEICHER_BUENDELN_MS);
   expect(gelesen).toEqual(["speicher", "alles"]);
   vi.useRealTimers();
+});
+
+// Das Kit beendet einen Strom nach 401 für immer und versucht es nach einem Fehler wieder
+it("der Strom versucht es wieder, wenn sich der Zugang nur gerade nicht erneuern liess", async () => {
+  merkeZugang("alt");
+  schnittstelle({ "GET /api/aenderungen": fehlantwort(401, "abgelaufen") });
+  setzeErneuern(async () => "gescheitert");
+
+  await expect(stromMitZugang("/api/aenderungen")).rejects.toThrow("nicht erneuern");
+});
+
+it("der Strom endet, wenn die Anmeldung vorbei ist", async () => {
+  merkeZugang("alt");
+  schnittstelle({ "GET /api/aenderungen": fehlantwort(401, "abgelaufen") });
+  setzeErneuern(async () => "abgelaufen");
+
+  expect((await stromMitZugang("/api/aenderungen")).status).toBe(401);
 });

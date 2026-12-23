@@ -40,8 +40,31 @@ export interface paths {
          *     Änderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:
          *     Was davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt
          *     nach dem Neuverbinden wieder «bereit».
+         *
+         *     Der Strom endet mit dem Zugang der Person: Ein entzogenes Recht wirkt auch hier. Die
+         *     Oberfläche verbindet dann mit dem erneuerten Zugang neu.
          */
         get: operations["aenderungen_live_api_aenderungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/anmeldung": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wie Anmelden
+         * @description Wie sich die Oberfläche anmeldet. Der einzige Weg ohne Anmeldung.
+         */
+        get: operations["wie_anmelden_api_anmeldung_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -215,8 +238,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ich */
+        /**
+         * Ich
+         * @description Wer angemeldet ist, und warum die Person darf, was sie darf.
+         */
         get: operations["ich_api_ich_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ich/handlungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Eigene Handlungen
+         * @description Was unter der eigenen Kennung festgehalten ist, das Jüngste zuerst.
+         */
+        get: operations["eigene_handlungen_api_ich_handlungen_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -916,6 +962,26 @@ export interface components {
             dateien: number[];
         };
         /**
+         * Anmeldung
+         * @description Wie sich die Oberfläche anmeldet: über einen Anmeldedienst (oidc) oder in der lokalen
+         *     Entwicklung als eine der erfundenen Personen (lokal).
+         */
+        Anmeldung: {
+            /**
+             * Art
+             * @enum {string}
+             */
+            art: "oidc" | "lokal";
+            /** Aussteller */
+            aussteller: string | null;
+            /** Client */
+            client: string | null;
+            /** Personen */
+            personen: components["schemas"]["LokalePerson"][];
+            /** Umfang */
+            umfang: string | null;
+        };
+        /**
          * AusnahmeAus
          * @description Was an einem Prüfstand anders ist als in der Regel seines Programms.
          */
@@ -1262,10 +1328,33 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** Gruppe */
+        Gruppe: {
+            /** Name */
+            name: string;
+            /** Rolle */
+            rolle: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Handlung */
+        Handlung: {
+            /** Name */
+            name: string;
+            /** Rolle */
+            rolle: string | null;
+            /** Verweis */
+            verweis: string;
+            /** Was */
+            was: string;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
         };
         /**
          * Herkunft
@@ -1294,6 +1383,14 @@ export interface components {
         };
         /** Ich */
         Ich: {
+            /** Aussteller */
+            aussteller: string | null;
+            /** Gilt Bis */
+            gilt_bis: string | null;
+            /** Gruppen */
+            gruppen: components["schemas"]["Gruppe"][];
+            /** Kennung */
+            kennung: string;
             /** Name */
             name: string;
             /** Rollen */
@@ -1476,6 +1573,15 @@ export interface components {
             /** Pruefstand */
             pruefstand: string;
         };
+        /** LokalePerson */
+        LokalePerson: {
+            /** Name */
+            name: string;
+            /** Rollen */
+            rollen: string[];
+            /** Zugang */
+            zugang: string;
+        };
         /**
          * Meldung
          * @description Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.
@@ -1621,6 +1727,10 @@ export interface components {
             erstellt_von: string;
             /** Freigegeben Am */
             freigegeben_am: string | null;
+            /** Freigegeben Kennung */
+            freigegeben_kennung: string | null;
+            /** Freigegeben Rolle */
+            freigegeben_rolle: string | null;
             /** Freigegeben Von */
             freigegeben_von: string | null;
             /** Id */
@@ -2362,6 +2472,26 @@ export interface operations {
             };
         };
     };
+    wie_anmelden_api_anmeldung_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+        };
+    };
     dateien_api_dateien_get: {
         parameters: {
             query?: {
@@ -2642,6 +2772,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ich"];
+                };
+            };
+        };
+    };
+    eigene_handlungen_api_ich_handlungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handlung"][];
                 };
             };
         };

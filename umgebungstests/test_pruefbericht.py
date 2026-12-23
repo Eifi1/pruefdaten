@@ -32,6 +32,7 @@ from pruefdaten_plattform.pruefbericht.setzen import Angaben, SatzFehler
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import veraltete, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
@@ -44,8 +45,10 @@ from pruefdaten_steuerung.definitionen import (
 
 P1 = dauerlaeufe(gesamt=3)[0]
 PERSONEN = {
-    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
-    "kennwort-fach-00000000": Person("Frieda", frozenset({"lesen", "fachverantwortung"})),
+    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"}), "k-paul"),
+    "kennwort-fach-00000000": Person(
+        "Frieda", frozenset({"lesen", "fachverantwortung"}), "k-frieda"
+    ),
 }
 PAUL, FRIEDA = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 
@@ -117,7 +120,7 @@ def test_steuerung_setzt_den_entwurf_und_die_freigabe_steht_im_pdf(
     ).success
     assert anforderungen() == []
 
-    api = TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
     offen = api.get(f"/api/versuche/{lauf}/pruefberichte", headers=PAUL).json()
     (entwurf,) = offen["berichte"]
     assert (entwurf["stand"], entwurf["erstellt_von"]) == ("entwurf", "steuerung")

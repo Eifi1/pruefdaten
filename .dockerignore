@@ -14,3 +14,5 @@ src
 .coverage
 junit*.xml
 oberflaeche
+# Die erfundenen Konten gehören in kein Abbild
+infra/keycloak

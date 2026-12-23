@@ -7,7 +7,7 @@ import { type EventStreamState, type StreamEvent, useEventStream } from "@eifi1/
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { kennwort, meldeAb } from "./client";
+import { hatZugang, mitZugang } from "./client";
 
 export type LiveZustand = EventStreamState;
 
@@ -105,8 +105,25 @@ export function buendler(lies: (nurSpeicher: boolean) => void, uhr: Uhr = ECHTE_
   };
 }
 
+/**
+ * Der Strom mit dem Zugang der Person. Immer dieselbe Funktion, sonst verbände der Strom bei
+ * jedem Zeichnen neu.
+ *
+ * Nach einem 401 hört das Kit für immer auf. Das stimmt, wenn die Anmeldung vorbei ist. Liess
+ * sich der Zugang nur gerade nicht erneuern, weil der Anmeldedienst nicht antwortet, gilt sie
+ * noch: Dann ist es ein Fehler, und das Kit versucht es wieder.
+ */
+export const stromMitZugang: typeof fetch = async (ziel, wie) => {
+  const antwort = await mitZugang(String(ziel), wie);
+  if (antwort.status === 401 && hatZugang()) {
+    void antwort.body?.cancel().catch(() => undefined);
+    throw new Error("Der Zugang liess sich gerade nicht erneuern");
+  }
+  return antwort;
+};
+
 /** Hält den Strom offen, solange jemand angemeldet ist. Einmal im Rahmen der Anwendung. */
-export function useLiveAktualisierung(): LiveZustand {
+export function useLiveAktualisierung(an = true): LiveZustand {
   const zwischenspeicher = useQueryClient();
   const [buendel] = useState(() =>
     buendler((nurSpeicher) => {
@@ -123,13 +140,10 @@ export function useLiveAktualisierung(): LiveZustand {
   // «bereit» kommt nach jedem Verbinden: Was davor geschah, hat die Oberfläche nicht gehört.
   // «aenderung» kommt je geänderte Tabelle. Beides heisst: neu lesen. Ein Lebenszeichen oder
   // eine liegen gebliebene Messung betrifft nur, was den Stand der Messrechner zeigt.
-  const stand = useEventStream("/api/aenderungen", {
-    headers: (): Record<string, string> => {
-      const zugang = kennwort();
-      return zugang ? { Authorization: `Bearer ${zugang}` } : {};
-    },
+  const stand = useEventStream(an ? "/api/aenderungen" : null, {
+    // Hängt den Zugang an und erneuert ihn. Der Strom endet mit ihm und verbindet dann neu
+    fetch: stromMitZugang,
     onEvent: neuLesen,
-    onUnauthorized: meldeAb,
   });
 
   useEffect(() => {

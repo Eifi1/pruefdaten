@@ -18,6 +18,7 @@ from pruefdaten_datenbank.modelle import Datei, Fassung, Pruefstand, Regel
 from pruefdaten_fachlogik.verzeichnis import NACH_SIGNAL
 from pruefdaten_plattform import regeln
 from pruefdaten_plattform.einheiten import UMRECHNUNG
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.regeln import Kanal, Lesart, Programm, Regelwerk, lies_aufbau
 from pruefdaten_plattform.regelwerk import (
     FREIGEGEBEN,
@@ -170,7 +171,7 @@ def schlage_vor(
     messprogramm: str,
     pruefstand: str | None,
     inhalt: dict[str, Any],
-    wer: str,
+    wer: Wer,
     bemerkung: str | None = None,
 ) -> int:
     """Legt einen Vorschlag als neue Fassung an. Ein offener für dieselbe Regel wird verworfen."""
@@ -190,7 +191,8 @@ def schlage_vor(
             fassung=letzte + 1,
             inhalt=inhalt,
             stand=VORSCHLAG,
-            vorgeschlagen_von=wer,
+            vorgeschlagen_von=name_von(wer),
+            vorgeschlagen_kennung=kennung_von(wer),
             bemerkung=bemerkung,
         )
         sitzung.add(regel)
@@ -229,7 +231,7 @@ def _betroffen(sitzung: Session, messprogramm: str, pruefstand: str | None) -> l
 
 
 def gib_frei(
-    sitzungen: Sitzungen, regel_id: int, wer: str, bemerkung: str | None = None
+    sitzungen: Sitzungen, regel_id: int, wer: Wer, bemerkung: str | None = None
 ) -> Freigegeben:
     with sitzungen.begin() as sitzung:
         regel = sitzung.get_one(Regel, regel_id, with_for_update=True)
@@ -251,7 +253,8 @@ def gib_frei(
         )
         sitzung.flush()  # erst abgelöst, dann freigegeben: Es gilt immer höchstens eine
         regel.stand = FREIGEGEBEN
-        regel.freigegeben_von, regel.freigegeben_am = wer, datetime.now(UTC)
+        regel.freigegeben_von, regel.freigegeben_am = name_von(wer), datetime.now(UTC)
+        regel.freigegeben_kennung, regel.freigegeben_rolle = kennung_von(wer), rolle_von(wer)
         if bemerkung:
             regel.bemerkung = bemerkung
         betroffen = _betroffen(sitzung, programm, pruefstand)

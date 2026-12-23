@@ -5,20 +5,23 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
-from pruefdaten_schnittstelle.zugang import Person, personen_aus
+from pruefdaten_schnittstelle.lokal import personen_aus
+from pruefdaten_schnittstelle.zugang import Person
 
 PERSONEN = {
-    "kennwort-nur-lesen-000": Person("Lea Lesen", frozenset({"lesen"})),
-    "kennwort-pruefen-00000": Person("Paul Prüfen", frozenset({"lesen", "pruefen"})),
+    "kennwort-ohne-rolle-0": Person("Olaf Ohne", frozenset(), "k-olaf"),
+    "kennwort-nur-lesen-000": Person("Lea Lesen", frozenset({"lesen"}), "k-lea"),
+    "kennwort-pruefen-00000": Person("Paul Prüfen", frozenset({"lesen", "pruefen"}), "k-paul"),
 }
 
 
 @pytest.fixture
 def schnittstelle() -> TestClient:
     """Ohne Datenbank und Speicher: Die Rollen werden geprüft, bevor es beides braucht."""
-    return TestClient(anwendung(None, None, "pruefdaten", PERSONEN))  # type: ignore[arg-type]
+    return TestClient(anwendung(None, None, "pruefdaten", lokal.verfahren(PERSONEN)))  # type: ignore[arg-type]
 
 
 def als(kennwort: str) -> dict[str, str]:
@@ -32,9 +35,21 @@ def test_ohne_anmeldung_gibt_es_nichts(schnittstelle: TestClient) -> None:
 
 
 def test_angemeldete_person_sieht_ihre_rollen(schnittstelle: TestClient) -> None:
-    antwort = schnittstelle.get("/api/ich", headers=als("kennwort-pruefen-00000"))
+    ich = schnittstelle.get("/api/ich", headers=als("kennwort-pruefen-00000")).json()
 
-    assert antwort.json() == {"name": "Paul Prüfen", "rollen": ["lesen", "pruefen"]}
+    assert (ich["name"], ich["kennung"]) == ("Paul Prüfen", "k-paul")
+    assert ich["rollen"] == ["lesen", "pruefen"]
+
+
+def test_ohne_die_rolle_lesen_sieht_man_nur_wer_man_ist(schnittstelle: TestClient) -> None:
+    ohne = als("kennwort-ohne-rolle-0")
+
+    assert schnittstelle.get("/api/ich", headers=ohne).json()["rollen"] == []
+    antwort = schnittstelle.get("/api/regeln", headers=ohne)
+    assert (antwort.status_code, antwort.json()["detail"]) == (
+        403,
+        "Dafür braucht es die Rolle «lesen»",
+    )
 
 
 @pytest.mark.parametrize(
@@ -69,18 +84,21 @@ def test_eingang_braucht_keine_anmeldung(schnittstelle: TestClient) -> None:
 
 
 def test_personen_aus_der_einstellung() -> None:
-    personen = personen_aus(
-        json.dumps({"ein-langes-kennwort-1": {"name": "Vera", "rollen": ["verwaltung"]}})
-    )
+    vera = {"name": "Vera", "kennung": "lokal-vera", "rollen": ["verwaltung"]}
+    personen = personen_aus(json.dumps({"ein-langer-zugang-1": vera}))
 
-    assert personen["ein-langes-kennwort-1"] == Person("Vera", frozenset({"lesen", "verwaltung"}))
+    # Keine Rolle kommt von selbst dazu, auch «lesen» nicht
+    assert personen["ein-langer-zugang-1"] == Person(
+        "Vera", frozenset({"verwaltung"}), "lokal-vera"
+    )
 
 
 def test_einstellung_mit_fehler_wird_abgelehnt() -> None:
+    vera = {"name": "Vera", "kennung": "lokal-vera", "rollen": ["chefin"]}
     with pytest.raises(ValueError, match="Unbekannte Rolle bei Vera: chefin"):
-        personen_aus(json.dumps({"ein-langes-kennwort-1": {"name": "Vera", "rollen": ["chefin"]}}))
+        personen_aus(json.dumps({"ein-langer-zugang-1": vera}))
     with pytest.raises(ValueError, match="kürzer als 16 Zeichen"):
-        personen_aus(json.dumps({"kurz": {"name": "Vera"}}))
+        personen_aus(json.dumps({"kurz": vera | {"rollen": []}}))
 
 
 def test_beschreibung_nennt_jeden_weg_mit_antwort() -> None:

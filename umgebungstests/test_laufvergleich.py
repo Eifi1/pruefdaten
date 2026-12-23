@@ -19,6 +19,7 @@ from pruefdaten_plattform.pruefbericht.laufvergleich import sammle_laeufe
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import verarbeite
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
@@ -26,7 +27,7 @@ from pruefdaten_simulation.schreiber import schreibe_lastzyklus
 
 P1, P2, _ = dauerlaeufe(gesamt=3)
 LEA = {"Authorization": "Bearer kennwort-lesen-0000000"}
-PERSONEN = {"kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}))}
+PERSONEN = {"kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}), "k-lea")}
 WEG = "/api/vergleich/pdf"
 
 
@@ -56,7 +57,7 @@ def test_vergleich_als_pdf_mit_benannten_seiten_und_csv_aller_laeufe(
     tmp_path: Path,
 ) -> None:
     eins, zwei = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
     vorher = api.get(WEG, headers=LEA, params={"versuch_id": [eins, zwei]})
     assert (vorher.status_code, vorher.json()["detail"]) == (
         409,
@@ -119,7 +120,7 @@ def test_unpassende_auswahl_wird_abgelehnt(
 ) -> None:
     gib_vorschrift_frei(sitzungen, VERSION, "Frieda")
     eins, _ = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
 
     def status(*versuche: int) -> int:
         return api.get(WEG, headers=LEA, params={"versuch_id": list(versuche)}).status_code

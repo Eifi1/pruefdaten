@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from pruefdaten_datenbank.modelle import Rechenvorschrift
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.kennwerte import trage_version_ein
 from pruefdaten_plattform.verbuchen import Sitzungen
 
@@ -26,7 +27,7 @@ class Version:
 def gib_frei(
     sitzungen: Sitzungen,
     version: str,
-    wer: str,
+    wer: Wer,
     *,
     bemerkung: str | None = None,
     jetzt: datetime | None = None,
@@ -40,7 +41,9 @@ def gib_frei(
         if eintrag.freigegeben_am is not None:
             return False
         eintrag.freigegeben_am = jetzt or datetime.now(UTC)
-        eintrag.freigegeben_von = wer
+        eintrag.freigegeben_von = name_von(wer)
+        eintrag.freigegeben_kennung = kennung_von(wer)
+        eintrag.freigegeben_rolle = rolle_von(wer)
         eintrag.bemerkung = bemerkung
         return True
 

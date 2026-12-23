@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Pruefbericht, Weitergabe
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.pruefbericht.ablage import Reihe, reihe_von
 from pruefdaten_plattform.pruefbericht.daten import Unpassend
 from pruefdaten_plattform.pruefbericht.setzen import ORTSZEIT
@@ -39,7 +40,7 @@ def halte_fest(
     sitzungen: Sitzungen,
     bericht_id: int,
     empfaenger: str,
-    wer: str,
+    wer: Wer,
     *,
     art: Art = "weitergegeben",
     am: date | None = None,
@@ -80,7 +81,8 @@ def halte_fest(
                 art=art,
                 am=am,
                 bemerkung=bemerkung,
-                erfasst_von=wer,
+                erfasst_von=name_von(wer),
+                erfasst_kennung=kennung_von(wer),
             )
         )
 

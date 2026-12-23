@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.modelle import DimVersuch, Grenze, Versuch, VersuchAenderung
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 
 type Sitzungen = sessionmaker[Session]
 
@@ -37,10 +38,16 @@ def _text(wert: object) -> str | None:
     return None if wert is None else str(wert)
 
 
-def _merke(sitzung: Session, versuch_id: int, wer: str, a: Aenderung, jetzt: datetime) -> None:
+def _merke(sitzung: Session, versuch_id: int, wer: Wer, a: Aenderung, jetzt: datetime) -> None:
     sitzung.add(
         VersuchAenderung(
-            versuch_id=versuch_id, zeit=jetzt, wer=wer, feld=a.feld, alt=a.alt, neu=a.neu
+            versuch_id=versuch_id,
+            zeit=jetzt,
+            wer=name_von(wer),
+            wer_kennung=kennung_von(wer),
+            feld=a.feld,
+            alt=a.alt,
+            neu=a.neu,
         )
     )
 
@@ -48,7 +55,7 @@ def _merke(sitzung: Session, versuch_id: int, wer: str, a: Aenderung, jetzt: dat
 def pflege_versuch(
     sitzungen: Sitzungen,
     versuch_id: int,
-    wer: str,
+    wer: Wer,
     werte: dict[str, str | int | None],
     *,
     jetzt: datetime | None = None,
@@ -88,7 +95,7 @@ def setze_grenze(
     sitzungen: Sitzungen,
     versuch_id: int,
     regelkreis: str,
-    wer: str,
+    wer: Wer,
     werte: GrenzWerte | None,
     *,
     jetzt: datetime | None = None,

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Pruefbericht, Vergleich, Vergleichslauf, Versuch
 from pruefdaten_plattform import schluessel_pruefbericht, schluessel_vergleichsbericht
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.pruefbericht.anhang import als_csv
 from pruefdaten_plattform.pruefbericht.daten import grundlagen, sammle
 from pruefdaten_plattform.pruefbericht.laufvergleich import (
@@ -172,7 +173,7 @@ def _lege_ab(
     reihe: Reihe,
     nummer: int,
     e: _Entwurf,
-    wer: str,
+    wer: Wer,
     jetzt: datetime,
 ) -> Erstellt:
     # Erst der Speicher, dann die Buchführung: Was dort steht, gibt es auch
@@ -190,7 +191,8 @@ def _lege_ab(
         grundlage=e.grundlage,
         vorlage=e.vorlage,
         erstellt_am=jetzt,
-        erstellt_von=wer,
+        erstellt_von=name_von(wer),
+        erstellt_kennung=kennung_von(wer),
     )
     sitzung.add(eintrag)
     sitzung.flush()
@@ -201,7 +203,7 @@ def erstelle(
     sitzungen: Sitzungen,
     speicher: Speicher,
     versuch_id: int,
-    wer: str,
+    wer: Wer,
     *,
     jetzt: datetime | None = None,
     setze: Setzen = als_pdf,
@@ -234,7 +236,7 @@ def erstelle(
         tex = als_tex(inhalt, [(t.datei, t.inhalt) for t in daten.tabellen])
         beigelegt = {t.datei: als_csv(t) for t in daten.tabellen}
         name = str(daten.stammdaten["versuch"])
-        pdf = setze(tex, Angaben(name, nummer, jetzt, wer), beigelegt)
+        pdf = setze(tex, Angaben(name, nummer, jetzt, name_von(wer)), beigelegt)
         entwurf = _Entwurf(daten.grundlage, VORLAGE, inhalt, tex, beigelegt, pdf)
         return _lege_ab(sitzung, speicher, reihe, nummer, entwurf, wer, jetzt)
 
@@ -273,7 +275,7 @@ def _neue_fassung(
     sitzung: Session,
     speicher: Speicher,
     vergleich: Vergleich,
-    wer: str,
+    wer: Wer,
     jetzt: datetime,
     setze: Setzen,
 ) -> Erstellt:
@@ -300,7 +302,7 @@ def _neue_fassung(
     angaben = Vergleichsangaben(
         laeufe=tuple(lauf.name for lauf in laeufe),
         erstellt_am=jetzt,
-        erstellt_von=wer,
+        erstellt_von=name_von(wer),
         kennung=kennung(vergleich.nummer),
         nummer=nummer,
     )
@@ -313,7 +315,7 @@ def lege_vergleich_ab(
     sitzungen: Sitzungen,
     speicher: Speicher,
     versuch_ids: Sequence[int],
-    wer: str,
+    wer: Wer,
     *,
     jetzt: datetime | None = None,
     setze: Setzen = als_pdf,
@@ -340,7 +342,12 @@ def lege_vergleich_ab(
             for versuch_id in versuch_ids:
                 if sitzung.get(Versuch, versuch_id) is None:
                     raise LookupError(f"Den Versuch {versuch_id} gibt es nicht")
-            vergleich = Vergleich(nummer=hoechste + 1, angelegt_am=jetzt, angelegt_von=wer)
+            vergleich = Vergleich(
+                nummer=hoechste + 1,
+                angelegt_am=jetzt,
+                angelegt_von=name_von(wer),
+                angelegt_kennung=kennung_von(wer),
+            )
             sitzung.add(vergleich)
             sitzung.flush()
             sitzung.add_all(
@@ -356,7 +363,7 @@ def erstelle_zum_vergleich(
     sitzungen: Sitzungen,
     speicher: Speicher,
     vergleich_id: int,
-    wer: str,
+    wer: Wer,
     *,
     jetzt: datetime | None = None,
     setze: Setzen = als_pdf,
@@ -405,7 +412,7 @@ def lage_des_vergleichs(sitzung: Session, versuch_ids: Sequence[int]) -> Lage:
 
 
 def _angaben(
-    sitzung: Session, b: Pruefbericht, jetzt: datetime, wer: str, bemerkung: str | None
+    sitzung: Session, b: Pruefbericht, jetzt: datetime, wer: Wer, bemerkung: str | None
 ) -> Angaben | Vergleichsangaben:
     """Die Angaben der Fassung, wie sie mit der Freigabe im PDF stehen."""
     if b.versuch_id is not None:
@@ -415,7 +422,7 @@ def _angaben(
             erstellt_am=b.erstellt_am,
             erstellt_von=b.erstellt_von,
             freigegeben_am=jetzt,
-            freigegeben_von=wer,
+            freigegeben_von=name_von(wer),
             bemerkung=bemerkung,
         )
     return Vergleichsangaben(
@@ -425,7 +432,7 @@ def _angaben(
         kennung=kennung(sitzung.get_one(Vergleich, b.vergleich_id).nummer),
         nummer=b.nummer,
         freigegeben_am=jetzt,
-        freigegeben_von=wer,
+        freigegeben_von=name_von(wer),
         bemerkung=bemerkung,
     )
 
@@ -443,7 +450,7 @@ def gib_frei(
     sitzungen: Sitzungen,
     speicher: Speicher,
     bericht_id: int,
-    wer: str,
+    wer: Wer,
     bemerkung: str | None = None,
     *,
     jetzt: datetime | None = None,
@@ -490,7 +497,9 @@ def gib_frei(
         )
         speicher.schreibe(reihe.schluessel(bericht.nummer, FREIGEGEBEN), pdf)
         bericht.freigegeben_am = jetzt
-        bericht.freigegeben_von = wer
+        bericht.freigegeben_von = name_von(wer)
+        bericht.freigegeben_kennung = kennung_von(wer)
+        bericht.freigegeben_rolle = rolle_von(wer)
         bericht.bemerkung = bemerkung
         bericht.sha256 = hashlib.sha256(pdf).hexdigest()
 

@@ -1,0 +1,180 @@
+{
+  "realm": "pruefdaten",
+  "displayName": "pruefdaten, nur zum Üben",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "de"
+  ],
+  "defaultLocale": "de",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "groups": [
+    {
+      "name": "pruefdaten-lesen"
+    },
+    {
+      "name": "pruefdaten-pruefen"
+    },
+    {
+      "name": "pruefdaten-fachverantwortung"
+    },
+    {
+      "name": "pruefdaten-verwaltung"
+    }
+  ],
+  "users": [
+    {
+      "id": "3f0c1a52-0000-4000-8000-000000000001",
+      "username": "lea",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Lea",
+      "lastName": "Lesen",
+      "email": "lea@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nur-lokal",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/pruefdaten-lesen"
+      ]
+    },
+    {
+      "id": "3f0c1a52-0000-4000-8000-000000000002",
+      "username": "paul",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Paul",
+      "lastName": "Prüfer",
+      "email": "paul@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nur-lokal",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/pruefdaten-lesen",
+        "/pruefdaten-pruefen"
+      ]
+    },
+    {
+      "id": "3f0c1a52-0000-4000-8000-000000000003",
+      "username": "frieda",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Frieda",
+      "lastName": "Fachverantwortung",
+      "email": "frieda@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nur-lokal",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/pruefdaten-lesen",
+        "/pruefdaten-fachverantwortung"
+      ]
+    },
+    {
+      "id": "3f0c1a52-0000-4000-8000-000000000004",
+      "username": "vera",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vera",
+      "lastName": "Verwaltung",
+      "email": "vera@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nur-lokal",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/pruefdaten-lesen",
+        "/pruefdaten-verwaltung"
+      ]
+    },
+    {
+      "id": "3f0c1a52-0000-4000-8000-000000000005",
+      "username": "otto",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Otto",
+      "lastName": "Ohnegruppe",
+      "email": "otto@example.com",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nur-lokal",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "pruefdaten-oberflaeche",
+      "name": "Oberfläche von pruefdaten",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/anmeldung"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/"
+      },
+      "fullScopeAllowed": false,
+      "protocolMappers": [
+        {
+          "name": "Gruppen",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "Empfänger",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "pruefdaten-schnittstelle",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

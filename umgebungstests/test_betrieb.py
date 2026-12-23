@@ -21,6 +21,7 @@ from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import abgleich, verbuche
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
@@ -31,8 +32,8 @@ if TYPE_CHECKING:
 
 P1 = dauerlaeufe(gesamt=20)[0]
 PERSONEN = {
-    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"})),
-    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
+    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}), "k-lea"),
+    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"}), "k-paul"),
 }
 LEA, PAUL = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 ABGEBROCHEN = "P1-V001_0003.tdms.tmp"
@@ -40,7 +41,7 @@ ABGEBROCHEN = "P1-V001_0003.tdms.tmp"
 
 @pytest.fixture
 def api(sitzungen: Sitzungen, speicher: S3Speicher, bucket: str) -> TestClient:
-    return TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    return TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
 
 
 def stand(api: TestClient) -> Any:

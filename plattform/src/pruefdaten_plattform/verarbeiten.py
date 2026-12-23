@@ -38,6 +38,7 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_datenbank.modelle import Untersuchung as Lauf_
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import kennwerte, schluessel_vorschau
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.lesen import als_json
 from pruefdaten_plattform.regelwerk import lade_regelwerk
 from pruefdaten_plattform.speicher import Speicher
@@ -346,7 +347,7 @@ def wartende(sitzungen: Sitzungen, *, ohne_fehlgeschlagene: bool = False) -> lis
 
 
 def stosse_an(
-    sitzungen: Sitzungen, datei_id: int, wer: str, grund: str = "Erneut angestossen"
+    sitzungen: Sitzungen, datei_id: int, wer: Wer, grund: str = "Erneut angestossen"
 ) -> None:
     """Setzt die Datei auf «eingegangen», damit sie noch einmal verarbeitet wird."""
     with sitzungen.begin() as sitzung:
@@ -357,7 +358,8 @@ def stosse_an(
                 status_alt=datei.status,
                 status_neu="eingegangen",
                 grund=grund,
-                wer=wer,
+                wer=name_von(wer),
+                wer_kennung=kennung_von(wer),
             )
         )
         datei.status = "eingegangen"
@@ -365,7 +367,7 @@ def stosse_an(
         datei.fehler, datei.fehler_am = None, None
 
 
-def stosse_quarantaene_an(sitzungen: Sitzungen, wer: str) -> list[int]:
+def stosse_quarantaene_an(sitzungen: Sitzungen, wer: Wer) -> list[int]:
     """Lässt jede Datei in der Quarantäne noch einmal verarbeiten, etwa nach einer neuen Regel."""
     with sitzungen() as sitzung:
         dateien = list(

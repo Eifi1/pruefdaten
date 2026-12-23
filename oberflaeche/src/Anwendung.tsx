@@ -9,13 +9,13 @@ import {
   type AppShellNavItem,
 } from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Calculator, Files, Gauge, GitCompareArrows, LineChart, ListTree, LogOut, ShieldAlert } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Activity, Calculator, Files, Gauge, GitCompareArrows, LineChart, ListTree, LogOut, ShieldAlert, UserRound } from "lucide-react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router";
 
 import { useAbfrage, useIch } from "./api/abfragen";
-import { beobachteAbmeldung, kennwort, meldeAb, merkeKennwort, type Schemas } from "./api/client";
-import { holePersonen, startPerson } from "./api/entwicklung";
+import { type Beginn, beginne, meldeAb, RUECKWEG, werde, type Wie } from "./api/anmeldung";
+import { beobachteAbmeldung, type Schemas } from "./api/client";
 import { type LiveZustand, useLiveAktualisierung } from "./api/live";
 import { useSimulation } from "./api/simulation";
 import { useApplyContrast, useApplyPalette, useApplyTextSize, useApplyTheme, useTheme } from "./erscheinung";
@@ -36,6 +36,7 @@ const Regeln = lazy(() => import("./seiten/Regeln").then((m) => ({ default: m.Re
 const Versuch = lazy(() => import("./seiten/Versuch").then((m) => ({ default: m.Versuch })));
 const Vergleich = lazy(() => import("./seiten/Vergleich").then((m) => ({ default: m.Vergleich })));
 const Vergleiche = lazy(() => import("./seiten/Vergleiche").then((m) => ({ default: m.Vergleiche })));
+const Zugang = lazy(() => import("./seiten/Zugang").then((m) => ({ default: m.Zugang })));
 const Versuche = lazy(() => import("./seiten/Versuche").then((m) => ({ default: m.Versuche })));
 
 // Nur in der Entwicklung, im Bau fällt der Teil ganz weg
@@ -63,15 +64,17 @@ const LIVE_ERKLAERUNG: Record<LiveZustand, string> = {
   disconnected: "Die Seiten fragen alle 10 Sekunden neu",
 };
 
-function Rahmen() {
+function Rahmen({ wie }: { wie: Wie }) {
   const thema = useTheme();
-  const live = useLiveAktualisierung();
   const ich = useIch();
-  const stand = useAbfrage<Schemas["Stand"]>("/api/stand", undefined, { alleSekunden: 10 });
+  // Angemeldet, aber ohne die Rolle «lesen»: Dann gibt es nur die Seite, die das erklärt
+  const ohneZugang = ich.data !== undefined && !ich.data.rollen.includes("lesen");
+  const live = useLiveAktualisierung(ich.data !== undefined && !ohneZugang);
+  const stand = useAbfrage<Schemas["Stand"]>(ich.isPending || ohneZugang ? null : "/api/stand", undefined, { alleSekunden: 10 });
   const offen = (stand.data?.dateien.quarantaene ?? 0) + (stand.data?.fehlgeschlagen.length ?? 0);
   const simulation = useSimulation();
 
-  const navigation: AppShellNavItem[] = [
+  const navigation: AppShellNavItem[] = ohneZugang ? [] : [
     { to: "/", label: "Stand", icon: Activity, end: true },
     { to: "/dateien", label: "Dateien", icon: Files },
     { to: "/quarantaene", label: "Quarantäne", icon: ShieldAlert, count: offen || null },
@@ -92,19 +95,25 @@ function Rahmen() {
           brand={<TopBarBrand logo={<Zeichen />} name="pruefdaten" to="/" />}
           actions={
             <>
-              <LiveStatus state={live} title={LIVE_ERKLAERUNG[live]} className="text-sm text-muted" />
-              {Entwicklungsmenue ? (
+              {ohneZugang ? null : <LiveStatus state={live} title={LIVE_ERKLAERUNG[live]} className="text-sm text-muted" />}
+              {Entwicklungsmenue && wie.art === "lokal" ? (
                 <Suspense fallback={null}>
-                  <Entwicklungsmenue />
+                  <Entwicklungsmenue personen={wie.personen} />
                 </Suspense>
               ) : null}
               {ich.data ? (
-                <span className="hidden text-sm text-muted sm:inline" title={`Rollen: ${ich.data.rollen.join(", ")}`}>
-                  {ich.data.name}
-                </span>
+                <Link
+                  to="/zugang"
+                  className="inline-flex items-center gap-1 text-sm text-muted hover:underline"
+                  aria-label={`Mein Zugang: ${ich.data.name}`}
+                  title={`Rollen: ${ich.data.rollen.join(", ") || "keine"}`}
+                >
+                  <UserRound className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">{ich.data.name}</span>
+                </Link>
               ) : null}
               <ThemeToggle mode={thema.mode} onToggle={thema.toggle} />
-              <Button variant="ghost" size="sm" onClick={meldeAb}>
+              <Button variant="ghost" size="sm" onClick={() => void meldeAb()}>
                 <LogOut className="size-4" aria-hidden="true" />
                 Abmelden
               </Button>
@@ -114,7 +123,14 @@ function Rahmen() {
       }
     >
       <Suspense fallback={<Spinner label="Wird geladen" showLabel />}>
+        {/* Erst wissen, wer es ist: Sonst fragte die Seite, was die Person nicht sehen darf */}
+        {ich.isPending ? (
+          <Spinner label="Wird geladen" showLabel />
+        ) : ohneZugang ? (
+          <Zugang />
+        ) : (
         <Routes>
+          <Route path="zugang" element={<Zugang />} />
           <Route index element={<Stand />} />
           <Route path="dateien" element={<Dateien />} />
           <Route path="dateien/:dateiId" element={<Datei />} />
@@ -127,8 +143,11 @@ function Rahmen() {
           <Route path="rechenvorschriften/:version" element={<Quelltext />} />
           <Route path="regeln" element={<Regeln />} />
           <Route path="pruefstaende" element={<Pruefstaende />} />
+          {/* Einen Augenblick lang noch die Adresse der Rückkehr, bis der Wechsel zurück gilt */}
+          <Route path={RUECKWEG.slice(1)} element={null} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        )}
       </Suspense>
     </AppShell>
   );
@@ -141,35 +160,52 @@ export function Anwendung() {
   useApplyContrast({ account: null });
 
   const zwischenspeicher = useQueryClient();
-  const [angemeldet, setAngemeldet] = useState(() => kennwort() !== null);
+  const navigiere = useNavigate();
+  const [beginn, setBeginn] = useState<Partial<Beginn> | null>(null);
+  const [versuch, setVersuch] = useState(0);
   useEffect(
     () =>
       beobachteAbmeldung(() => {
         zwischenspeicher.clear();
-        setAngemeldet(false);
+        setBeginn((b) => ({ ...b, angemeldet: false, fehler: undefined }));
       }),
     [zwischenspeicher],
   );
-
-  // In der lokalen Entwicklung beginnt man angemeldet. Nach «Abmelden» nicht: Dort will man
-  // die Anmeldung sehen
-  const [sucht, setSucht] = useState(() => import.meta.env.DEV && kennwort() === null);
+  // Ein Ereignis des Effekts: navigiere ist nach jedem Seitenwechsel eine andere Funktion, und
+  // begonnen wird nur einmal
+  const begonnen = useEffectEvent((b: Beginn) => {
+    if (b.zurueck !== undefined) void navigiere(b.zurueck, { replace: true });
+    setBeginn(b);
+  });
   useEffect(() => {
-    if (!sucht) return;
     let gilt = true;
-    void holePersonen().then((personen) => {
-      if (!gilt) return;
-      if (personen) {
-        merkeKennwort(startPerson(personen).kennwort);
-        setAngemeldet(true);
-      }
-      setSucht(false);
-    });
+    beginne().then(
+      (b) => {
+        if (gilt) begonnen(b);
+      },
+      (grund: unknown) => {
+        if (gilt) setBeginn({ fehler: grund instanceof Error ? grund.message : "Die Schnittstelle antwortet nicht" });
+      },
+    );
     return () => {
       gilt = false;
     };
-  }, [sucht]);
+  }, [versuch]);
 
-  if (sucht) return <Spinner label="Wird geladen" />;
-  return angemeldet ? <Rahmen /> : <Anmeldung beiErfolg={() => setAngemeldet(true)} />;
+  if (beginn === null) return <Spinner label="Wird geladen" />;
+  if (beginn.angemeldet && beginn.wie) return <Rahmen wie={beginn.wie} />;
+  return (
+    <Anmeldung
+      wie={beginn.wie}
+      fehler={beginn.fehler}
+      beiPerson={(p) => {
+        werde(p);
+        setBeginn((b) => ({ ...b, angemeldet: true }));
+      }}
+      nochmals={() => {
+        setBeginn(null);
+        setVersuch((n) => n + 1);
+      }}
+    />
+  );
 }

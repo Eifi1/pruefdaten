@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { merkeKennwort, type Schemas } from "../api/client";
+import { merkeZugang, type Schemas } from "../api/client";
 import { gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { kontakt } from "../teile/kontakt";
 import { Stand } from "./Stand";
@@ -151,7 +151,7 @@ const STAND = {
 } satisfies Schemas["Stand"];
 
 it("zeigt, wo jemand hinsehen muss", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   schnittstelle({ "GET /api/ich": LEA, "GET /api/stand": STAND });
 
   stelleAuf(<Stand />);
@@ -187,7 +187,7 @@ it("zeigt, wo jemand hinsehen muss", async () => {
 });
 
 it("stellt die Meldungen der eigenen Rolle nach oben", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   schnittstelle({ "GET /api/ich": PAUL, "GET /api/stand": STAND });
 
   stelleAuf(<Stand />);
@@ -201,7 +201,7 @@ it("stellt die Meldungen der eigenen Rolle nach oben", async () => {
 });
 
 it("lässt die Rolle pruefen über eine liegen gebliebene Messung entscheiden", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const gesehen = schnittstelle({
     "GET /api/ich": PAUL,
     "GET /api/stand": STAND,
@@ -224,7 +224,7 @@ it("lässt die Rolle pruefen über eine liegen gebliebene Messung entscheiden", 
 });
 
 it("zeigt einen gefällten Entscheid, bis der Messrechner ihn ausgeführt hat", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const entschieden = {
     ...STAND,
     liegen_geblieben: [

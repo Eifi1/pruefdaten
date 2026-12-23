@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { merkeKennwort, type Schemas } from "../api/client";
+import { merkeZugang, type Schemas } from "../api/client";
 import { FRIEDA, gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { Aenderungen, GrenzenPflege, StammdatenKarte } from "./VersuchPflege";
 
@@ -24,7 +24,7 @@ const VERSUCH: Schemas["VersuchZeile"] = {
 };
 
 it("schickt beim Berichtigen nur, was sich geändert hat", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const gesehen = schnittstelle({ "GET /api/ich": PAUL, "PATCH /api/versuche/1": VERSUCH });
   stelleAuf(<StammdatenKarte v={VERSUCH} />);
 
@@ -41,7 +41,7 @@ it("schickt beim Berichtigen nur, was sich geändert hat", async () => {
 });
 
 it("lässt Stammdaten nur mit der Rolle pruefen berichtigen", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   schnittstelle({ "GET /api/ich": LEA });
   stelleAuf(<StammdatenKarte v={VERSUCH} />);
 
@@ -50,7 +50,7 @@ it("lässt Stammdaten nur mit der Rolle pruefen berichtigen", async () => {
 });
 
 it("setzt eine eigene Grenze und nimmt sie wieder zurück", async () => {
-  merkeKennwort("fach-nur-lokal-00000");
+  merkeZugang("fach-nur-lokal-00000");
   const eigen = { regelkreis: "kraft", r2_mindestens: 0.999, abweichung_hoechstens: 0.05, eigen: true };
   const gesehen = schnittstelle({
     "GET /api/ich": FRIEDA,

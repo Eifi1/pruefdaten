@@ -34,6 +34,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 BUCH = "buch"
 KENNWERTE = "kennwerte"
 
+# Neben jedem Namen steht die Kennung der Person aus dem Anmeldedienst. Sie ändert sich nie und
+# ist eindeutig, der Name ist es nicht. Leer bei Diensten und bei Einträgen von früher.
+KENNUNG = 255  # so lang darf «sub» in OpenID Connect höchstens sein
+
 STATUS = ("eingegangen", "geprueft", "quarantaene", "abgebrochen")
 _STATUS_SQL = ", ".join(f"'{s}'" for s in STATUS)
 
@@ -154,6 +158,7 @@ class VersuchAenderung(Basis):
     versuch_id: Mapped[int] = mapped_column(ForeignKey(f"{BUCH}.versuch.id"), index=True)
     zeit: Mapped[datetime] = _zeit(server_default=func.now())
     wer: Mapped[str] = mapped_column(String(100))
+    wer_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
     feld: Mapped[str] = mapped_column(String(80))
     alt: Mapped[str | None]
     neu: Mapped[str | None]
@@ -241,8 +246,11 @@ class Regel(Basis):
     inhalt: Mapped[dict[str, Any]] = mapped_column(JSONB)
     stand: Mapped[str] = mapped_column(String(20))
     vorgeschlagen_von: Mapped[str] = mapped_column(String(100))
+    vorgeschlagen_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
     vorgeschlagen_am: Mapped[datetime] = _zeit(server_default=func.now())
     freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    freigegeben_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
+    freigegeben_rolle: Mapped[str | None] = mapped_column(String(30))
     freigegeben_am: Mapped[datetime | None] = _zeit()
     bemerkung: Mapped[str | None]
 
@@ -272,6 +280,7 @@ class Vergleich(Basis):
     nummer: Mapped[int] = mapped_column(unique=True)  # fortlaufend ohne Lücken: VB-0001
     angelegt_am: Mapped[datetime] = _zeit(server_default=func.now())
     angelegt_von: Mapped[str] = mapped_column(String(100))
+    angelegt_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
 
 
 class Vergleichslauf(Basis):
@@ -314,8 +323,11 @@ class Pruefbericht(Basis):
     vorlage: Mapped[str] = mapped_column(String(20))  # Version der Satzvorlage
     erstellt_am: Mapped[datetime] = _zeit(server_default=func.now())
     erstellt_von: Mapped[str] = mapped_column(String(100))
+    erstellt_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
     freigegeben_am: Mapped[datetime | None] = _zeit()
     freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    freigegeben_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
+    freigegeben_rolle: Mapped[str | None] = mapped_column(String(30))
     bemerkung: Mapped[str | None]
     sha256: Mapped[str | None] = mapped_column(String(64))  # des freigegebenen PDF
 
@@ -342,6 +354,7 @@ class Weitergabe(Basis):
     bemerkung: Mapped[str | None]
     erfasst_am: Mapped[datetime] = _zeit(server_default=func.now())
     erfasst_von: Mapped[str] = mapped_column(String(100))
+    erfasst_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
 
 
 class Ereignis(Basis):
@@ -357,6 +370,7 @@ class Ereignis(Basis):
     status_neu: Mapped[str] = mapped_column(String(20))
     grund: Mapped[str | None]
     wer: Mapped[str | None] = mapped_column(String(100))
+    wer_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
 
 
 class Abgleichslauf(Basis):
@@ -368,6 +382,7 @@ class Abgleichslauf(Basis):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     zeit: Mapped[datetime] = _zeit(server_default=func.now(), index=True)
     wer: Mapped[str] = mapped_column(String(100))
+    wer_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
     vorsatz: Mapped[str] = mapped_column(String(400))
     nachverbucht: Mapped[int]
     nachquittiert: Mapped[int]
@@ -507,6 +522,8 @@ class Rechenvorschrift(Basis):
     version: Mapped[str] = mapped_column(String(30), primary_key=True)
     freigegeben_am: Mapped[datetime | None] = _zeit()
     freigegeben_von: Mapped[str | None] = mapped_column(String(100))
+    freigegeben_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
+    freigegeben_rolle: Mapped[str | None] = mapped_column(String(30))
     bemerkung: Mapped[str | None]
     # Wie die Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht. Abgelegt,
     # wenn die Plattform zum ersten Mal mit ihr rechnet, danach nie mehr geändert.

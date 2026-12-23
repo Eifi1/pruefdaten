@@ -52,8 +52,9 @@ def test_die_dienste_belegen_dieselben_ports_wie_in_den_containern(alle: list[Di
     in_containern = {int(p) for p in re.findall(r'- "(\d+):\d+"', COMPOSE)}
 
     assert len(ports) == len(set(ports))
-    # Nur die Datenbank weicht ab: lokal der PostgreSQL auf 5432, im Container 5433
-    assert in_containern - set(ports) == {5433}
+    # Die Datenbank weicht ab: lokal der PostgreSQL auf 5432, im Container 5433. Und der
+    # Anmeldedienst auf 8081 fehlt lokal, dort gibt es die erfundenen Personen
+    assert in_containern - set(ports) == {5433, 8081}
 
 
 def test_ein_dienst_mit_503_ist_noch_nicht_bereit() -> None:

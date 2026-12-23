@@ -50,7 +50,7 @@ for p in P1 P2 P3 P4; do                                # je Messrechner ein Üb
 done
 ```
 
-Danach http://localhost:8080 öffnen und mit `fach-nur-lokal-00000` anmelden. Nach einer
+Danach http://localhost:8080 öffnen und oben in der Leiste zu Frieda wechseln. Nach einer
 halben Minute sind 15 Dateien geprüft und eine steht in der Quarantäne. Unter
 «Rechenvorschriften» die Version freigeben, dann zeigt «Versuche» den Verlauf der
 Kennwerte über jeden Dauerlauf.
@@ -381,13 +381,15 @@ Beschreibung steht unter http://localhost:9020/docs.
 
 | Rolle | Darf |
 |-------|------|
-| lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
+| lesen | alles ansehen, Originaldateien herunterladen. Braucht jede Person, auch zu einer anderen Rolle dazu |
 | pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen, Vergleiche als Bericht ablegen, Weitergaben eintragen |
 | fachverantwortung | Rechenvorschriften, Prüfberichte und Vergleichsberichte freigeben, Weitergaben eintragen |
 | verwaltung | den Abgleich sofort auslösen |
 
 | Weg | Liefert |
 |-----|---------|
+| `GET /api/anmeldung` | wie man sich anmeldet, der einzige Weg ohne Anmeldung |
+| `GET /api/ich`, `/ich/handlungen` | wer angemeldet ist, mit Gruppen und Rollen, und was unter der eigenen Kennung steht |
 | `GET /api/stand` | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich, belegter Speicher |
 | `GET /api/dateien` | Liste mit Filtern nach Status, Prüfstand, Versuch und Namen |
 | `GET /api/dateien/{id}` | Fassungen mit Prüfsumme und Quittung, Verlauf der Ereignisse, Stammdaten |
@@ -407,13 +409,28 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
 | `GET /api/ueberwachung` | die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT |
 
-Die Anmeldung über ein Firmenkonto ist nicht nachgebaut. In der lokalen Umgebung gibt es
-vier erfundene Personen mit je einem Kennwort, sie stehen in `infra/lokal.env`. Die
-Prüfung der Rollen sitzt an einer Stelle und bliebe mit einer echten Anmeldung dieselbe.
+**Anmeldung.** Es gibt zwei Verfahren, die Prüfung der Rollen ist bei beiden dieselbe:
 
-Den Wechsel ohne Kennwort öffnet `SCHNITTSTELLE_PERSONENWECHSEL=ja`, das setzt nur
-`make entwicklung`. Der Weg gibt die Kennwörter heraus, darum startet die Schnittstelle damit
-nur, wenn auch die Datenbank auf diesem Rechner liegt. Sonst gibt es ihn nicht.
+- **OpenID Connect**, in den Containern (`make umgebung`) und so auch im Betrieb. Die Oberfläche
+  leitet zum Anmeldedienst weiter (Authorization Code Flow mit PKCE) und erneuert den Zugang im
+  Hintergrund. Die Schnittstelle prüft bei jeder Anfrage das Token: Signatur, Aussteller,
+  Empfänger, Ablauf. Gruppen des Anmeldedienstes werden zu Rollen, die Zuordnung steht in der
+  Einstellung. Ohne passende Gruppe sieht man nur, wer man ist.
+- **Erfundene Personen**, in der lokalen Entwicklung (`make entwicklung`): Man ist gleich
+  angemeldet und wechselt oben in der Leiste. Das geht nur, wenn `make entwicklung` die
+  Schnittstelle startet und die Datenbank auf demselben Rechner liegt, sonst startet sie nicht.
+  Ihre Zugänge nennt die Schnittstelle nur Anfragen von diesem Rechner.
+
+In den Containern ist Keycloak der Anmeldedienst, mit fünf erfundenen Konten: `lea`, `paul`,
+`frieda`, `vera` und `otto`, der zu keiner Gruppe gehört. Kennwort überall `nur-lokal`. Für einen
+anderen Dienst ändert sich nur die Einstellung (`SCHNITTSTELLE_OIDC_…`, beschrieben in
+`schnittstelle/…/oidc.py`). Erprobt ist das nur mit Keycloak, nicht mit Entra ID oder AD FS.
+
+Neben jedem Namen speichert die Plattform die unveränderliche Kennung der Person, bei Freigaben
+auch die Rolle. Die Seite «Mein Zugang» zeigt Kennung, Gruppen, Rollen und was unter der eigenen
+Kennung festgehalten ist.
+
+Von der Konsole, in der lokalen Entwicklung:
 
 ```bash
 curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
@@ -423,7 +440,7 @@ curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
 
 Unter http://localhost:8080. In der lokalen Entwicklung ist man gleich angemeldet und wechselt
 die Person oben in der Leiste über das Kolben-Symbol. In den Containern (`make umgebung`) meldet
-man sich mit einem der vier Kennwörter aus `infra/lokal.env` an.
+man sich bei Keycloak an, etwa als `paul` mit `nur-lokal`.
 Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 
 | Seite | Zeigt | Prüft |
@@ -440,6 +457,7 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Versuche, Läufe ankreuzen | Vergleich als PDF: Kopfdaten, Kennwerte mit Abweichung vom Bezug, alle Läufe je Diagramm. Oder «Als Bericht ablegen» | Vergleichbarkeit zwischen Dauerläufen |
 | Vergleiche | abgelegte Vergleiche mit Fassungen, Freigabe, und ob jeder Lauf einen freigegebenen Prüfbericht hat | Vergleichsbericht |
 | Versuch und Vergleich, Weitergabe an Kunden | wer welche Fassung bekommen hat und wem die neue fehlt | Weitergabe |
+| Mein Zugang (oben auf den Namen) | Kennung, Gruppen mit ihrer Rolle, eigene Handlungen mit Name und Rolle von damals | Anmeldung, Zuordnung der Rollen, Kennung neben jedem Namen |
 | Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
 | Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
 

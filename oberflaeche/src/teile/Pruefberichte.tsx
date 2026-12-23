@@ -152,7 +152,15 @@ function spalten(reihe: Reihe, gueltig: number | undefined): DataTableColumn<Ber
     {
       key: "freigegeben",
       header: "Freigegeben",
-      cell: (b) => (b.freigegeben_am ? `${zeit(b.freigegeben_am)}, ${b.freigegeben_von}` : "–"),
+      cell: (b) =>
+        b.freigegeben_am ? (
+          <span title={b.freigegeben_kennung ? `Kennung ${b.freigegeben_kennung}` : undefined}>
+            {zeit(b.freigegeben_am)}, {b.freigegeben_von}
+            {b.freigegeben_rolle ? ` (${b.freigegeben_rolle})` : ""}
+          </span>
+        ) : (
+          "–"
+        ),
     },
     { key: "bemerkung", header: "Bemerkung", cell: (b) => b.bemerkung ?? "–" },
     { key: "pdf", header: "PDF", className: "text-right", headClassName: "text-right", cell: (b) => <Pdf bericht={b} reihe={reihe} /> },

@@ -13,9 +13,15 @@ from pypdf import PdfReader
 from sqlalchemy import func, select
 from umgebungstests.hilfen import Hochladen, Sitzungen, pruefe_pdfa
 
-from pruefdaten_datenbank.modelle import Pruefbericht, Vergleich, Versuch
+from pruefdaten_datenbank.modelle import (
+    Pruefbericht,
+    Rechenvorschrift,
+    Vergleich,
+    Versuch,
+)
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.freigabe import gib_frei as gib_vorschrift_frei
+from pruefdaten_plattform.handelnd import Handelnd
 from pruefdaten_plattform.pflege import pflege_versuch
 from pruefdaten_plattform.pruefbericht.ablage import (
     NichtAbzulegen,
@@ -29,9 +35,12 @@ from pruefdaten_plattform.pruefbericht.ablage import (
 from pruefdaten_plattform.pruefbericht.daten import Unpassend
 from pruefdaten_plattform.pruefbericht.setzen import SatzFehler
 from pruefdaten_plattform.pruefbericht.weitergabe import ausstehende, halte_fest, kunden
+from pruefdaten_plattform.regelpflege import gib_frei as gib_regel_frei
+from pruefdaten_plattform.regelpflege import schlage_vor
 from pruefdaten_plattform.speicher import S3Speicher
-from pruefdaten_plattform.verarbeiten import verarbeite
-from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_plattform.verarbeiten import offene, verarbeite
+from pruefdaten_plattform.verbuchen import abgleich, verbuche
+from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
@@ -39,9 +48,11 @@ from pruefdaten_simulation.schreiber import schreibe_lastzyklus
 
 P1, P2, _ = dauerlaeufe(gesamt=2)
 PERSONEN = {
-    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"})),
-    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"})),
-    "kennwort-fach-00000000": Person("Frieda", frozenset({"lesen", "fachverantwortung"})),
+    "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}), "k-lea"),
+    "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"}), "k-paul"),
+    "kennwort-fach-00000000": Person(
+        "Frieda", frozenset({"lesen", "fachverantwortung"}), "k-frieda"
+    ),
 }
 LEA, PAUL, FRIEDA = ({"Authorization": f"Bearer {k}"} for k in PERSONEN)
 KUNDE = "Beispiel Antriebe AG"
@@ -93,7 +104,7 @@ def test_vom_ablegen_ueber_die_freigabe_zum_kunden(
     tmp_path: Path,
 ) -> None:
     eins, zwei = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, PERSONEN))
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
     ablegen = {"versuch_ids": [zwei, eins]}
     assert api.post("/api/vergleiche", headers=LEA, json=ablegen).status_code == 403
 
@@ -301,3 +312,68 @@ def test_wem_die_neue_fassung_fehlt(
     berichte_frei(sitzungen, speicher, eins)
     # Ohne Fassung 2 hat der zweite Kunde noch immer die erste
     assert offen() == [(KUNDE, 2, 3), ("Muster Getriebe GmbH", 1, 3)]
+
+
+def test_jede_handlung_steht_unter_der_kennung_der_person(
+    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, laeufe: tuple[int, int]
+) -> None:
+    eins, _ = laeufe
+    paul = Handelnd("Paul", "k-paul", "pruefen")
+    # Dieselbe Person nach einer Heirat, und eine andere, die gleich heisst
+    spaeter = Handelnd("Paul Neuname", "k-paul", "fachverantwortung")
+    anderer = Handelnd("Paul", "k-anderer", "pruefen")
+    pflege_versuch(sitzungen, eins, paul, {"auftrag": "A-neu"})
+    pflege_versuch(sitzungen, eins, anderer, {"projekt": "vom anderen"})
+    abgleich(sitzungen, speicher, wer=paul)
+    vorschlag = schlage_vor(
+        sitzungen, messprogramm="RigControl", pruefstand="P1", inhalt={"ohne": ["T"]}, wer=paul
+    )
+    gib_regel_frei(sitzungen, vorschlag, spaeter)  # stösst die Dateien neu an
+    for nummer in offene(sitzungen):
+        verarbeite(sitzungen, speicher, nummer)
+    for versuch in laeufe:
+        fassung = erstelle(sitzungen, speicher, versuch, paul, setze=ohne_satz)
+        if fassung.neu:
+            gib_frei(sitzungen, speicher, fassung.id, spaeter, setze=ohne_satz)
+    lege_vergleich_ab(sitzungen, speicher, laeufe, paul, setze=ohne_satz)
+    halte_fest(sitzungen, berichte_frei_id(sitzungen, eins), KUNDE, paul)
+    with sitzungen.begin() as sitzung:
+        sitzung.add(Rechenvorschrift(version="9.9.9"))
+    gib_vorschrift_frei(sitzungen, "9.9.9", spaeter)
+
+    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
+    gefunden = api.get("/api/ich/handlungen", headers=PAUL).json()
+
+    texte = [h["was"] for h in gefunden]
+    for erwartet in (
+        "P1-V001: auftrag geändert",
+        "Abgleich ausgelöst",
+        "Regel RigControl an P1, Fassung 1 vorgeschlagen",
+        "Regel RigControl an P1, Fassung 1 freigegeben",
+        "P1-V001: Bericht, Fassung 2 erstellt",
+        "P1-V001: Bericht, Fassung 2 freigegeben",
+        "VB-0001 angelegt",
+        "VB-0001: Bericht, Fassung 1 erstellt",
+        f"P1-V001: Bericht, Fassung 2: Weitergabe an {KUNDE} eingetragen",
+        "Rechenvorschrift 9.9.9 freigegeben",
+    ):
+        assert erwartet in texte, texte
+    assert any(": Neue Regel: RigControl an P1" in t for t in texte)  # das Ereignis der Datei
+    assert not any("projekt" in t for t in texte)  # gleicher Name, andere Person
+    freigaben = {h["rolle"] for h in gefunden if h["was"].endswith("freigegeben")}
+    assert freigaben == {"fachverantwortung"}
+    assert {h["name"] for h in gefunden} == {"Paul", "Paul Neuname"}
+    assert api.get("/api/ich/handlungen", headers=LEA).json() == []
+
+
+def berichte_frei_id(sitzungen: Sitzungen, versuch: int) -> int:
+    """Die jüngste freigegebene Fassung zu einem Lauf."""
+    with sitzungen() as sitzung:
+        return (
+            sitzung.scalars(
+                select(Pruefbericht.id)
+                .where(Pruefbericht.versuch_id == versuch, Pruefbericht.freigegeben_am.is_not(None))
+                .order_by(Pruefbericht.nummer.desc())
+            ).first()
+            or 0
+        )

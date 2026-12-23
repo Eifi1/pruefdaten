@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { merkeKennwort, type Schemas } from "../api/client";
+import { merkeZugang, type Schemas } from "../api/client";
 import { FRIEDA, gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { PruefberichteKarte } from "./Pruefberichte";
 
@@ -19,6 +19,8 @@ const ENTWURF: Schemas["PruefberichtAus"] = {
   erstellt_von: "steuerung",
   freigegeben_am: null,
   freigegeben_von: null,
+  freigegeben_kennung: null,
+  freigegeben_rolle: null,
   bemerkung: null,
   sha256: null,
   weitergaben: [],
@@ -31,6 +33,8 @@ const FREIGEGEBEN: Schemas["PruefberichtAus"] = {
   aktuell: false,
   freigegeben_am: "2026-12-21T08:00:00Z",
   freigegeben_von: "Frieda Fachverantwortung",
+  freigegeben_kennung: "3f0c-frieda",
+  freigegeben_rolle: "fachverantwortung",
   bemerkung: "ohne Befund",
   sha256: "ab".repeat(32),
 };
@@ -45,13 +49,14 @@ const FERTIG: Daten = {
 const LAUF = { art: "versuche", id: 4, name: "P1-V002" } as const;
 
 it("zeigt die Fassungen und lässt die Fachverantwortung den Entwurf freigeben", async () => {
-  merkeKennwort("fach-nur-lokal-00000");
+  merkeZugang("fach-nur-lokal-00000");
   const gesehen = schnittstelle({ "GET /api/ich": FRIEDA, [`GET ${WEG}`]: FERTIG, "POST /api/pruefberichte/12/freigabe": FERTIG });
   stelleAuf(<PruefberichteKarte reihe={LAUF} />);
 
   const tabelle = await screen.findByRole("table", { name: "Fassungen" });
   expect(within(tabelle).getByText("Entwurf")).toBeVisible();
   expect(within(tabelle).getByText("ohne Befund")).toBeVisible();
+  expect(within(tabelle).getByText(/Frieda Fachverantwortung \(fachverantwortung\)/)).toHaveAttribute("title", "Kennung 3f0c-frieda");
   const form = screen.getByRole("form", { name: "Fassung 2 freigeben" });
   // Mit der Rolle stellt das ui-kit den Knopf neu auf, darum jedes Mal neu suchen
   const knopf = () => within(form).getByRole("button", { name: "Freigeben" });
@@ -67,7 +72,7 @@ it("zeigt die Fassungen und lässt die Fachverantwortung den Entwurf freigeben",
 });
 
 it("sperrt das Erstellen, solange die jüngste Fassung aktuell ist, und sagt warum", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   schnittstelle({ "GET /api/ich": PAUL, [`GET ${WEG}`]: FERTIG });
   stelleAuf(<PruefberichteKarte reihe={LAUF} />);
 
@@ -77,7 +82,7 @@ it("sperrt das Erstellen, solange die jüngste Fassung aktuell ist, und sagt war
 });
 
 it("erstellt einen Zwischenstand und zeigt, wenn der Satz scheitert", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const leer: Daten = { ...FERTIG, berichte: [], neu_sinnvoll: true, fertig: false, fehlend: "10–20" };
   schnittstelle({
     "GET /api/ich": PAUL,
@@ -94,7 +99,7 @@ it("erstellt einen Zwischenstand und zeigt, wenn der Satz scheitert", async () =
 });
 
 it("lässt ohne Rolle nur ansehen", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   schnittstelle({ "GET /api/ich": LEA, [`GET ${WEG}`]: { ...FERTIG, neu_sinnvoll: true } });
   stelleAuf(<PruefberichteKarte reihe={LAUF} />);
 
@@ -125,7 +130,7 @@ const AN_KUNDEN: Daten = {
 };
 
 it("zeigt, welchem Kunden die neue Fassung fehlt, und trägt die Weitergabe ein", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const gesehen = schnittstelle({
     "GET /api/ich": PAUL,
     [`GET ${WEG}`]: AN_KUNDEN,

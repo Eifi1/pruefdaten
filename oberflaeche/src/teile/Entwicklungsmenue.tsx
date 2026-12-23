@@ -2,18 +2,15 @@ import { DevMenu } from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { useIch } from "../api/abfragen";
-import { merkeKennwort } from "../api/client";
-import { merkePerson, rolleVon, usePersonen } from "../api/entwicklung";
+import { type LokalePerson, rolleVon, werde } from "../api/anmeldung";
 
 /**
  * Oben in der Leiste die Person wechseln, nur in der lokalen Entwicklung. Die Seite bleibt
  * stehen und liest alles neu. Was die Person darf, entscheidet weiterhin die Schnittstelle.
  */
-export default function Entwicklungsmenue() {
-  const personen = usePersonen();
+export default function Entwicklungsmenue({ personen }: { personen: LokalePerson[] }) {
   const ich = useIch();
   const zwischenspeicher = useQueryClient();
-  if (!personen) return null;
   return (
     <DevMenu
       enabled
@@ -28,8 +25,7 @@ export default function Entwicklungsmenue() {
       onRole={(name) => {
         const p = personen.find((p) => p.name === name);
         if (!p) return;
-        merkeKennwort(p.kennwort);
-        merkePerson(p);
+        werde(p);
         void zwischenspeicher.invalidateQueries();
       }}
     />

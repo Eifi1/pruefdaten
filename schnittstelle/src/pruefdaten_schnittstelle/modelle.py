@@ -6,9 +6,43 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 
-class Ich(BaseModel):
+class LokalePerson(BaseModel):
     name: str
     rollen: list[str]
+    zugang: str
+
+
+class Anmeldung(BaseModel):
+    """Wie sich die Oberfläche anmeldet: über einen Anmeldedienst (oidc) oder in der lokalen
+    Entwicklung als eine der erfundenen Personen (lokal)."""
+
+    art: Literal["oidc", "lokal"]
+    aussteller: str | None
+    client: str | None
+    umfang: str | None
+    personen: list[LokalePerson]
+
+
+class Gruppe(BaseModel):
+    name: str  # wie sie beim Anmeldedienst heisst
+    rolle: str | None  # welche Rolle sie hier gibt
+
+
+class Ich(BaseModel):
+    name: str
+    kennung: str  # eindeutig und unveränderlich, steht neben jeder Handlung
+    rollen: list[str]
+    gruppen: list[Gruppe]
+    gilt_bis: datetime | None
+    aussteller: str | None  # der Anmeldedienst, None in der lokalen Entwicklung
+
+
+class Handlung(BaseModel):
+    zeit: datetime
+    was: str
+    verweis: str
+    name: str  # wie die Person damals hiess
+    rolle: str | None  # bei Freigaben: mit welcher Rolle
 
 
 # --- Dateien -----------------------------------------------------------------------------
@@ -419,6 +453,8 @@ class PruefberichtAus(BaseModel):
     erstellt_von: str
     freigegeben_am: datetime | None
     freigegeben_von: str | None
+    freigegeben_kennung: str | None  # leer bei Freigaben, bevor es Kennungen gab
+    freigegeben_rolle: str | None
     bemerkung: str | None
     sha256: str | None  # des freigegebenen PDF
     weitergaben: list[WeitergabeAus]

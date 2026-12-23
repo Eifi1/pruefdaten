@@ -75,13 +75,25 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 42 | Eine neue Fassung eines Vergleichs entsteht nur von Hand, gemeldet wird sie, wenn ein Kunde die alte hat | Sonst entstünde nach jeder Änderung an einem Lauf ein Entwurf zu jedem je abgelegten Vergleich | Von selbst wie beim Prüfbericht |
 | 43 | Die Plattform hält fest, wer welche Fassung bekommen hat, verschickt aber nichts | Nach einer neuen Fassung ist die wichtige Frage, wer noch mit der alten arbeitet. Einträge kommen nur dazu, auch «nicht nötig» ist einer, mit Begründung | Versand per E-Mail aus der Plattform |
 
+## Anmeldung
+
+| Nr. | Entscheid | Grund | Alternative |
+|---|---|---|---|
+| 44 | Anmeldung über OpenID Connect, der Anmeldedienst steht nur in der Einstellung | Alle üblichen Dienste können es, und die Plattform sieht nie ein Passwort. Ein anderer Dienst ist eine andere Einstellung, kein anderer Code | Kerberos direkt: nur in der Domäne, eigener Code |
+| 45 | Gruppen werden in der Schnittstelle zu Rollen, an einer Stelle | Die Oberfläche lässt sich umgehen, eine eigene Liste je Person liefe vom Verzeichnis auseinander. Wer das Haus verlässt, verliert den Zugang ohne Zutun der Plattform | Rollen in der Datenbank pflegen |
+| 46 | Auch «lesen» kommt aus einer Gruppe | Sonst sähe jedes Konto des Hauses alle Messungen | Lesen für alle Angemeldeten |
+| 47 | Neben jedem Namen steht die unveränderliche Kennung, bei Freigaben auch die Rolle | Namen sind nicht eindeutig und ändern sich. Der Name bleibt, wie er damals war. Einträge von früher bleiben ohne Kennung, erraten wird nichts | Tabelle der Personen: hielte nur den heutigen Namen |
+| 48 | Ein entzogenes Recht wirkt, sobald der Zugang abläuft, hier nach fünf Minuten | Das Token wird ohne Rückfrage beim Dienst geprüft, sonst stünde die Plattform bei jedem Ausfall des Dienstes still. Auch der Live-Strom endet mit dem Zugang | Bei jeder Anfrage nachfragen |
+| 49 | Die erfundenen Personen der lokalen Entwicklung sind dreifach gesperrt: eigener Schalter, Datenbank auf diesem Rechner, Anfrage von diesem Rechner | Ihre Zugänge gehen ohne Anmeldung an die Oberfläche. Die Einstellung der Zugänge allein darf das nicht auslösen: Früher standen dort Kennwörter | Nur die Adresse der Datenbank prüfen: Sie liegt auch im Betrieb oft auf demselben Rechner oder hinter einem Tunnel |
+
 ## Nur für dieses Übungsprojekt
 
 | Entscheid | Im Betrieb wäre es |
 |---|---|
 | PostgreSQL | die Datenbank, die das Haus betreibt |
 | RustFS als Objektspeicher | der Speicher der IT, gemessen mit derselben Speicherprüfung |
-| Vier erfundene Personen mit Kennwort | Anmeldung über das Firmenkonto, Rollen aus dessen Gruppen |
+| Keycloak mit erfundenen Konten | der Anmeldedienst des Hauses, etwa Entra ID oder AD FS. Erprobt ist hier nur Keycloak |
+| Lokale Entwicklung ohne Anmeldung, mit Personenwechsel | gibt es nicht: Ohne den Schalter von `make entwicklung` oder mit einer Datenbank auf einem anderen Rechner startet die Schnittstelle so nicht |
 | Zeiten ohne Zeitzone gelten als UTC | die Zeitzone des Labors als Einstellung |
 | Steuerung in einem Container | Oberfläche und Hintergrunddienst getrennt |
 | Meldungen nur in der Oberfläche | zusätzlich per E-Mail an die zuständige Rolle |

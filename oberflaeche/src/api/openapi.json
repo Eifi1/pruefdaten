@@ -125,6 +125,68 @@
     "title": "Angestossen",
     "type": "object"
    },
+   "Anmeldung": {
+    "description": "Wie sich die Oberfläche anmeldet: über einen Anmeldedienst (oidc) oder in der lokalen\nEntwicklung als eine der erfundenen Personen (lokal).",
+    "properties": {
+     "art": {
+      "enum": [
+       "oidc",
+       "lokal"
+      ],
+      "title": "Art",
+      "type": "string"
+     },
+     "aussteller": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aussteller"
+     },
+     "client": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client"
+     },
+     "personen": {
+      "items": {
+       "$ref": "#/components/schemas/LokalePerson"
+      },
+      "title": "Personen",
+      "type": "array"
+     },
+     "umfang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Umfang"
+     }
+    },
+    "required": [
+     "art",
+     "aussteller",
+     "client",
+     "umfang",
+     "personen"
+    ],
+    "title": "Anmeldung",
+    "type": "object"
+   },
    "AusnahmeAus": {
     "description": "Was an einem Prüfstand anders ist als in der Regel seines Programms.",
     "properties": {
@@ -1156,6 +1218,31 @@
     "title": "GrundregelInhalt",
     "type": "object"
    },
+   "Gruppe": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rolle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rolle"
+     }
+    },
+    "required": [
+     "name",
+     "rolle"
+    ],
+    "title": "Gruppe",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -1167,6 +1254,47 @@
      }
     },
     "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "Handlung": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rolle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rolle"
+     },
+     "verweis": {
+      "title": "Verweis",
+      "type": "string"
+     },
+     "was": {
+      "title": "Was",
+      "type": "string"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "zeit",
+     "was",
+     "verweis",
+     "name",
+     "rolle"
+    ],
+    "title": "Handlung",
     "type": "object"
    },
    "Herkunft": {
@@ -1229,6 +1357,40 @@
    },
    "Ich": {
     "properties": {
+     "aussteller": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aussteller"
+     },
+     "gilt_bis": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gilt Bis"
+     },
+     "gruppen": {
+      "items": {
+       "$ref": "#/components/schemas/Gruppe"
+      },
+      "title": "Gruppen",
+      "type": "array"
+     },
+     "kennung": {
+      "title": "Kennung",
+      "type": "string"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -1243,7 +1405,11 @@
     },
     "required": [
      "name",
-     "rollen"
+     "kennung",
+     "rollen",
+     "gruppen",
+     "gilt_bis",
+     "aussteller"
     ],
     "title": "Ich",
     "type": "object"
@@ -1735,6 +1901,32 @@
      "gemeldet_am"
     ],
     "title": "LiegenGeblieben",
+    "type": "object"
+   },
+   "LokalePerson": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rollen": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Rollen",
+      "type": "array"
+     },
+     "zugang": {
+      "title": "Zugang",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "rollen",
+     "zugang"
+    ],
+    "title": "LokalePerson",
     "type": "object"
    },
    "Meldung": {
@@ -2234,6 +2426,28 @@
       ],
       "title": "Freigegeben Am"
      },
+     "freigegeben_kennung": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Kennung"
+     },
+     "freigegeben_rolle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Freigegeben Rolle"
+     },
      "freigegeben_von": {
       "anyOf": [
        {
@@ -2295,6 +2509,8 @@
      "erstellt_von",
      "freigegeben_am",
      "freigegeben_von",
+     "freigegeben_kennung",
+     "freigegeben_rolle",
      "bemerkung",
      "sha256",
      "weitergaben"
@@ -4376,7 +4592,7 @@
   },
   "securitySchemes": {
    "HTTPBearer": {
-    "description": "Kennwort der Person",
+    "description": "Token des Anmeldedienstes",
     "scheme": "bearer",
     "type": "http"
    }
@@ -4470,7 +4686,7 @@
   },
   "/api/aenderungen": {
    "get": {
-    "description": "Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.\n\nZuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je\nÄnderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:\nWas davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt\nnach dem Neuverbinden wieder «bereit».",
+    "description": "Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.\n\nZuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je\nÄnderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:\nWas davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt\nnach dem Neuverbinden wieder «bereit».\n\nDer Strom endet mit dem Zugang der Person: Ein entzogenes Recht wirkt auch hier. Die\nOberfläche verbindet dann mit dem erneuerten Zugang neu.",
     "operationId": "aenderungen_live_api_aenderungen_get",
     "responses": {
      "200": {
@@ -4507,6 +4723,28 @@
     "summary": "Aenderungen Live",
     "tags": [
      "Stand"
+    ]
+   }
+  },
+  "/api/anmeldung": {
+   "get": {
+    "description": "Wie sich die Oberfläche anmeldet. Der einzige Weg ohne Anmeldung.",
+    "operationId": "wie_anmelden_api_anmeldung_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Anmeldung"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Wie Anmelden",
+    "tags": [
+     "Anmeldung"
     ]
    }
   },
@@ -5080,6 +5318,7 @@
   },
   "/api/ich": {
    "get": {
+    "description": "Wer angemeldet ist, und warum die Person darf, was sie darf.",
     "operationId": "ich_api_ich_get",
     "responses": {
      "200": {
@@ -5099,6 +5338,37 @@
      }
     ],
     "summary": "Ich",
+    "tags": [
+     "Anmeldung"
+    ]
+   }
+  },
+  "/api/ich/handlungen": {
+   "get": {
+    "description": "Was unter der eigenen Kennung festgehalten ist, das Jüngste zuerst.",
+    "operationId": "eigene_handlungen_api_ich_handlungen_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Handlung"
+         },
+         "title": "Response Eigene Handlungen Api Ich Handlungen Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Eigene Handlungen",
     "tags": [
      "Anmeldung"
     ]

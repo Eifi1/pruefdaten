@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { merkeKennwort } from "../api/client";
+import { merkeZugang } from "../api/client";
 import { gesperrt, LEA, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { Quarantaene } from "./Quarantaene";
 
@@ -43,7 +43,7 @@ function antworten(ich: object) {
 }
 
 it("nennt zu jeder Datei den Grund und trennt Quarantäne von technischem Fehler", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   schnittstelle(antworten(LEA));
 
   stelleAuf(<Quarantaene />);
@@ -56,7 +56,7 @@ it("nennt zu jeder Datei den Grund und trennt Quarantäne von technischem Fehler
 });
 
 it("lässt nur die Rolle pruefen neu anstossen", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   const gesehen = schnittstelle(antworten(LEA));
 
   stelleAuf(<Quarantaene />);
@@ -69,7 +69,7 @@ it("lässt nur die Rolle pruefen neu anstossen", async () => {
 });
 
 it("stösst als Prüfer die Datei neu an und liest danach den Stand neu", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const gesehen = schnittstelle(antworten(PAUL));
 
   stelleAuf(<Quarantaene />);
@@ -84,12 +84,12 @@ it("stösst als Prüfer die Datei neu an und liest danach den Stand neu", async 
   await waitFor(() =>
     expect(gesehen.filter((a) => a.art === "POST").map((a) => a.weg)).toEqual(["/api/dateien/7/anstoss"]),
   );
-  expect(gesehen.find((a) => a.art === "POST")?.kennwort).toBe("pruefen-nur-lokal-00");
+  expect(gesehen.find((a) => a.art === "POST")?.zugang).toBe("pruefen-nur-lokal-00");
   await waitFor(() => expect(gesehen.slice(vorher).some((a) => a.weg.startsWith("/api/dateien?status="))).toBe(true));
 });
 
 it("lässt die ganze Quarantäne nach einer Rückfrage neu verarbeiten", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   const gesehen = schnittstelle({ ...antworten(PAUL), "POST /api/quarantaene/anstoss": { dateien: [7, 8] } });
   stelleAuf(<Quarantaene />);
 
@@ -107,7 +107,7 @@ it("lässt die ganze Quarantäne nach einer Rückfrage neu verarbeiten", async (
 });
 
 it("sperrt die ganze Quarantäne ohne die Rolle pruefen", async () => {
-  merkeKennwort("lesen-nur-lokal-0000");
+  merkeZugang("lesen-nur-lokal-0000");
   schnittstelle(antworten(LEA));
   stelleAuf(<Quarantaene />);
 

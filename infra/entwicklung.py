@@ -83,7 +83,7 @@ def dienste(programm_speicher: Path) -> list[list[Dienst]]:
         ["schnittstelle", "--neuladen", "--port", "9020"],
         "http://127.0.0.1:9020/",
         [9020],
-        # Oben in der Leiste die Person wechseln, statt sich neu anzumelden
+        # Nur hier: Die erfundenen Personen aus infra/lokal.env gelten, ohne Anmeldung
         umgebung={"SCHNITTSTELLE_PERSONENWECHSEL": "ja"},
     )
     speicher = Dienst(
@@ -249,7 +249,7 @@ def vorbereiten() -> Path:
 def uebersicht() -> str:
     return (
         "\n  Alles läuft. Änderungen an Oberfläche und Schnittstelle wirken sofort.\n\n"
-        "  Oberfläche     http://localhost:8080        Kennwörter: infra/lokal.env\n"
+        "  Oberfläche     http://localhost:8080        angemeldet, Person oben wechseln\n"
         "  Steuerung      http://localhost:3000\n"
         "  Schnittstelle  http://localhost:9020/docs\n"
         "  Prüfstände     http://localhost:8080/pruefstaende   simuliert, nur hier\n"
