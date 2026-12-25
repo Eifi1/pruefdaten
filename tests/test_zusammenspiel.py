@@ -14,6 +14,7 @@ from pruefdaten_agent.dienst import Uebergabe
 from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
 from pruefdaten_agent.mitlesen import Mitlesen
+from pruefdaten_fachlogik.verzeichnis import REGELKREISE
 from pruefdaten_plattform import eingang, rueckweg
 from pruefdaten_plattform.grenzen import pruefe
 from pruefdaten_plattform.regeln import GRUNDSTOCK
@@ -79,7 +80,7 @@ def test_uebergabedienst_und_plattform_meinen_dieselbe_ablage(tmp_path: Path) ->
     assert pruefdaten_plattform.pruefstand_aus(schluessel) == "P1"
 
 
-@pytest.mark.parametrize("nummer", [0, 1, 2])
+@pytest.mark.parametrize("nummer", [0, 1, 2, 3])
 def test_plattform_wertet_die_dateien_des_simulierten_pruefstands_aus(
     nummer: int, tmp_path: Path
 ) -> None:
@@ -96,8 +97,35 @@ def test_plattform_wertet_die_dateien_des_simulierten_pruefstands_aus(
     k = befund.kennwerte
     assert k.datei.dauer_s == pytest.approx(dauerlauf.dauer_s)
     assert k.zusatz["kraft_ist", "hauptfrequenz"] == pytest.approx(dauerlauf.frequenz_hz)
-    assert k.grund["kraft_soll"].maximum == pytest.approx(dauerlauf.lastamplitude_n, rel=0.01)
+    if "kraft_soll" in k.grund:  # P5 regelt den Weg und misst die Kraft nur
+        soll = k.grund["kraft_soll"].maximum
+        assert soll == pytest.approx(dauerlauf.lastamplitude_n, rel=0.01)
     assert k.datei.anzahl_schwingspiele == round(dauerlauf.dauer_s * dauerlauf.frequenz_hz)
+
+
+@pytest.mark.parametrize("fehler", [0.0, 0.1], ids=["gut", "regelabweichung"])
+def test_fuenf_regelkreise_an_einem_pruefstand(fehler: float, tmp_path: Path) -> None:
+    """P5 regelt Weg, Drehmoment, Druck, Temperatur und Feuchte. Kraft kommt in kN, Druck in
+    MPa an, gerechnet wird in N und bar. Mitlesen und Auswertung sind sich einig."""
+    p5 = dauerlaeufe(gesamt=20)[3]
+    pfad = schreibe_lastzyklus(p5, 1, tmp_path, zufall(1, p5, 1), regelfehler=fehler)
+    befund = untersuche(pfad, "P5", GRUNDSTOCK)
+    roh = vorgabe("P5", NACH_NAME[p5.programm])
+    assert isinstance(befund, Untersuchung), befund
+    assert roh is not None
+    k = befund.kennwerte
+    mitgelesen = {m["regelkreis"]: m for m in Mitlesen().lies(pfad, json.loads(roh))}
+
+    assert set(k.regelguete) == {"weg", "drehmoment", "druck", "temperatur", "feuchte"}
+    assert mitgelesen.keys() == k.regelguete.keys()
+    assert k.grund["druck_ist"].mittelwert == pytest.approx(100.0, rel=0.01)
+    if fehler == 0.0:  # sonst bewegt sich der Prüfling weniger weit
+        assert k.grund["kraft_ist"].maximum == pytest.approx(5000.0, rel=0.03)
+    for name, r in k.regelguete.items():
+        soll = k.grund[next(c.soll_signal for c in REGELKREISE if c.name == name)]
+        anteil = r.groesste_abweichung / ((soll.maximum - soll.minimum) / 2)
+        assert mitgelesen[name]["r2"] == pytest.approx(r.r2, rel=1e-6)
+        assert (pruefe(name, r.r2, anteil) is None) == (fehler == 0.0)
 
 
 def test_oberflaeche_kennt_die_schnittstelle_wie_sie_ist() -> None:

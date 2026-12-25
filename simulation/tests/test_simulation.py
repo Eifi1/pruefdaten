@@ -10,14 +10,14 @@ from pruefdaten_simulation.generator import STOERFAELLE, dauerlaeufe, main, zufa
 from pruefdaten_simulation.modell import Dauerlauf, signale
 from pruefdaten_simulation.schreiber import FORMEN, VORLAEUFIG, schreibe_fremd, schreibe_lastzyklus
 
-P1, P2, P3 = dauerlaeufe(gesamt=20)
+P1, P2, P3, P5 = dauerlaeufe(gesamt=20)
 
 
 def pruefsumme(pfad: Path) -> str:
     return hashlib.sha256(pfad.read_bytes()).hexdigest()
 
 
-@pytest.mark.parametrize("d", [P1, P2, P3], ids=lambda d: d.programm)
+@pytest.mark.parametrize("d", [P1, P2, P3, P5], ids=lambda d: d.programm)
 def test_jedes_messprogramm_schreibt_seine_kanaele(d: Dauerlauf, tmp_path: Path) -> None:
     form = FORMEN[d.programm]
     pfad = schreibe_lastzyklus(d, 1, tmp_path, zufall(1, d, 1))
@@ -146,6 +146,8 @@ def test_aufruf_mit_allen_stoerfaellen(tmp_path: Path, monkeypatch: pytest.Monke
         "P3/P3-V001_0002.tdms",
         "P3/P3-V001_0003.tdms",
         "P4/log_0001.tdms",
+        "P5/P5-V001_0001.tdms",
+        "P5/P5-V001_0002.tdms",
     ]
 
     # Ohne Störfall noch einmal: P1 bleibt gleich, bei P2 liegt wieder die erste Lieferung

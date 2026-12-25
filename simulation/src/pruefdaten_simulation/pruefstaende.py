@@ -175,7 +175,7 @@ class Pruefstand:
 
 def _pruefstaende() -> dict[str, Pruefstand]:
     vorlagen = {d.pruefstand: d for d in dauerlaeufe(gesamt=GEPLANT)}
-    return {name: Pruefstand(name, vorlagen.get(name)) for name in ("P1", "P2", "P3", "P4")}
+    return {name: Pruefstand(name, vorlagen.get(name)) for name in ("P1", "P2", "P3", "P4", "P5")}
 
 
 def _schreibe(

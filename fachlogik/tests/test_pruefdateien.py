@@ -30,7 +30,12 @@ def test_pruefdateien_stimmen_mit_den_bestaetigten_kennwerten_ueberein() -> None
 def test_es_gibt_pruefdateien_mit_und_ohne_geschwindigkeit() -> None:
     dateien = json.loads((ORDNER / ERWARTET).read_text(encoding="utf-8"))["dateien"]
 
-    assert sorted(dateien) == ["feder_mit_daempfer", "ohne_geschwindigkeit", "zwei_laststufen"]
+    assert sorted(dateien) == [
+        "alle_regelkreise",
+        "feder_mit_daempfer",
+        "ohne_geschwindigkeit",
+        "zwei_laststufen",
+    ]
     assert dateien["feder_mit_daempfer"]["datei"]["arbeit_j"] is not None
     assert dateien["ohne_geschwindigkeit"]["datei"]["arbeit_j"] is None
     assert "leistung" not in dateien["ohne_geschwindigkeit"]["grund"]

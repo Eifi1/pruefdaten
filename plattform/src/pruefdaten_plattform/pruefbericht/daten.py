@@ -25,6 +25,7 @@ from pruefdaten_fachlogik.verzeichnis import (
 )
 from pruefdaten_plattform.grenzen import verletzt
 from pruefdaten_plattform.pruefbericht.anhang import Tabelle, tabellen
+from pruefdaten_plattform.pruefbericht.mittelwerte import mittelwerte
 from pruefdaten_plattform.verbuchen import Sitzungen
 
 
@@ -433,15 +434,6 @@ def sammle_lauf(sitzung: Session, versuch_id: int) -> Berichtsdaten:
         ),
         {"versuch": versuch_id},
     ).all()
-    temperatur = sitzung.execute(
-        text(
-            "SELECT lastzyklus, wert FROM kennwerte.sicht_kennwerte "
-            "WHERE versuch_id = :versuch AND signal = 'temperatur' "
-            "AND kennwert = 'mittelwert' AND lastzyklus IS NOT NULL "
-            "ORDER BY lastzyklus, datei_id"
-        ),
-        {"versuch": versuch_id},
-    ).all()
 
     def je_datei(spalte: str) -> list[Punkt]:
         return [
@@ -455,11 +447,9 @@ def sammle_lauf(sitzung: Session, versuch_id: int) -> Berichtsdaten:
     verlaeufe = [
         _verlauf("Steifigkeit", "N/mm", je_datei("steifigkeit_n_je_mm"), verhaeltnis=True),
         _verlauf("Arbeit je Lastzyklus", "J", je_datei("arbeit_j"), verhaeltnis=False),
-        _verlauf(
-            "Mittlere Temperatur",
-            NACH_SIGNAL["temperatur"].einheit,
-            [(z.lastzyklus, z.wert) for z in temperatur],
-            verhaeltnis=False,
+        *(
+            _verlauf(name, einheit, punkte, verhaeltnis=False)
+            for name, einheit, punkte in mittelwerte(sitzung, versuch_id)
         ),
     ]
     ohne = [

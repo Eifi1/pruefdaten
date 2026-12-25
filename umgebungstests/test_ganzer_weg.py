@@ -32,7 +32,7 @@ from pruefdaten_plattform.verbuchen import abgleich, verbuche
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 
-P1, P2, P3 = dauerlaeufe(gesamt=20)
+P1, P2, P3, *_ = dauerlaeufe(gesamt=20)
 EMPFAENGER = os.environ.get("EREIGNIS_EMPFAENGER", "http://localhost:9010")
 
 

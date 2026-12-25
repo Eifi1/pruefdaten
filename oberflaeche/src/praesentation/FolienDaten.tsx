@@ -74,7 +74,7 @@ export function Rechnung({ stand }: FolienDaten) {
       <Erklaerbild
         graph={stand ? mitQuelltext(RECHNUNG, stand.installierte_version) : RECHNUNG}
         name="Vom Signal zum Kennwert"
-        beginn="kraft_ist"
+        beginn="kraft"
         hebe={kette}
       />
     </>

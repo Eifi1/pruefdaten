@@ -35,7 +35,7 @@ from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
-P1, P2, P3 = dauerlaeufe(gesamt=20)
+P1, P2, P3, *_ = dauerlaeufe(gesamt=20)
 
 
 def schluessel(d: Dauerlauf, nr: int) -> str:

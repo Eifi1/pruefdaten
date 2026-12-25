@@ -24,7 +24,7 @@ import type { Schemas } from "../api/client";
 import { useChartHex } from "../erscheinung";
 import { ganz, zahl, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
-import { KollektivMatrix } from "../teile/KollektivMatrix";
+import { KollektivAnsicht } from "../teile/KollektivAnsicht";
 import { ProfillaufKarte } from "../teile/Profillauf";
 import { PruefberichteKarte } from "../teile/Pruefberichte";
 import { Aenderungen, StammdatenKarte } from "../teile/VersuchPflege";
@@ -122,20 +122,9 @@ function Verlauf({ verlauf }: { verlauf: VerlaufDaten }) {
   );
 }
 
-function Kollektiv({ versuchId }: { versuchId: string }) {
-  const [signal, setSignal] = useState("kraft_ist");
-  const kollektiv = useAbfrage<Schemas["KollektivAus"]>(`/api/versuche/${versuchId}/kollektiv`, { signal });
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-xs">
-        <Select label="Signal" value={signal} onChange={(e) => setSignal(e.target.value)}>
-          <option value="kraft_ist">Kraft Ist</option>
-          <option value="kraft_soll">Kraft Soll</option>
-        </Select>
-      </div>
-      <Geladen abfrage={kollektiv}>{(daten) => <KollektivMatrix kollektiv={daten} />}</Geladen>
-    </div>
-  );
+/** Die Signale, zu denen der Verlauf Kennwerte hat: «kraft_ist.maximum» gehört zu kraft_ist. */
+function gemessene(verlauf: VerlaufDaten): string[] {
+  return [...new Set(verlauf.groessen.map((g) => g.schluessel.split(".")[0]))];
 }
 
 export function Versuch() {
@@ -183,7 +172,7 @@ export function Versuch() {
                 <CardDescription>Die Kollektive aller Lastzyklen zusammengezählt.</CardDescription>
               </CardHeader>
               <CardContent>
-                <Kollektiv versuchId={versuchId} />
+                <KollektivAnsicht quelle={`/api/versuche/${versuchId}`} gemessen={gemessene(daten)} />
               </CardContent>
             </Card>
             <Aenderungen versuchId={v.id} />

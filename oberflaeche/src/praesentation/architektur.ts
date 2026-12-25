@@ -9,7 +9,7 @@ export const ARCHITEKTUR: Graph = {
     { titel: "Server", x: 570, y: 10, breite: 480, hoehe: 520 },
   ],
   knoten: [
-    { id: "messprogramm", x: 25, y: 50, titel: "Messprogramm", unter: "eine Datei je Lastzyklus", art: "ablauf", text: "Regelt oder erfasst den Versuch und schreibt die Signale. Hier drei erfundene Programme, die dieselbe Messung verschieden ablegen." },
+    { id: "messprogramm", x: 25, y: 50, titel: "Messprogramm", unter: "eine Datei je Lastzyklus", art: "ablauf", text: "Regelt oder erfasst den Versuch und schreibt die Signale. Hier vier erfundene Programme, jedes mit eigener Art, die Messung abzulegen." },
     { id: "ordner", x: 25, y: 170, titel: "Lokaler Ordner", unter: ".tmp, dann .tdms", art: "speicher", text: "Solange geschrieben wird, heisst die Datei .tmp. Erst das Umbenennen macht sie fertig, und das ist ein einziger Schritt des Dateisystems." },
     { id: "uebergabe", x: 25, y: 290, titel: "Übergabedienst", unter: "lädt hoch, räumt auf", art: "ablauf", text: "Bringt fertige Dateien mit Prüfsumme in den Objektspeicher und löscht sie lokal erst nach Quittung und Frist. Er kennt nur den Speicher, weder Datenbank noch Plattform.", verweis: { zu: "/", text: "Letzter Kontakt je Messrechner auf «Stand»" } },
     { id: "journal", x: 25, y: 420, titel: "Journal", unter: "SQLite, lokal", art: "datenbank", text: "Merkt sich je Datei Schlüssel, Prüfsumme, Quittung und Löschung. Daran erkennt der Dienst doppelte Lieferungen und Nachlieferungen." },

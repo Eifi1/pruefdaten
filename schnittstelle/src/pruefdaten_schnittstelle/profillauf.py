@@ -202,6 +202,10 @@ def profillaeufe(
         beendet = geplant is not None and letzter is not None and letzter >= geplant
         grenzen = _GRENZE | eigene.get(versuch.id, {})
         roh = laufend_je_stand.get(stand) if juengster.get(stand) == versuch.id else None
+        # Nur die Regelkreise, die es an diesem Lauf gibt. Weiss man es noch nicht, alle.
+        vorhanden = {kreis for z in eigen_dateien for _, kreis, _, _ in regelguete.get(z[0], [])}
+        vorhanden |= eigene.get(versuch.id, {}).keys()
+        vorhanden |= {r.regelkreis for r in roh.regelguete} if roh else set()
         groessen = [z[4] for z in eigen_dateien if z[4]]
         laufend = (
             m.LaufenderLastzyklus(
@@ -258,7 +262,7 @@ def profillaeufe(
                 laufend=laufend,
                 ueberschreitungen=len(verletzt),
                 juengste_ueberschreitungen=verletzt[:HOECHSTENS],
-                grenzen=list(grenzen.values()),
+                grenzen=[g for k, g in grenzen.items() if not vorhanden or k in vorhanden],
             )
         )
     return sorted(laeufe, key=lambda lauf: (lauf.pruefstand, lauf.versuch))

@@ -4,7 +4,9 @@ import type { ComponentType } from "react";
 import type { FolienDaten } from "./Bausteine";
 import { Datenbank, Freigabe, Nachsehen, Pruefbericht, Rechnung, Stoerungen, Untersuchung, Zustaende } from "./FolienDaten";
 import { Ablage, Anfang, Architektur, Uebergabe, Ursprung, WegEinerDatei } from "./FolienWeg";
+import { Auslegung, Maschinen } from "./FolienServer";
 import { Rainflow } from "./Rainflow";
+import { Regelkreise } from "./Regelkreise";
 
 export interface Folie {
   name: string;
@@ -22,10 +24,13 @@ export const FOLIEN: Folie[] = [
   { name: "status", titel: "Der Status einer Datei", Inhalt: Zustaende },
   { name: "untersuchung", titel: "Die Untersuchung: von der Datei zu Signalen", Inhalt: Untersuchung },
   { name: "rechnung", titel: "Vom Signal zum Kennwert", Inhalt: Rechnung },
+  { name: "regelguete", titel: "Regelgüte: Soll gegen Ist", Inhalt: Regelkreise },
   { name: "rainflow", titel: "Schwingspiele zählen", Inhalt: Rainflow },
   { name: "datenbank", titel: "Die Datenbank", Inhalt: Datenbank },
   { name: "freigabe", titel: "Welche Kennwerte gelten", Inhalt: Freigabe },
   { name: "pruefbericht", titel: "Der Prüfbericht", Inhalt: Pruefbericht },
+  { name: "server", titel: "Welcher Server macht was", Inhalt: Maschinen },
+  { name: "auslegung", titel: "Was die Server aushalten müssen", Inhalt: Auslegung },
   { name: "stoerungen", titel: "Wenn etwas ausfällt", Inhalt: Stoerungen },
   { name: "nachsehen", titel: "Selbst nachsehen", Inhalt: Nachsehen },
 ];

@@ -3,16 +3,19 @@
 Die Datei wächst unter einem vorläufigen Namen (.tmp) und wird am Ende umbenannt. Das
 Umbenennen ist das Zeichen «fertig». Bricht der Lauf ab, bleibt die .tmp-Datei liegen.
 
-Drei erfundene Messprogramme schreiben dieselbe Messung in drei Formen:
+Drei erfundene Messprogramme schreiben dieselbe Messung in drei Formen, ein viertes eine
+Messung mit mehreren Regelkreisen:
 
   RigControl  Gruppe "Messung", deutsche Kanalnamen, eigener Zeitkanal, float64, 1000 Hz
   TestSuite   Gruppe "Data", englische Kanalnamen, Zeit als Eigenschaft des Kanals
               (wf_start_time, wf_increment), float32, 500 Hz
   DuraLab     Gruppe "raw", Kurznamen, eigener Zeitkanal, Zähler der Schwingspiele,
               keine Geschwindigkeit, 2000 Hz
+  AxisLab     Gruppe "Bench", Namen mit Set und Act, Weg, Drehmoment, Druck, Temperatur und
+              Feuchte geregelt, Kraft nur gemessen, in kN und MPa, 500 Hz
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,7 +23,8 @@ from typing import Any
 import numpy as np
 from nptdms import ChannelObject, RootObject, TdmsWriter
 
-from pruefdaten_simulation.modell import Dauerlauf, Signale, signale
+from pruefdaten_simulation.mehrgroessen import mehrgroessen
+from pruefdaten_simulation.modell import Dauerlauf, Feld, signale
 
 SEGMENTE = 4
 VORLAEUFIG = ".tmp"
@@ -38,6 +42,9 @@ class Form:
     zeit_als_eigenschaft: bool = False
     einheit: str | None = None  # Name der Eigenschaft, in der die Einheit steht
     einheiten: dict[str, str] = field(default_factory=dict)
+    # Signal -> Faktor, wenn das Programm in einer anderen Einheit schreibt
+    faktoren: dict[str, float] = field(default_factory=dict)
+    mehrere_regelkreise: bool = False
 
 
 FORMEN = {
@@ -123,6 +130,50 @@ FORMEN = {
             "startzeit": "Started",
         },
     ),
+    "AxisLab": Form(
+        gruppe="Bench",
+        abtastrate_hz=500,
+        kanaele={
+            "zeit": "Time",
+            "weg_soll": "Stroke.Set",
+            "weg": "Stroke.Act",
+            "kraft_ist": "Force.Act",
+            "drehmoment_soll": "Torque.Set",
+            "drehmoment_ist": "Torque.Act",
+            "druck_soll": "Press.Set",
+            "druck_ist": "Press.Act",
+            "temperatur_soll": "Temp.Set",
+            "temperatur": "Temp.Act",
+            "feuchte_soll": "Humid.Set",
+            "feuchte_ist": "Humid.Act",
+        },
+        stammdaten={
+            "pruefstand": "Bench",
+            "auftrag": "Order",
+            "projekt": "Project",
+            "versuch": "Test",
+            "pruefling": "Specimen",
+            "lastzyklus": "Cycle",
+            "lastzyklen_geplant": "CyclesPlanned",
+            "startzeit": "Start",
+        },
+        einheit="Unit",
+        einheiten={
+            "weg_soll": "mm",
+            "weg": "mm",
+            "kraft_ist": "kN",
+            "drehmoment_soll": "N·m",
+            "drehmoment_ist": "N·m",
+            "druck_soll": "MPa",
+            "druck_ist": "MPa",
+            "temperatur_soll": "degC",
+            "temperatur": "degC",
+            "feuchte_soll": "%RH",
+            "feuchte_ist": "%RH",
+        },
+        faktoren={"kraft_ist": 0.001, "druck_soll": 0.1, "druck_ist": 0.1},
+        mehrere_regelkreise=True,
+    ),
 }
 
 
@@ -147,15 +198,15 @@ def _kopf(form: Form, d: Dauerlauf, nr: int) -> RootObject:
 
 
 def _kanaele(
-    form: Form, d: Dauerlauf, nr: int, s: Signale, teil: slice, ohne: frozenset[str]
+    form: Form, d: Dauerlauf, nr: int, s: Mapping[str, Feld], teil: slice, ohne: frozenset[str]
 ) -> list[ChannelObject]:
     kanaele = []
     for signal, name in form.kanaele.items():
         if signal in ohne:
             continue
-        werte = getattr(s, signal)[teil]
+        werte: Any = s[signal][teil]
         if signal != "schwingspiel":
-            werte = werte.astype(form.typ)
+            werte = (werte * form.faktoren.get(signal, 1.0)).astype(form.typ)
         eigenschaften: dict[str, Any] = {}
         if form.einheit and signal in form.einheiten:
             eigenschaften[form.einheit] = form.einheiten[signal]
@@ -186,11 +237,15 @@ def schreibe_lastzyklus(
     regelfehler lässt den Regler schlechter folgen, siehe signale().
     """
     form = FORMEN[d.programm]
-    s = signale(d, nr, form.abtastrate_hz, rng, regelfehler)
+    s: Mapping[str, Feld] = (
+        mehrgroessen(d, nr, form.abtastrate_hz, rng, regelfehler)
+        if form.mehrere_regelkreise
+        else vars(signale(d, nr, form.abtastrate_hz, rng, regelfehler))
+    )
     ordner.mkdir(parents=True, exist_ok=True)
     ziel = ordner / dateiname(d, nr)
     vorlaeufig = ziel.with_name(ziel.name + VORLAEUFIG)
-    grenzen = np.linspace(0, len(s.zeit), SEGMENTE + 1).astype(int)
+    grenzen = np.linspace(0, len(s["zeit"]), SEGMENTE + 1).astype(int)
     with TdmsWriter(vorlaeufig) as schreiber:
         for i in range(SEGMENTE):
             if abbruch_nach is not None and i >= abbruch_nach:

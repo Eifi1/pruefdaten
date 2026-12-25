@@ -28,7 +28,7 @@ import { dauer, ganz, groesse, kurzePruefsumme, zahl, zeit } from "../format";
 import { Anstoss } from "../teile/Anstoss";
 import { Geladen } from "../teile/Geladen";
 import { rechnung, vergleiche, type Kennwerte } from "../teile/kennwerte";
-import { KollektivMatrix } from "../teile/KollektivMatrix";
+import { KollektivAnsicht } from "../teile/KollektivAnsicht";
 import { Seite } from "../teile/Seite";
 import { KENNWERTE_IM_QUELLTEXT, zurStelle } from "../teile/stelle";
 import { Status } from "../teile/Status";
@@ -377,18 +377,11 @@ function ReiterZeitreihe({ d }: { d: Detail }) {
 // --- Kollektiv ---------------------------------------------------------------------------
 
 function ReiterKollektiv({ d }: { d: Detail }) {
-  const [signal, setSignal] = useState("kraft_ist");
-  const kollektiv = useAbfrage<Schemas["KollektivAus"]>(`/api/dateien/${d.id}/kollektiv`, { signal });
+  const vorschau = useAbfrage<Vorschau>(`/api/dateien/${d.id}/vorschau`);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="max-w-xs">
-        <Select label="Signal" value={signal} onChange={(e) => setSignal(e.target.value)}>
-          <option value="kraft_ist">Kraft Ist</option>
-          <option value="kraft_soll">Kraft Soll</option>
-        </Select>
-      </div>
-      <Geladen abfrage={kollektiv}>{(daten) => <KollektivMatrix kollektiv={daten} />}</Geladen>
-    </div>
+    <Geladen abfrage={vorschau}>
+      {(v) => <KollektivAnsicht quelle={`/api/dateien/${d.id}`} gemessen={Object.keys(v.kanaele)} />}
+    </Geladen>
   );
 }
 

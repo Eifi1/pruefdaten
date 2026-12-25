@@ -52,10 +52,10 @@ export function Rollbar({ name, children }: { name: string; children: ReactNode 
 }
 
 /** Eine Tabelle, die auf schmalen Bildschirmen für sich rollt. */
-export function Tabelle({ name, kopf, zeilen }: { name: string; kopf: string[]; zeilen: ReactNode[][] }) {
+export function Tabelle({ name, kopf, zeilen, schmal }: { name: string; kopf: string[]; zeilen: ReactNode[][]; schmal?: boolean }) {
   return (
     <Rollbar name={name}>
-      <table className="w-full min-w-[40rem] border-collapse text-left">
+      <table className={`w-full border-collapse text-left ${schmal ? "" : "min-w-[40rem]"}`}>
         <thead>
           <tr>
             {kopf.map((k) => (

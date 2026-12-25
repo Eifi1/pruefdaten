@@ -441,7 +441,7 @@ def test_profillauf_mit_fortschritt_und_regelguete(welt: Welt) -> None:
     alle = hole(welt, "/api/profillaeufe")
     (lauf,) = alle["laeufe"]
 
-    assert alle["grenzen"] == [
+    assert lauf["grenzen"] == [  # nur der Regelkreis, den es an P1 gibt
         {
             "regelkreis": "kraft",
             "r2_mindestens": 0.995,
@@ -449,7 +449,7 @@ def test_profillauf_mit_fortschritt_und_regelguete(welt: Welt) -> None:
             "eigen": False,
         }
     ]
-    assert lauf["grenzen"] == alle["grenzen"]  # ohne eigene gelten die üblichen
+    assert lauf["grenzen"][0] in alle["grenzen"]  # ohne eigene gelten die üblichen
     assert (lauf["versuch"], lauf["pruefstand"], lauf["lastzyklen"]) == ("P1-V001", "P1", 3)
     assert (lauf["letzter_lastzyklus"], lauf["lastzyklen_geplant"]) == (3, P1.lastzyklen)
     assert lauf["takt_s"] == P1.dauer_s + P1.pause_s
@@ -564,7 +564,7 @@ def test_eigene_grenzen_je_versuch(welt: Welt) -> None:
     assert felder.count("Grenze kraft: R² mindestens") == 2
     assert (
         welt.api.put(
-            f"/api/versuche/{versuch_id}/grenzen/weg", json=streng, headers=FRIEDA
+            f"/api/versuche/{versuch_id}/grenzen/strom", json=streng, headers=FRIEDA
         ).status_code
         == 404
     )

@@ -49,3 +49,37 @@ class Feder:
             "geschwindigkeit": geschwindigkeit,
             "temperatur": np.linspace(23.0, 25.0, len(weg)),
         }
+
+
+@dataclass(frozen=True)
+class Kreis:
+    """Ein Regelkreis, dessen Regelgüte sich von Hand nachrechnen lässt.
+
+    Soll ist M + A sin(w t), Ist weicht davon um B cos(w t) ab. Über ganze Perioden folgt:
+    RMSE = B / √2, grösste Abweichung = B, R² = 1 - B² / A².
+    """
+
+    soll: str
+    ist: str
+    mittel: float  # M
+    amplitude: float  # A
+    abweichung: float  # B
+
+
+KREISE = {
+    "weg": Kreis("weg_soll", "weg", 0.0, 0.2, 0.01),
+    "drehmoment": Kreis("drehmoment_soll", "drehmoment_ist", 0.0, 400.0, 20.0),
+    "druck": Kreis("druck_soll", "druck_ist", 100.0, 80.0, 4.0),
+    "temperatur": Kreis("temperatur_soll", "temperatur", 40.0, 30.0, 1.5),
+    "feuchte": Kreis("feuchte_soll", "feuchte_ist", 60.0, 25.0, 1.0),
+}
+
+
+def alle_regelkreise(perioden: int = 10, je_periode: int = 100) -> dict[str, Feld]:
+    """Weg, Drehmoment, Druck, Temperatur und Feuchte, jeweils Soll und Ist."""
+    winkel = 2 * np.pi * np.arange(perioden * je_periode) / je_periode
+    signale: dict[str, Feld] = {}
+    for k in KREISE.values():
+        signale[k.soll] = k.mittel + k.amplitude * np.sin(winkel)
+        signale[k.ist] = signale[k.soll] + k.abweichung * np.cos(winkel)
+    return signale

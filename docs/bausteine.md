@@ -5,25 +5,29 @@ Wie sie zusammenspielen, steht in [aufbau.md](aufbau.md).
 
 ## Simulierter Prüfstand
 
-Drei Prüfstände fahren je einen Dauerlauf. Ein Dauerlauf besteht aus Lastzyklen, jeder
+Vier Prüfstände fahren je einen Dauerlauf. Ein Dauerlauf besteht aus Lastzyklen, jeder
 Lastzyklus ist eine Messdatei, und in jedem liegen viele Schwingspiele. Über den Dauerlauf
 altert der Prüfling: Die Steifigkeit sinkt, das Spiel wächst, die Temperatur steigt.
 
 Geschrieben wird wie an einem Messrechner. Die Datei wächst unter einem vorläufigen Namen
 (`.tmp`) und wird am Ende umbenannt. Jeder Prüfstand hat ein anderes erfundenes
-Messprogramm, das dieselbe Messung in anderer Form schreibt:
+Messprogramm. P1 bis P3 schreiben dieselbe Messung in anderer Form, P5 eine mit mehreren
+Regelkreisen:
 
 | Prüfstand | Messprogramm | Form |
 |-----------|--------------|------|
 | P1 | RigControl | deutsche Kanalnamen, eigener Zeitkanal, 1000 Hz |
 | P2 | TestSuite | englische Kanalnamen, Zeit als Eigenschaft des Kanals, float32, 500 Hz |
 | P3 | DuraLab | Kurznamen, Zähler der Schwingspiele, keine Geschwindigkeit, 2000 Hz |
+| P5 | AxisLab | Namen mit Set und Act, Kraft in kN und Druck in MPa, 500 Hz |
 
-Kanäle: Kraft als Soll und Ist, Weg, Geschwindigkeit, Temperatur. Im Dateikopf stehen
+Kanäle von P1 bis P3: Kraft als Soll und Ist, Weg, Geschwindigkeit, Temperatur. P5 regelt
+Weg, Drehmoment, Druck, Temperatur und Feuchte, jeweils mit Soll und Ist, und misst die Kraft
+nur mit. Sein Klimaprofil läuft je Lastzyklus einmal durch, stark gerafft. Im Dateikopf stehen
 Prüfstand, Auftrag, Projekt, Versuch, Prüfling, Nummer des Lastzyklus, geplante Zahl der
 Lastzyklen und Startzeit.
 
-**In der Oberfläche.** In der Entwicklung laufen die Prüfstände P1 bis P4 als eigener Dienst
+**In der Oberfläche.** In der Entwicklung laufen die Prüfstände P1 bis P5 als eigener Dienst
 mit ihren Übergabediensten (`pruefstaende`, Port 9030). Die Seite «Prüfstände» stösst einen
 oder mehrere Lastzyklen an, wahlweise mit Störfall, langsam geschrieben, oder beginnt einen
 neuen Dauerlauf. Ein Dauerlauf kann bis zu seiner geplanten Länge durchlaufen, mit Pausen
@@ -334,7 +338,7 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Mein Zugang (oben auf den Namen) | Kennung, Gruppen mit ihrer Rolle, eigene Handlungen mit Name und Rolle von damals | Anmeldung, Zuordnung der Rollen, Kennung neben jedem Namen |
 | Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
 | Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
-| Architektur | Präsentation in 15 Folien: Herkunft der Daten, Knoten, Weg einer Datei, Objektspeicher, Untersuchung, Rechnung, Datenbank, Freigabe, Störungen. Blättern mit Pfeiltasten, Vollbild, Zahlen aus der laufenden Anlage | |
+| Architektur | Präsentation in 18 Folien: Herkunft der Daten, Knoten, Weg einer Datei, Objektspeicher, Untersuchung, Rechnung, Regelgüte, Datenbank, Freigabe, Server und Hardware, Störungen. Blättern mit Pfeiltasten, Vollbild, Zahlen aus der laufenden Anlage | |
 
 Gebaut mit React, Vite und [`@eifi1/ui-kit`](https://github.com/Eifi1/ui-kit). Die Typen der
 Antworten entstehen aus der Beschreibung der Schnittstelle (`make typen`). Die Pipeline

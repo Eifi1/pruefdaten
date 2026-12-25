@@ -46,7 +46,7 @@ from pruefdaten_schnittstelle.zugang import Person
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_lastzyklus
 
-P1, P2, _ = dauerlaeufe(gesamt=2)
+P1, P2, *_ = dauerlaeufe(gesamt=2)
 PERSONEN = {
     "kennwort-lesen-0000000": Person("Lea", frozenset({"lesen"}), "k-lea"),
     "kennwort-pruefen-00000": Person("Paul", frozenset({"lesen", "pruefen"}), "k-paul"),

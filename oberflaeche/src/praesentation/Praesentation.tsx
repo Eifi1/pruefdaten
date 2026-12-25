@@ -19,7 +19,7 @@ const ZIEL: Record<string, ((n: number) => number) | undefined> = {
 };
 
 function imEingabefeld(ziel: EventTarget | null): boolean {
-  return ziel instanceof HTMLElement && ziel.closest("input, textarea, select, [role=dialog], [role=menu]") !== null;
+  return ziel instanceof HTMLElement && ziel.closest("input, textarea, select, [role=slider], [role=dialog], [role=menu]") !== null;
 }
 
 /** Ob das Element den ganzen Bildschirm füllt, und der Knopf, der das wechselt. */

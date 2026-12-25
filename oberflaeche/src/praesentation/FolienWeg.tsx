@@ -43,31 +43,44 @@ export function Anfang({ stand }: FolienDaten) {
   );
 }
 
+const KANALNAMEN: [string, ...string[]][] = [
+  ["Kraft Soll", "Kraft_Soll_N", "Force_Cmd", "F_set", "", "N"],
+  ["Kraft Ist", "Kraft_Ist_N", "Force", "F", "Force.Act in kN", "N"],
+  ["Weg Soll", "", "", "", "Stroke.Set", "mm"],
+  ["Weg Ist", "Weg_mm", "Displacement", "s", "Stroke.Act", "mm"],
+  ["Geschwindigkeit", "Geschw_mm_s", "Velocity", "", "", "mm/s"],
+  ["Drehmoment Soll, Ist", "", "", "", "Torque.Set, .Act", "Nm"],
+  ["Druck Soll, Ist", "", "", "", "Press.Set, .Act in MPa", "bar"],
+  ["Temperatur Soll", "", "", "", "Temp.Set", "°C"],
+  ["Temperatur Ist", "Temp_C", "Temperature", "T", "Temp.Act", "°C"],
+  ["Feuchte Soll, Ist", "", "", "", "Humid.Set, .Act", "%"],
+  ["Versuch im Dateikopf", "Versuch", "test_id", "Run", "Test", "Versuch"],
+];
+
 export function Ursprung() {
   return (
     <>
       <Satz>
-        Eine Messdatei ist ein <strong>Lastzyklus</strong>, ein Abschnitt des Dauerlaufs. Drei Messprogramme schreiben
-        dieselbe Messung im Format TDMS, aber jedes auf seine Art.
+        Eine Messdatei ist ein <strong>Lastzyklus</strong>, ein Abschnitt des Dauerlaufs. Vier Messprogramme schreiben
+        sie im Format TDMS, jedes mit eigenen Namen, Einheiten und Abtastraten.
       </Satz>
       <Tabelle
-        name="Dieselbe Messung in drei Messprogrammen"
-        kopf={["Signal", "RigControl", "TestSuite", "DuraLab", "einheitlich"]}
+        name="Dieselben Signale in vier Messprogrammen"
+        kopf={["Signal", "P1 RigControl", "P2 TestSuite", "P3 DuraLab", "P5 AxisLab", "einheitlich in"]}
         zeilen={[
-          ["Kraft Soll", <Fest key="r">Kraft_Soll_N</Fest>, <Fest key="t">Force_Cmd</Fest>, <Fest key="d">F_set</Fest>, "kraft_soll in N"],
-          ["Kraft Ist", <Fest key="r">Kraft_Ist_N</Fest>, <Fest key="t">Force</Fest>, <Fest key="d">F</Fest>, "kraft_ist in N"],
-          ["Weg", <Fest key="r">Weg_mm</Fest>, <Fest key="t">Displacement</Fest>, <Fest key="d">s</Fest>, "weg in mm"],
-          ["Geschwindigkeit", <Fest key="r">Geschw_mm_s</Fest>, <Fest key="t">Velocity</Fest>, "fehlt", "geschwindigkeit in mm/s"],
-          ["Temperatur", <Fest key="r">Temp_C</Fest>, <Fest key="t">Temperature</Fest>, <Fest key="d">T</Fest>, "temperatur in °C"],
-          ["Zeit", "eigener Kanal", "Start und Schritt am Kanal", "eigener Kanal", "Abtastrate in Hz"],
-          ["Abtastrate", "1000 Hz", "500 Hz", "2000 Hz", "wie gemessen"],
-          ["Versuch im Dateikopf", <Fest key="r">Versuch</Fest>, <Fest key="t">test_id</Fest>, <Fest key="d">Run</Fest>, "Versuch"],
+          ...KANALNAMEN.map(([signal, ...namen]) => [
+            signal,
+            ...namen.slice(0, -1).map((name, i) => (name ? <Fest key={i}>{name}</Fest> : "–")),
+            namen.at(-1),
+          ]),
+          ["Abtastrate", "1000 Hz", "500 Hz", "2000 Hz", "500 Hz", "wie gemessen"],
         ]}
       />
       <p className="text-muted">
         Welcher Name was bedeutet, steht als Regel in der Datenbank und nicht im Programm. Zu sehen unter{" "}
-        <Verweis zu="/regeln">Regeln</Verweis>. Nicht verwechseln: Ein <strong>Schwingspiel</strong> ist eine einzelne
-        Schleife im Signal. Davon hat ein Lastzyklus viele.
+        <Verweis zu="/regeln">Regeln</Verweis>. P4 schreibt ein fremdes Format und landet darum in der Quarantäne.
+        Nicht verwechseln: Ein <strong>Schwingspiel</strong> ist eine einzelne Schleife im Signal. Davon hat ein
+        Lastzyklus viele.
       </p>
     </>
   );

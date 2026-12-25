@@ -26,7 +26,7 @@ def test_namen_fuer_menschen_sind_eindeutig_und_beginnen_gross() -> None:
 
     assert len(set(kanalnamen)) == len(kanalnamen)
     assert NACH_SIGNAL["kraft_soll"].bezeichnung == "Kraft Soll"
-    assert NACH_SIGNAL["weg"].bezeichnung == "Weg"
+    assert NACH_SIGNAL["weg"].bezeichnung == "Weg Ist"
     assert all(n[0].isupper() for n in [*kanalnamen, *KENNWERTNAMEN.values()])
     assert {a.name for a in KENNWERTARTEN} <= KENNWERTNAMEN.keys()
 

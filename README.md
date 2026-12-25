@@ -43,7 +43,7 @@ Beim ersten Start lädt es den Objektspeicher RustFS nach `.werkzeuge/` (gut 100
 zweiten Terminal:
 
 ```bash
-uv run daten-erzeugen --stoerfall unbekannt             # drei Prüfstände schreiben je fünf Lastzyklen
+uv run daten-erzeugen --stoerfall unbekannt             # vier Prüfstände schreiben je fünf Lastzyklen
 for p in P1 P2 P3 P4; do                                # je Messrechner ein Übergabedienst
   sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
   uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
@@ -117,7 +117,7 @@ make sicherung          # Datenbank sichern
 make wiederherstellung-probe   # jüngste Sicherung zur Probe einspielen und vergleichen
 make typen              # nach einer Änderung der Schnittstelle: Typen der Oberfläche neu erzeugen
 make umgebung-aus
-uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
+uv run daten-erzeugen   # vier Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
 
 Speicherprüfung, Datenbanktests, Umgebungstests und Sicherung laufen gegen die laufende

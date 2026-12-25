@@ -9,6 +9,8 @@ import { FOLIEN } from "./folien";
 import { type Graph, kantenName, kette, KNOTEN_BREITE, KNOTEN_HOEHE } from "./graph";
 import { Praesentation } from "./Praesentation";
 import { mitQuelltext, RECHNUNG } from "./rechnung";
+import { BEISPIELE, GRENZE, guete, sollIst } from "./regelkreise";
+import { bedarf, SERVER } from "./server";
 
 const STAND = {
   dateien: { geprueft: 40, quarantaene: 2 },
@@ -42,6 +44,7 @@ describe("Schaubilder", () => {
     ["Rechnung", RECHNUNG],
     ["Datenbank", DATENBANK],
     ["Zustände", ZUSTAENDE],
+    ["Server", SERVER],
   ];
   it.each(graphen)("%s: jede Kante verbindet zwei Knoten, jede kommt einmal vor", (_, g) => {
     const ids = g.knoten.map((k) => k.id);
@@ -76,13 +79,40 @@ describe("Schaubilder", () => {
 
   it("findet, woraus ein Kennwert entsteht, ohne die Nachbarzweige", () => {
     const { knoten } = kette(RECHNUNG, "arbeit");
-    expect([...knoten].sort()).toEqual(["arbeit", "f_datei", "geschwindigkeit", "kraft_ist", "leistung"]);
+    expect([...knoten].sort()).toEqual(["arbeit", "f_datei", "geschwindigkeit", "kraft", "leistung"]);
   });
 
   it("verweist von jeder Rechnung auf ihren Quelltext", () => {
     const rechnungen = mitQuelltext(RECHNUNG, "1.0.0").knoten.filter((k) => k.art === "ablauf");
     expect(rechnungen.map((k) => k.verweis?.zu)).toContain("/rechenvorschriften/1.0.0?kennwert=regelguete");
     expect(rechnungen.every((k) => k.verweis)).toBe(true);
+  });
+});
+
+describe("Beispiele", () => {
+  it.each(BEISPIELE.map((b) => [b.name, b] as const))("%s hält gut geregelt die Grenzen und reisst sie schlecht geregelt", (_, b) => {
+    const urteil = (fehler: number) => {
+      const { soll, ist } = sollIst(b, fehler);
+      const g = guete(soll, ist);
+      return g.r2 >= GRENZE.r2 && g.groesste / b.amplitude <= GRENZE.abweichung;
+    };
+    expect([urteil(0), urteil(0.1)]).toEqual([true, false]);
+  });
+
+  it("rechnet die Regelgüte wie von Hand: Abweichung B cos über Amplitude A sin", () => {
+    const winkel = Array.from({ length: 100 }, (_, i) => (2 * Math.PI * i) / 100);
+    const soll = winkel.map((w) => 100 + 80 * Math.sin(w));
+    const g = guete(soll, soll.map((s, i) => s + 4 * Math.cos(winkel[i])));
+    expect(g.groesste).toBeCloseTo(4);
+    expect(g.rmse).toBeCloseTo(4 / Math.SQRT2);
+    expect(g.r2).toBeCloseTo(1 - (4 / 80) ** 2);
+  });
+
+  it("rechnet, was die Server aushalten müssen", () => {
+    const b = bedarf(10, 1, 30);
+    expect(b.dateienJeTag).toBe(28_800);
+    expect(b.byteJeTag).toBeCloseTo(28.8e9);
+    expect(b.byteJeMessrechner).toBeCloseTo(40.32e9);
   });
 });
 
@@ -146,6 +176,14 @@ describe("Präsentation", () => {
     fireEvent.click(screen.getByRole("button", { name: /10\. Aufräumen/ }));
     fireEvent.click(screen.getByRole("button", { name: "Von vorn" }));
     expect(screen.getByText(/schreibt unter .tmp/)).toBeTruthy();
+  });
+
+  it("zeigt, wann ein Regelkreis die Grenzen reisst", () => {
+    oeffne("/architektur/regelguete");
+    fireEvent.click(screen.getByRole("button", { name: /Temperatur/ }));
+    expect(screen.getByText("Hält die Grenzen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Schlecht regeln" }));
+    expect(screen.getByText("Reisst die Grenzen")).toBeTruthy();
   });
 
   it("zählt im Beispiel zum Rainflow drei Schwingspiele", () => {

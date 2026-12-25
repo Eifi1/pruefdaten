@@ -26,7 +26,7 @@ from pruefdaten_plattform.verbuchen import verbuche
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 
-_, _, P3 = dauerlaeufe(gesamt=20)
+P3 = dauerlaeufe(gesamt=20)[2]
 TESTSUITE = next(p for p in GRUNDSTOCK if p.name == "TestSuite")
 
 
