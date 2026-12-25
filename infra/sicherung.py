@@ -1,7 +1,7 @@
-"""Sicherung der Datenbank und Probe der Wiederherstellung, für die lokale Umgebung.
+"""Sicherung der Datenbank und Probe der Wiederherstellung, für Entwicklung und Umgebung.
 
-  uv run python infra/sicherung.py sichern   Sicherung nach daten/sicherung schreiben
-  uv run python infra/sicherung.py proben    jüngste Sicherung in eine leere Datenbank
+  uv run python -m infra.sicherung sichern   Sicherung nach daten/sicherung schreiben
+  uv run python -m infra.sicherung proben    jüngste Sicherung in eine leere Datenbank
                                              einspielen und prüfen, dann wieder entfernen
 
 Eine Sicherung, die nie eingespielt wurde, ist eine Hoffnung. Die Probe spielt sie ein und
@@ -16,19 +16,39 @@ und ein Spiegel an einem zweiten Ort.
 
 import argparse
 import json
+import os
 import subprocess
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Connection, create_engine, make_url, text
+from infra.testdatenbank import entferne_datenbank
+from sqlalchemy import URL, Connection, create_engine, make_url, text
 
 from pruefdaten_datenbank.modelle import BUCH, KENNWERTE
 from pruefdaten_datenbank.verbindung import adresse
 
 ZIEL = Path("daten/sicherung")
-# pg_dump und pg_restore laufen im Container der Datenbank: Dort passen sie zur Version
-IM_CONTAINER = ["docker", "compose", "-f", "infra/compose.yaml", "exec", "-T", "datenbank"]
+
+
+def werkzeug(name: str, quelle: URL) -> tuple[list[str], dict[str, str]]:
+    """Aufruf von pg_dump oder pg_restore, passend zur Version des Servers.
+
+    In der Entwicklung kommen sie vom lokalen PostgreSQL. Läuft die Datenbank im Container
+    (DATENBANK_CONTAINER, so in der Pipeline), laufen sie dort: Auf dem Rechner der Pipeline
+    gibt es sie nicht in derselben Version.
+    """
+    container = os.environ.get("DATENBANK_CONTAINER")
+    if container:
+        befehl = ["docker", "compose", "-f", "infra/compose.yaml", "exec", "-T", container]
+        return [*befehl, name, f"--username={quelle.username}"], dict(os.environ)
+    return [
+        name,
+        f"--host={quelle.host}",
+        f"--port={quelle.port or 5432}",
+        f"--username={quelle.username}",
+        "--no-password",
+    ], {**os.environ, "PGPASSWORD": quelle.password or ""}
 
 
 def zeilen_je_tabelle(verbindung: Connection) -> dict[str, int]:
@@ -57,17 +77,17 @@ def sichere(ziel: Path = ZIEL) -> Path:
             zahlen = zeilen_je_tabelle(verbindung)
             stand = verbindung.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             # Die Sicherung sieht genau den Stand, der eben gezählt wurde
+            befehl, umgebung = werkzeug("pg_dump", quelle)
             with datei.open("wb") as ausgabe:
                 subprocess.run(
                     [
-                        *IM_CONTAINER,
-                        "pg_dump",
-                        f"--username={quelle.username}",
+                        *befehl,
                         "--format=custom",
                         f"--snapshot={schnappschuss}",
                         str(quelle.database),
                     ],
                     stdout=ausgabe,
+                    env=umgebung,
                     check=True,
                 )
     finally:
@@ -86,16 +106,12 @@ def probe(datei: Path) -> dict[str, int]:
     with verwaltung.connect() as verbindung:
         verbindung.execute(text(f"CREATE DATABASE {name}"))
     try:
+        befehl, umgebung = werkzeug("pg_restore", quelle)
         with datei.open("rb") as eingabe:
             subprocess.run(
-                [
-                    *IM_CONTAINER,
-                    "pg_restore",
-                    f"--username={quelle.username}",
-                    f"--dbname={name}",
-                    "--exit-on-error",
-                ],
+                [*befehl, f"--dbname={name}", "--exit-on-error"],
                 stdin=eingabe,
+                env=umgebung,
                 check=True,
             )
         wiederhergestellt = create_engine(quelle.set(database=name))
@@ -115,7 +131,7 @@ def probe(datei: Path) -> dict[str, int]:
         return zahlen
     finally:
         with verwaltung.connect() as verbindung:
-            verbindung.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
+            entferne_datenbank(verbindung, name)
         verwaltung.dispose()
 
 

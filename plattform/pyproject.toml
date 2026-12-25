@@ -6,11 +6,13 @@ requires-python = ">=3.14"
 dependencies = [
     "boto3>=1.40",
     "fastapi>=0.120",
+    "jinja2>=3.1.6",
     "nptdms>=1.10",
     "numpy>=2.3",
     "pruefdaten-datenbank",
     "pruefdaten-fachlogik",
     "sqlalchemy>=2.0.40",
+    "tzdata>=2026.1",
     "uvicorn>=0.38",
 ]
 

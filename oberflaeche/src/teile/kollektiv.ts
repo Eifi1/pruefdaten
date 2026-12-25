@@ -50,3 +50,14 @@ export function belegterAusschnitt(m: Matrix): number[] {
   const letzte = Math.max(...belegt) + 1;
   return m.klassen.filter((nummer) => nummer >= erste && nummer <= letzte);
 }
+
+const ROLLE: Record<string, string | undefined> = { soll: "Soll", ist: "Ist" };
+
+/** Die Signale mit Kollektiv, Ist vor Soll. */
+export function mitKollektiv(regeln: Pick<Schemas["Regeln"], "signale" | "klassierungen">, gemessen: string[]) {
+  const klassiert = new Set(regeln.klassierungen.map((k) => k.messgroesse));
+  return regeln.signale
+    .filter((s) => klassiert.has(s.messgroesse) && gemessen.includes(s.signal))
+    .sort((a, b) => Number(a.rolle === "soll") - Number(b.rolle === "soll"))
+    .map((s) => ({ signal: s.signal, name: [s.messgroesse, ROLLE[s.rolle ?? ""]].filter(Boolean).join(" ") }));
+}

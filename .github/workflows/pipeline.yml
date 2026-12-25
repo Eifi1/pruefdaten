@@ -1,6 +1,10 @@
 name: Pipeline
 
-# Die Pipeline ruft dieselben Befehle auf, die auch lokal laufen (Makefile).
+# Die Pipeline ruft dieselben Befehle auf, die auch lokal laufen (Makefile). Fremde Actions sind
+# auf einen Commit festgelegt, Dependabot schlägt neue vor (.github/dependabot.yml).
+#
+# Die Namen der drei Aufträge sind auf GitHub als Bedingung für main eingetragen: Wer einen
+# ändert, muss ihn auch dort ändern.
 
 on:
   push:
@@ -19,9 +23,10 @@ jobs:
   pruefen:
     name: Format · Linting · Typen · toter Code · Paketgrenzen · Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: make pruefen
@@ -32,9 +37,10 @@ jobs:
   oberflaeche:
     name: Oberfläche · Linting · Typen · Tests · Bau
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -48,11 +54,15 @@ jobs:
           git diff --exit-code src/api/schema.d.ts
 
   umgebung:
-    name: Speicherprüfung, Datenbanktests und der ganze Weg in der lokalen Umgebung
+    name: Speicherprüfung, Datenbanktests und der ganze Weg in der Umgebung in Containern
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Die Prüfungen laufen gegen die Container, nicht gegen eine lokale Entwicklung (Makefile)
+    env:
+      UMGEBUNG: docker
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: Lokale Umgebung starten
@@ -72,6 +82,13 @@ jobs:
         with:
           report: junit-datenbank.xml
           prefix: datenbank.tests.
+      # Die Tests setzen Prüfberichte auf dem Runner, mit denselben Paketen wie das Abbild
+      - name: LuaLaTeX installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-texgyre texlive-lang-german texlive-latex-recommended texlive-luatex \
+            texlive-pictures
       - name: make umgebungstests
         run: make umgebungstests
       - name: Die Tests der Umgebung sind wirklich gelaufen

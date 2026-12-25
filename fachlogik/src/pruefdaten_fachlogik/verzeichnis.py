@@ -19,22 +19,32 @@ class Kanal:
     rolle: str | None = None  # "soll" oder "ist"
     art: str = "gemessen"  # oder "berechnet"
 
+    @property
+    def bezeichnung(self) -> str:
+        """Der Name für Menschen: die Messgrösse, bei Soll und Ist mit dem Zusatz."""
+        return f"{self.messgroesse} {_ROLLEN[self.rolle]}" if self.rolle else self.messgroesse
+
 
 @dataclass(frozen=True)
 class Kennwertart:
     """Ein Kennwert der schmalen Tabelle. einheit leer bedeutet: wie der Kanal."""
 
     name: str
+    bezeichnung: str  # der Name für Menschen
     beschreibung: str
     einheit: str | None = None
 
 
 @dataclass(frozen=True)
 class Regelkreis:
+    """Ein Soll-Ist-Paar. Die Grenzen gelten für die Profillaufüberwachung je Lastzyklus."""
+
     name: str
     soll_signal: str
     ist_signal: str
     einheit: str
+    r2_mindestens: float = 0.995
+    abweichung_hoechstens: float = 0.10  # grösste Abweichung, als Anteil der Soll-Amplitude
 
 
 @dataclass(frozen=True)
@@ -68,25 +78,46 @@ class Klassierung:
         return (np.arange(2 * je_seite + 2) - je_seite - 0.5) * self.klassenbreite
 
 
+_ROLLEN = {"soll": "Soll", "ist": "Ist"}
+
 KANAELE = [
     Kanal("kraft_soll", "Kraft", "N", rolle="soll"),
     Kanal("kraft_ist", "Kraft", "N", rolle="ist"),
-    Kanal("weg", "Weg", "mm"),
+    Kanal("weg_soll", "Weg", "mm", rolle="soll"),
+    Kanal("weg", "Weg", "mm", rolle="ist"),
     Kanal("geschwindigkeit", "Geschwindigkeit", "mm/s"),
-    Kanal("temperatur", "Temperatur", "°C"),
+    Kanal("drehmoment_soll", "Drehmoment", "Nm", rolle="soll"),
+    Kanal("drehmoment_ist", "Drehmoment", "Nm", rolle="ist"),
+    Kanal("druck_soll", "Druck", "bar", rolle="soll"),
+    Kanal("druck_ist", "Druck", "bar", rolle="ist"),
+    Kanal("temperatur_soll", "Temperatur", "°C", rolle="soll"),
+    Kanal("temperatur", "Temperatur", "°C", rolle="ist"),
+    Kanal("feuchte_soll", "Feuchte", "%", rolle="soll"),  # relative Feuchte
+    Kanal("feuchte_ist", "Feuchte", "%", rolle="ist"),
     Kanal("leistung", "Leistung", "W", art="berechnet"),
 ]
 NACH_SIGNAL = {k.signal: k for k in KANAELE}
 
 KENNWERTARTEN = [
-    Kennwertart("hauptfrequenz", "Stärkste Frequenz im Signal", einheit="Hz"),
+    Kennwertart("hauptfrequenz", "Hauptfrequenz", "Stärkste Frequenz im Signal", einheit="Hz"),
 ]
+
+# Die Kennwerte, die jeder Kanal hat (breite Tabelle), mit ihren Namen für Menschen
+GRUNDKENNWERTE = {"minimum": "Minimum", "maximum": "Maximum", "mittelwert": "Mittelwert"}
+KENNWERTNAMEN = GRUNDKENNWERTE | {a.name: a.bezeichnung for a in KENNWERTARTEN}
 
 REGELKREISE = [
     Regelkreis("kraft", soll_signal="kraft_soll", ist_signal="kraft_ist", einheit="N"),
+    Regelkreis("weg", soll_signal="weg_soll", ist_signal="weg", einheit="mm"),
+    Regelkreis("drehmoment", "drehmoment_soll", "drehmoment_ist", einheit="Nm"),
+    Regelkreis("druck", soll_signal="druck_soll", ist_signal="druck_ist", einheit="bar"),
+    Regelkreis("temperatur", "temperatur_soll", "temperatur", einheit="°C"),
+    Regelkreis("feuchte", soll_signal="feuchte_soll", ist_signal="feuchte_ist", einheit="%"),
 ]
 
 KLASSIERUNGEN = [
     Klassierung("Kraft", "N", fassung=1, klassenbreite=1000.0, groesster_betrag=10_000.0),
+    Klassierung("Drehmoment", "Nm", fassung=1, klassenbreite=50.0, groesster_betrag=1000.0),
+    Klassierung("Druck", "bar", fassung=1, klassenbreite=10.0, groesster_betrag=300.0),
 ]
 KLASSIERUNG_NACH_MESSGROESSE = {k.messgroesse: k for k in KLASSIERUNGEN}

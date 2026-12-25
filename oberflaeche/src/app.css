@@ -4,3 +4,10 @@
    des ui-kit ungestaltet. */
 @source "../node_modules/@eifi1/ui-kit/dist";
 @source not "../node_modules/@eifi1/ui-kit/dist/**/*.{map,d.ts}";
+
+/* Die Präsentation: Striche wandern in Richtung des Pfeils */
+@keyframes fluss {
+  to {
+    stroke-dashoffset: -12;
+  }
+}

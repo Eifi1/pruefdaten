@@ -1,0 +1,73 @@
+{
+  // Ctrl+Shift+B startet die lokale Entwicklung ohne Container (Standardaufgabe «build»).
+  // Ctrl+Shift+P > «Run Test Task» führt make pruefen aus.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // make entwicklung bringt das Schema auf den neuesten Stand und startet Speicher,
+      // Schnittstelle, Steuerung und Oberfläche als Prozesse. Oberfläche und Schnittstelle
+      // laden bei jeder Änderung von selbst neu. Ein zweites Ctrl+Shift+B startet alles neu,
+      // das braucht es nach Änderungen an Steuerung, Plattform oder Prüfständen.
+      // Die Aufgabe läuft, bis sie beendet wird (Mülleimer im Terminal oder «App stoppen»).
+      "label": "App starten",
+      "type": "shell",
+      "command": "make entwicklung",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "detail": "Ctrl+Shift+B. Ohne Container, lädt bei Änderungen neu. Danach http://localhost:8080"
+    },
+    {
+      "label": "App stoppen",
+      "type": "shell",
+      "command": "make entwicklung-aus",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "shared" },
+      "problemMatcher": [],
+      "detail": "Hält alle Dienste der Entwicklung an. Datenbank und Speicher bleiben erhalten."
+    },
+    {
+      // Dieselben Dienste in Containern, so wie sie ausgeliefert werden. Die Oberfläche ist
+      // dort fertig gebaut, eine Änderung braucht einen neuen Start. Nicht gleichzeitig mit
+      // «App starten»: Beide belegen dieselben Ports.
+      "label": "App in Containern starten",
+      "type": "shell",
+      "command": "make umgebung",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [],
+      "detail": "Sechs Container wie in der Pipeline, eigene Datenbank auf Port 5433"
+    },
+    {
+      "label": "Container stoppen",
+      "type": "shell",
+      "command": "make umgebung-aus",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "shared" },
+      "problemMatcher": [],
+      "detail": "Hält die Container an. Ihre Datenbank und ihr Speicher bleiben erhalten."
+    },
+    {
+      "label": "Prüfen",
+      "type": "shell",
+      "command": "make pruefen",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true },
+      "detail": "Format, Linting, Typen, toter Code, Paketgrenzen, Tests. Braucht keine laufende App."
+    },
+    {
+      // Die Oberfläche hier ohne npm ci wie in make oberflaeche: Das löschte node_modules
+      // unter dem laufenden Vite weg.
+      "label": "Alle Prüfungen",
+      "type": "shell",
+      "command": "make pruefen && (cd oberflaeche && npm run lint && npm run typecheck && npm test && npm run build) && make speicherpruefung && make datenbanktests && make umgebungstests",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": [],
+      "detail": "Alle fünf Prüfungen, hält bei der ersten an. Braucht die laufende App (App starten)."
+    }
+  ]
+}

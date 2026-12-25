@@ -28,6 +28,7 @@ erDiagram
         string auftrag
         string projekt
         string pruefling
+        int lastzyklen_geplant
     }
     datei {
         bigint id PK
@@ -48,6 +49,10 @@ erDiagram
         string sha256
         bigint groesse_byte
         bool abgebrochen
+        timestamptz fertig_am
+        timestamptz abgeholt_am
+        timestamptz lokal_geloescht_am
+        string lokal_geloescht_grund
     }
     ereignis {
         bigint id PK
@@ -59,14 +64,30 @@ erDiagram
     }
 ```
 
-Dazu `buch.abgleich`: je Lauf des Abgleichs eine Zeile mit dem, was er gefunden hat.
+Dazu `buch.abgleich`: je Lauf des Abgleichs eine Zeile mit dem, was er gefunden hat. Und
+`buch.bericht`: je verbuchtem Bericht eines Übergabedienstes eine Zeile, damit keiner
+doppelt zählt. Und `buch.untersuchung`: je Lauf der Untersuchung einer Fassung eine Zeile
+mit Beginn, dem Ende jedes Schritts (laden, erkennen, vereinheitlichen, rechnen), dem
+Ergebnis und, wo er anhielt, dem Schritt und Grund. Ein Lauf ohne Ende läuft noch. Dazu `buch.versuch_aenderung` (jede Berichtigung am Versuch
+aus der Oberfläche, mit Zeit, Person, vorher und nachher) und `buch.grenze` (eigene Grenzen
+der Regelgüte je Versuch und Regelkreis; ohne gilt das Verzeichnis der Fachlogik).
+
+Und `buch.pruefbericht`: je Fassung eines Prüfberichts eine Zeile mit Versuch, Nummer,
+Version der Vorlage, wer ihn erstellt und wer ihn freigegeben hat, dazu die SHA-256 des
+freigegebenen PDF. `grundlage` ist eine Prüfsumme über alles, worauf der Inhalt beruht:
+Stammdaten, Grenzen, Dateien mit Fassung und Version, Dateien ohne Kennwerte. Weicht sie vom
+heutigen Stand ab, ist der Bericht überholt.
 
 - **Status** einer Datei: `eingegangen`, `geprueft`, `quarantaene`, `abgebrochen`. Jeder
   Wechsel ist ein Ereignis mit Zeit, Grund und Auslöser.
 - **Löschvermerk** (`deleted`, `deleted_at`): Fehlt die Rohdatei im Speicher, bleibt
   sichtbar, dass es sie gab und seit wann sie fehlt. Der Status bleibt daneben stehen.
 - **Fassung**: Jede Lieferung einer Datei. Gültig ist die mit der höchsten Nummer.
-  Prüfsumme und Grösse stehen an der Fassung, nicht an der Datei.
+  Prüfsumme und Grösse stehen an der Fassung, nicht an der Datei. Ebenso, seit wann sie
+  fertig auf dem Messrechner lag (`fertig_am`, vom Übergabedienst), und der Rückweg, wie
+  der Übergabedienst ihn berichtet: wann er die Quittung abgeholt und wann er die Datei
+  lokal gelöscht hat, nach der Frist (`frist`) oder früher wegen Platzmangel
+  (`platzmangel`).
 - **Fehler**: der letzte technische Fehler beim Verarbeiten. Kein Status, sondern ein
   Vermerk daneben: An der Datei liegt es nicht.
 - **Auftrag, Projekt, Prüfling** stehen am Versuch und lassen sich dort korrigieren, ohne
@@ -109,7 +130,17 @@ neue Zeile in `dim_kennwertart`, keine Migration.
 
 **Fassung und Version in jedem Schlüssel.** Jede Zeile trägt die Fassung der Messdatei und
 die Version der Rechenvorschrift. Neu gerechnete Werte kommen dazu, alte bleiben. So lässt
-sich jede frühere Rechnung nachsehen und mit der neuen vergleichen.
+sich jede frühere Rechnung nachsehen und mit der neuen vergleichen. `rechenvorschrift` hält
+je Version auch ihren Quelltext fest (`quelltext`, `stellen`, `quelltext_am`), beim ersten
+Rechnen und danach unverändert (Migration 0014).
+
+**Regeln mit Fassungen.** `buch.regel` hält je Messprogramm die Grundregel und je Prüfstand
+die Ausnahmen, jede als Fassung mit Stand (vorschlag, freigegeben, abgeloest, verworfen),
+Person und Zeit. Zwei eindeutige Indizes sorgen dafür, dass Fassungsnummern sich nicht
+wiederholen und je Programm und Prüfstand höchstens eine Fassung gilt. Jede Untersuchung
+nennt die Regel und die Ausnahme, mit denen sie las (`regel_id`, `ausnahme_id`), jede
+Fassung einer Datei ihren Aufbau (`aufbau`: Dateikopf, Gruppen, Kanäle). Aus dem Aufbau
+liest die Vorschau einen Vorschlag an alten Dateien, ohne sie zu laden (Migration 0016).
 
 **Künstliche Schlüssel, keine Historisierung.** Die Fakten zeigen auf künstliche Schlüssel
 und nie auf Namen. Die Dimensionen werden überschrieben, wenn sich eine Eigenschaft ändert

@@ -5,6 +5,7 @@ name = "pruefdaten"
 version = "0.0.0"
 description = "Übungsprojekt: Ablage und Auswertung von Prüfstandsdaten, alle Daten synthetisch"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.14"
 dependencies = []
 
@@ -21,6 +22,7 @@ dev = [
     "httpx2>=1.0",
     "import-linter>=2.3",
     "mypy>=1.18",
+    "pypdf>=7.4.2",
     "pytest>=9.0",
     "pytest-cov>=7.0",
     "rainflow>=3.2",
@@ -39,6 +41,8 @@ src = [
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "PT", "RUF"]
+# Im Prüfbericht gewollt: Bis-Strich, Minuszeichen und Schweizer Tausendertrennung
+allowed-confusables = ["–", "−", "’"]
 
 [tool.ruff.lint.per-file-ignores]
 # __table_args__ ist bei SQLAlchemy ein Klassenattribut mit Wörterbuch
@@ -136,6 +140,12 @@ name = "Nichts hängt am simulierten Prüfstand"
 type = "forbidden"
 source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_schnittstelle", "pruefdaten_agent", "pruefdaten_datenbank"]
 forbidden_modules = ["pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Der simulierte Prüfstand kennt nur den Übergabedienst"
+type = "forbidden"
+source_modules = ["pruefdaten_simulation"]
+forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_datenbank"]
 
 [tool.coverage.run]
 source = [

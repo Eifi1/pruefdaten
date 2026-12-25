@@ -12,6 +12,12 @@ export function tag(wert: string | null | undefined): string {
   return wert ? TAG.format(new Date(wert)) : "–";
 }
 
+/** Der heutige Tag dieses Rechners, wie die Schnittstelle ihn erwartet: 2026-12-22. */
+export function heute(jetzt: Date = new Date()): string {
+  const zwei = (n: number) => String(n).padStart(2, "0");
+  return `${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())}`;
+}
+
 /** Eine Zahl mit so vielen geltenden Stellen, wie ein Kennwert sinnvoll trägt. */
 export function zahl(wert: number | null | undefined, stellen = 4): string {
   if (wert === null || wert === undefined) return "–";
@@ -36,6 +42,15 @@ export function groesse(byte: number): string {
     stufe += 1;
   }
   return `${wert.toLocaleString(ORT, { maximumFractionDigits: wert < 10 && stufe > 0 ? 2 : 0 })} ${stufen[stufe]}`;
+}
+
+/** Wie lange etwas dauerte, grob: «40 s», «3 min», «5 h», «2 Tage». */
+export function dauer(ms: number): string {
+  const sekunden = Math.max(0, Math.round(ms / 1000));
+  if (sekunden < 90) return `${sekunden} s`;
+  if (sekunden < 5400) return `${Math.round(sekunden / 60)} min`;
+  if (sekunden < 172800) return `${Math.round(sekunden / 3600)} h`;
+  return `${Math.round(sekunden / 86400)} Tage`;
 }
 
 /** Wie lange etwas her ist, in Worten. */

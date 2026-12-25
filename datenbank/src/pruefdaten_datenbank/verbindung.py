@@ -1,10 +1,10 @@
-"""Zugang zur Datenbank. Die Adresse kommt aus PRUEFDATEN_DB, sonst gilt die lokale Umgebung."""
+"""Zugang zur Datenbank. Die Adresse kommt aus PRUEFDATEN_DB, sonst gilt die lokale Entwicklung."""
 
 import os
 
 from sqlalchemy import Engine, create_engine
 
-LOKAL = "postgresql+psycopg://pruefdaten:nur-lokal@localhost:5433/pruefdaten"
+LOKAL = "postgresql+psycopg://pruefdaten:nur-lokal@localhost:5432/pruefdaten"
 
 
 def adresse() -> str:

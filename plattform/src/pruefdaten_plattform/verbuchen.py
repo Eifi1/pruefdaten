@@ -5,7 +5,8 @@ Schlüssel tatsächlich hat. Deshalb schadet es nicht, wenn eine Meldung doppelt
 falscher Reihenfolge oder von jemand anderem als dem Speicher.
 
 Der Abgleich macht dasselbe für alle Schlüssel und fängt so verlorene Meldungen auf. Er
-setzt ausserdem den Löschvermerk, wenn eine verbuchte Datei im Speicher fehlt.
+setzt ausserdem den Löschvermerk, wenn eine verbuchte Datei im Speicher fehlt, und verbucht
+Berichte des Übergabedienstes, deren Meldung verloren ging.
 
 Nach dem Verbuchen geht die Quittung in den Speicher. Sie erlaubt dem Messrechner, die
 Datei nach seiner Frist lokal zu löschen.
@@ -13,8 +14,9 @@ Datei nach seiner Frist lokal zu löschen.
 
 import dataclasses
 import json
+import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -30,15 +32,21 @@ from pruefdaten_datenbank.modelle import (
 )
 from pruefdaten_plattform import (
     ABGEBROCHEN,
+    FERTIG_SEIT,
+    LEBENSZEICHEN,
     PRUEFSTAND_UNBEKANNT,
     QUITTUNG,
     ROHDATEN,
     pruefstand_aus,
     schluessel_quittung,
 )
+from pruefdaten_plattform.aufbau import trage_aufbau_nach
+from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
+from pruefdaten_plattform.rueckweg import berichte_nachholen
 from pruefdaten_plattform.speicher import Bestand, Speicher
 
 type Sitzungen = sessionmaker[Session]
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -54,12 +62,20 @@ class Verbucht:
         return bool(self.neue_fassungen or self.quittiert)
 
 
+# So lange bleiben alte Fassungen eines Lebenszeichens, zum Nachsehen
+LEBENSZEICHEN_BLEIBEN = timedelta(days=1)
+
+
 @dataclass
 class Abgleich:
     nachverbucht: list[str] = field(default_factory=list)
     nachquittiert: list[str] = field(default_factory=list)
     fehlt_im_speicher: list[str] = field(default_factory=list)
     wieder_da: list[str] = field(default_factory=list)
+    berichte: list[str] = field(default_factory=list)  # nachgeholte Berichte vom Messrechner
+    alte_lebenszeichen: int = 0  # gelöschte alte Fassungen, siehe NUR_JUENGSTE
+    # Fassungen, deren Aufbau nachgetragen wurde (untersucht vor Migration 0016)
+    aufbau_nachgetragen: list[str] = field(default_factory=list)
 
 
 def _pruefstand(sitzung: Session, name: str) -> int:
@@ -87,6 +103,15 @@ def _datei(sitzung: Session, schluessel: str, *, anlegen: bool) -> Datei | None:
     return datei
 
 
+def _zeitpunkt(text: str | None) -> datetime | None:
+    """Eine Zeit aus einem Merkmal. Was sich nicht lesen lässt, bleibt leer."""
+    try:
+        zeit = datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+    return zeit if zeit is None or zeit.tzinfo else zeit.replace(tzinfo=UTC)
+
+
 def _quittung(schluessel: str, fassung: Fassung, jetzt: datetime) -> bytes:
     return json.dumps(
         {
@@ -106,7 +131,7 @@ def verbuche(
     speicher: Speicher,
     schluessel: str,
     *,
-    wer: str = "eingang",
+    wer: Wer = "eingang",
     bestand: Bestand | None = None,
     quittungen: set[str] | None = None,
     jetzt: datetime | None = None,
@@ -135,6 +160,7 @@ def verbuche(
             if objekt.kennung in bekannt:
                 continue
             nummer += 1
+            merkmale = speicher.merkmale(schluessel, objekt.kennung)
             neu = Fassung(
                 datei_id=datei.id,
                 nummer=nummer,
@@ -142,7 +168,8 @@ def verbuche(
                 sha256=speicher.pruefsumme(schluessel, objekt.kennung),
                 groesse_byte=objekt.groesse_byte,
                 eingegangen_am=jetzt,
-                abgebrochen=speicher.merkmale(schluessel, objekt.kennung).get(ABGEBROCHEN) == "ja",
+                abgebrochen=merkmale.get(ABGEBROCHEN) == "ja",
+                fertig_am=_zeitpunkt(merkmale.get(FERTIG_SEIT)),
             )
             sitzung.add(neu)
             gebucht.append(neu)
@@ -160,7 +187,8 @@ def verbuche(
                     if erste
                     else f"Nachlieferung: Fassung {nummer} ersetzt Fassung "
                     f"{nummer - len(ergebnis.neue_fassungen)}",
-                    wer=wer,
+                    wer=name_von(wer),
+                    wer_kennung=kennung_von(wer),
                 )
             )
             # Die Kennwerte der alten Fassung gelten ab jetzt nicht mehr
@@ -183,7 +211,8 @@ def verbuche(
                     status_alt=datei.status,
                     status_neu=datei.status,
                     grund="Fehlt im Speicher" if datei.deleted else "Wieder im Speicher",
-                    wer=wer,
+                    wer=name_von(wer),
+                    wer_kennung=kennung_von(wer),
                 )
             )
         sitzung.flush()
@@ -204,12 +233,27 @@ def verbuche(
     return ergebnis
 
 
+def hole_zurueck(sitzungen: Sitzungen, speicher: Speicher, schluessel: str, wer: Wer) -> Verbucht:
+    """Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat.
+
+    Der Speicher behält jede Fassung. Liegt obenauf nur ein Löschvermerk, nimmt diese
+    Funktion ihn weg und verbucht neu: Der Löschvermerk der Buchführung fällt dann auch.
+    LookupError, wenn die Fassungen selbst fehlen: Dann hilft nur der Spiegel.
+    """
+    bestand = speicher.bestand(schluessel).get(schluessel, Bestand([]))
+    if not bestand.fassungen:
+        raise LookupError("Im Speicher liegt keine Fassung mehr, nur der Spiegel hat sie noch")
+    if bestand.geloescht:
+        speicher.entferne_loeschvermerk(schluessel)
+    return verbuche(sitzungen, speicher, schluessel, wer=wer)
+
+
 def abgleich(
     sitzungen: Sitzungen,
     speicher: Speicher,
     *,
     vorsatz: str = f"{ROHDATEN}/",
-    wer: str = "abgleich",
+    wer: Wer = "abgleich",
     jetzt: datetime | None = None,
 ) -> Abgleich:
     """Vergleicht alle Schlüssel unter dem Vorsatz mit der Buchführung und gleicht aus."""
@@ -257,17 +301,33 @@ def abgleich(
             bericht.fehlt_im_speicher.append(schluessel)
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
+    bericht.berichte = berichte_nachholen(sitzungen, speicher)
+    # Die Regel im Speicher sollte das schon tun (infra/einrichten.py). RustFS hat sie in
+    # der Entwicklung nicht ausgeführt, darum räumt der Abgleich selbst auf.
+    try:  # Nebensache: Ein Fehler darf den Abgleich nicht aufhalten
+        bericht.aufbau_nachgetragen = trage_aufbau_nach(sitzungen, speicher)
+    except Exception:
+        log.warning("Der Aufbau älterer Fassungen ist nicht nachgetragen", exc_info=True)
+    bericht.alte_lebenszeichen = speicher.loesche_alte_fassungen(
+        f"{LEBENSZEICHEN}/", (jetzt or datetime.now(UTC)) - LEBENSZEICHEN_BLEIBEN
+    )
     with sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
         sitzung.add(
             Abgleichslauf(
                 zeit=jetzt or datetime.now(UTC),
-                wer=wer,
+                wer=name_von(wer),
+                wer_kennung=kennung_von(wer),
                 vorsatz=vorsatz,
                 nachverbucht=len(bericht.nachverbucht),
                 nachquittiert=len(bericht.nachquittiert),
                 fehlt_im_speicher=len(bericht.fehlt_im_speicher),
                 wieder_da=len(bericht.wieder_da),
-                schluessel=dataclasses.asdict(bericht),
+                alte_lebenszeichen=bericht.alte_lebenszeichen,
+                schluessel={
+                    name: liste
+                    for name, liste in dataclasses.asdict(bericht).items()
+                    if isinstance(liste, list)
+                },
             )
         )
     return bericht

@@ -1,0 +1,40 @@
+{
+  "agent/tests/test_dienst.py": {
+    "zeilen": 513,
+    "funktionen": 35
+  },
+  "datenbank/src/pruefdaten_datenbank/modelle.py": {
+    "zeilen": 657
+  },
+  "oberflaeche/src/seiten/Datei.tsx": {
+    "zeilen": 582
+  },
+  "oberflaeche/src/seiten/Stand.tsx": {
+    "zeilen": 401
+  },
+  "plattform/src/pruefdaten_plattform/pruefbericht/ablage.py": {
+    "zeilen": 534
+  },
+  "plattform/src/pruefdaten_plattform/pruefbericht/daten.py": {
+    "zeilen": 497
+  },
+  "plattform/src/pruefdaten_plattform/pruefbericht/laufvergleich.py": {
+    "zeilen": 729,
+    "funktionen": 39
+  },
+  "plattform/src/pruefdaten_plattform/pruefbericht/setzen.py": {
+    "funktionen": 27
+  },
+  "plattform/src/pruefdaten_plattform/verarbeiten.py": {
+    "zeilen": 439
+  },
+  "schnittstelle/src/pruefdaten_schnittstelle/modelle.py": {
+    "zeilen": 827
+  },
+  "umgebungstests/test_schnittstelle.py": {
+    "zeilen": 678
+  },
+  "umgebungstests/test_verarbeiten.py": {
+    "zeilen": 469
+  }
+}

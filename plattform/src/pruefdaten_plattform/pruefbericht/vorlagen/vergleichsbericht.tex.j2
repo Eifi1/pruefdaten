@@ -1,0 +1,209 @@
+<#
+  Vergleich mehrerer Dauerläufe, gleich aufgebaut wie der Einzelbericht: Deckblatt,
+  Vergleichbarkeit mit Inhalt, Kennwerte, dann je Seite ein Diagramm mit allen Läufen.
+  Jeder Lauf hat überall dieselbe Farbe und dasselbe Zeichen, der erste ist der Bezug.
+  Auf Abruf ist es eine Auswertung, abgelegt ein Bericht mit Kennung, Fassung und Freigabe.
+  Das entscheidet angaben.tex, damit Entwurf und Freigabe sonst gleich bleiben.
+  Nach einer sichtbaren Änderung VORLAGE in laufvergleich.py erhöhen.
+#>
+<% set anzahl = d.laeufe | length %>
+<% set bezug = d.laeufe[0] %>
+<% include "praeambel.tex.j2" %>
+
+\hypersetup{
+  pdftitle={\Titel},
+  pdfauthor={\Verfasser},
+  pdfsubject={Vergleich von << anzahl >> Dauerläufen: << d.laeufe | join(", ") >>},
+}
+\ihead{\ifnum\value{page}>1
+  \ifAbgelegt Vergleichsbericht \Kennung, Fassung \Fassung
+  \else Vergleich von << anzahl >> Dauerläufen, Bezug << bezug >>\fi\fi}
+\ohead{\ifnum\value{page}>1
+  \ifFreigegeben freigegeben am \FreigegebenAm
+  \else\textbf{\ifAbgelegt Entwurf\else Auswertung\fi, nicht freigegeben}\fi\fi}
+\cfoot{\ifnum\value{page}>2 \hyperlink{vergleichbarkeit}{Zum Inhalt}\fi}
+\ifAbgelegt
+<% include "entwurf.tex.j2" %>
+\fi
+
+% Farben in fester Reihenfolge, benachbarte auch bei Farbenblindheit verschieden. Das Zeichen
+% unterscheidet die Läufe ohne Farbe. Rot bleibt der Grenze vorbehalten
+<% for farbe in ["257DE0", "F47230", "00B894", "6A4CE2", "EE7FAC", "008A17"] %>
+\definecolor{lauf<< loop.index0 >>}{HTML}{<< farbe >>}
+<% endfor %>
+\tikzset{
+  zeichen0/.style={mark=*},
+  zeichen1/.style={mark=square*},
+  zeichen2/.style={mark=triangle*},
+  zeichen3/.style={mark=diamond*},
+  zeichen4/.style={mark=pentagon*},
+  zeichen5/.style={mark=triangle*,every mark/.append style={rotate=180}},
+}
+\pgfplotsset{
+  vergleich/.style={bericht,height=102mm,line join=round},
+  % Wo Linien aufeinanderliegen, bleibt die frühere sichtbar: Jede weitere ist schmaler
+<% for l in d.laeufe %>
+  lauf<< loop.index0 >>/.style={color=lauf<< loop.index0 >>,zeichen<< loop.index0 >>,line width=<< 2.6 - 0.35 * loop.index0 >>pt,mark size=<< 3.8 - 0.35 * loop.index0 >>pt},
+<% endfor %>
+}
+% \laufzeichen{n}: Linie mit Zeichen, so wie der Lauf im Diagramm aussieht
+\newcommand{\laufzeichen}[1]{\tikz[baseline=-0.65ex]{%
+  \draw[/pgfplots/lauf#1,mark=none] (0,0) -- (8mm,0);
+  \draw[/pgfplots/lauf#1,only marks] plot coordinates {(4mm,0)};}}
+% Je Lauf Zeichen, Name und eine Angabe, sechs haben nebeneinander Platz
+\newcommand{\laufangabe}[3]{\begin{minipage}[t]{0.155\linewidth}\raggedright
+  {\leavevmode\small\laufzeichen{#1}\par}\vspace{1pt}{\small\bfseries #2\par}{\small #3\par}%
+  \end{minipage}\hspace{0.0135\linewidth}\ignorespaces}
+
+\begin{document}
+\neueseite{deckblatt}{Deckblatt}
+{\fontsize{26}{32}\selectfont\bfseries
+  \ifAbgelegt Vergleichsbericht \Kennung\else Vergleich von << anzahl >> Dauerläufen\fi\par}
+\vspace{1mm}
+\ifAbgelegt
+  Fassung \Fassung, erstellt am \ErstelltAm{} von \ErstelltVon.
+  \ifFreigegeben
+    \textbf{Freigegeben am \FreigegebenAm{} von \FreigegebenVon.}
+    \ifx\Bemerkung\empty\else\Bemerkung\fi
+  \else
+    \schlecht{Entwurf, nicht freigegeben.}
+  \fi
+\else
+  \schlecht{Auswertung, nicht freigegeben.} Erstellt am \ErstelltAm{} von \ErstelltVon.
+\fi
+\medskip
+
+{\small
+<% set zeilen, breite, abstand = d.kopfdaten, 42, 2 %>
+<% include "gegenueberstellung.tex.j2" %>
+\par\smallskip
+\feld{Fett: anders als im Bezug << bezug >>.}\par}
+
+\neueseite{vergleichbarkeit}{Vergleichbarkeit und Inhalt}
+\begin{minipage}[t]{0.60\linewidth}
+{\Large\bfseries Vergleichbarkeit\par}\medskip
+<% for h in d.hinweise %>
+<% if h.betont %>\textbf{<< h.text >>}<% else %><< h.text >><% endif %>\par\smallskip
+<% endfor %>
+\medskip
+\ifAbgelegt
+  Grundlage sind die freigegebenen Prüfberichte der Läufe, ihre Fassungen nennt das Deckblatt.
+\else
+  Der Vergleich ist ein Arbeitsmittel. Gültig ist zu jedem Lauf sein freigegebener Prüfbericht.
+\fi
+<% if d.aenderungen %>
+\par\smallskip
+Seit Fassung << d.aenderungen.nummer >>:
+<% if d.aenderungen.werte_gleich %>
+alle Kennwerte gleich geblieben,
+<% else %>
+\textbf{Kennwerte haben sich geändert},
+<% endif %>
+siehe \hyperlink{aenderungen}{Seite \pageref{aenderungen}}.
+<% endif %>
+\end{minipage}\hfill
+\begin{minipage}[t]{0.33\linewidth}
+{\Large\bfseries Inhalt\par}\medskip
+\listoftoc*{toc}
+\end{minipage}
+
+<% if d.aenderungen %>
+<% set v = d.aenderungen %>
+\seite{aenderungen}{Änderungen seit Fassung << v.nummer >>}\label{aenderungen}
+
+Verglichen mit der letzten freigegebenen Fassung << v.nummer >>, freigegeben am
+<< v.freigegeben_am | zeit >> von << v.freigegeben_von >>. Verglichen ist, was in den Tabellen steht.
+<% if v.werte_gleich %>
+\textbf{Alle Kennwerte sind gleich geblieben.}
+<% endif %>
+
+<% if v.werte or v.angaben %>
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{99mm} >{\raggedright\arraybackslash}p{45mm} >{\raggedright\arraybackslash}p{50mm} >{\raggedright\arraybackslash}p{50mm}@{}}
+  \toprule
+  \feld{Geändert} & \feld{Lauf} & \feld{Fassung << v.nummer >>} & \feld{Diese Fassung} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endlastfoot
+<% for a in v.werte + v.angaben %>
+  << a.was >> & << a.lauf >> & << a.vorher >> & << a.jetzt >> \\
+<% endfor %>
+\end{longtable}}
+<% endif %>
+
+<% endif %>
+\seite{kennwerte}{Kennwerte im Vergleich}
+
+{\small
+\feld{Darunter die Abweichung vom Bezug << bezug >>.}\par\smallskip
+<% set zeilen, breite, abstand = d.kennwerte, 63, 1 %>
+<% include "gegenueberstellung.tex.j2" %>
+}
+
+<% for g in d.diagramme %>
+\seite{<< g.ziel >>}{<< g.name >>}
+
+{\small\feld{<< g.angabe >>}\par}\smallskip
+\begin{angaben}
+<% for r in g.reihen %>
+  \laufangabe{<< r.lauf >>}{<< d.laeufe[r.lauf] >>}{<< r.angabe >>}
+<% endfor %>
+\end{angaben}
+
+\diagramm
+  \begin{axis}[vergleich,title={<< g.titel >>},
+<% if g.x_bis %>
+      xmode=log,xtick distance=,xmin=1,xmax=<< g.x_bis >>,ymin=0,xlabel={Summenhäufigkeit},
+      xticklabel style={/pgf/number format/.cd,fixed,precision=0},log ticks with fixed point,
+<% endif %>
+<% if g.genauigkeit %>
+      yticklabel style={/pgf/number format/.cd,fixed,fixed zerofill,precision=<< g.genauigkeit >>}]
+<% else %>
+      yticklabel style={/pgf/number format/.cd,fixed,precision=3}]
+<% endif %>
+<% for r in g.reihen if r.punkte %>
+    \addplot[lauf<< r.lauf >>,mark repeat=<< [1, r.punkte | length // 12] | max >>] coordinates {<< r.punkte | koordinaten >>};
+<% endfor %>
+<% for wert in g.grenzen %>
+    \addplot[grenze] coordinates {(<< d.achse.von >>,<< wert >>) (<< d.achse.bis >>,<< wert >>)};
+<% endfor %>
+  \end{axis}
+\diagrammende
+
+<% endfor %>
+\seite{herkunft}{Herkunft der Daten}
+
+Gezeigt ist je Lastzyklus die gültige Fassung der Messdatei, gerechnet mit der zuletzt
+freigegebenen Rechenvorschrift. Alle Läufe sind im selben Moment aus der Datenbank gelesen.
+
+\begin{tabularx}{\linewidth}{@{}L l r L l@{}}
+  \toprule
+  \feld{Lauf} & \feld{Rechenvorschrift} & \feld{Messdateien} & \feld{Nachgelieferte Lastzyklen} & \feld{Grundlage} \\
+  \midrule
+<% for h in d.herkunft %>
+  << h.name >> & << h.vorschriften >> & << h.messdateien | zahl >> & << h.nachgeliefert or none >> & {\footnotesize << h.grundlage[:16] >>} \\
+<% endfor %>
+  \bottomrule
+\end{tabularx}
+
+<% if anhang %>
+\bigskip
+In diesem PDF stecken die Kennwerte aller Läufe als CSV, mit allen Stellen, zum Nachrechnen:
+
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+  \toprule
+  \feld{Anhang} & \feld{Inhalt} \\
+  \midrule
+<% for datei, inhalt in anhang %>
+  << datei >> & << inhalt >> \\
+<% endfor %>
+  \bottomrule
+\end{tabularx}
+
+<% endif %>
+{\footnotesize\color{leise}
+Erstellt von \ErstelltVon{} am \ErstelltAm. Vorlage << vorlage >>. Alle Zeiten in Ortszeit (Europe/Zurich).\\
+Grundlage: Beginn der Prüfsumme über Dateien, Fassungen, Grenzen und Stammdaten, dieselbe wie im Prüfbericht.\par}
+\label{ende}
+\end{document}

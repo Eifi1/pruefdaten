@@ -16,8 +16,11 @@ import { BrowserRouter } from "react-router";
 import "./app.css";
 import { Anwendung } from "./Anwendung";
 import { applyPalette, KONTRAST, SCHRIFT, THEMA } from "./erscheinung";
+import { ladeNeuNachNeuemBau } from "./neuerBau";
 
 const SPRACHE = "de-CH";
+
+ladeNeuNachNeuemBau();
 
 // Vor dem ersten Bild, damit die Seite nicht erst hell und dann dunkel erscheint
 applyPalette(applyPersistedTheme(THEMA));

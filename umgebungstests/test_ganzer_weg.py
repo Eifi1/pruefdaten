@@ -1,7 +1,8 @@
 """Der ganze Weg einer Messdatei, mit allen fünf Störfällen des simulierten Prüfstands.
 
   Prüfstand schreibt -> Übergabedienst lädt hoch -> Speicher meldet -> Eingang verbucht
-  und quittiert -> Auswertung -> Freigabe -> Sicht für das Labor -> Messrechner löscht
+  und quittiert -> Auswertung -> Freigabe -> Sicht für das Labor -> Messrechner holt die
+  Quittung ab und löscht -> sein Bericht kommt in die Buchführung
 
 Der Speicher meldet an den Empfänger der Tests. Der Test reicht jede Meldung unverändert
 an den Eingang weiter, der hier mit der Datenbank des Tests läuft.
@@ -17,20 +18,21 @@ from typing import Any
 
 import numpy as np
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from umgebungstests.hilfen import Messrechner, Sitzungen, fassungen
 
-from pruefdaten_datenbank.modelle import Datei, Pruefstand
+from pruefdaten_datenbank.modelle import Bericht, Datei, Fassung, Pruefstand
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.eingang import anwendung
 from pruefdaten_plattform.freigabe import gib_frei
+from pruefdaten_plattform.rueckweg import verbuche_bericht
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite_alle
 from pruefdaten_plattform.verbuchen import abgleich, verbuche
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 
-P1, P2, P3 = dauerlaeufe(gesamt=20)
+P1, P2, P3, *_ = dauerlaeufe(gesamt=20)
 EMPFAENGER = os.environ.get("EREIGNIS_EMPFAENGER", "http://localhost:9010")
 
 
@@ -42,6 +44,7 @@ class Zustellung:
         self.bucket = bucket
         self.zugestellt = 0
         self.verbucht: list[str] = []
+        self.berichte: list[str] = []
 
     def _meldungen(self) -> list[dict[str, Any]]:
         with urllib.request.urlopen(f"{EMPFAENGER}/ereignisse", timeout=5) as antwort:
@@ -52,25 +55,43 @@ class Zustellung:
             if any(e["s3"]["bucket"]["name"] == self.bucket for e in m.get("Records", []))
         ]
 
+    def reiche_weiter(self) -> None:
+        meldungen = self._meldungen()
+        for meldung in meldungen[self.zugestellt :]:
+            antwort = self.eingang.post("/ereignis", json=meldung)
+            assert antwort.status_code == 200
+            self.verbucht += antwort.json()["verbucht"]
+            self.berichte += antwort.json()["berichte"]
+        self.zugestellt = len(meldungen)
+
     def warte_auf(self, anzahl: int) -> None:
         """Wartet, bis der Speicher so viele weitere Messdateien gemeldet hat."""
         ziel = len(self.verbucht) + anzahl
         frist = time.monotonic() + 30
         while len(self.verbucht) < ziel and time.monotonic() < frist:
-            meldungen = self._meldungen()
-            for meldung in meldungen[self.zugestellt :]:
-                antwort = self.eingang.post("/ereignis", json=meldung)
-                assert antwort.status_code == 200
-                self.verbucht += antwort.json()["verbucht"]
-            self.zugestellt = len(meldungen)
+            self.reiche_weiter()
             time.sleep(0.2)
         assert len(self.verbucht) == ziel, "Der Speicher hat nicht alle Dateien gemeldet"
+
+    def warte_auf_berichte(self, im_speicher: set[str]) -> None:
+        """Wartet, bis jeder dieser Berichte des Übergabedienstes gemeldet und verbucht ist."""
+        frist = time.monotonic() + 30
+        while not im_speicher <= set(self.berichte) and time.monotonic() < frist:
+            self.reiche_weiter()
+            time.sleep(0.2)
+        assert im_speicher <= set(self.berichte), "Der Speicher hat nicht alle Berichte gemeldet"
 
 
 def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
     sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, messrechner: Messrechner
 ) -> None:
-    eingang = TestClient(anwendung(bucket, functools.partial(verbuche, sitzungen, speicher)))
+    eingang = TestClient(
+        anwendung(
+            bucket,
+            functools.partial(verbuche, sitzungen, speicher),
+            functools.partial(verbuche_bericht, sitzungen, speicher),
+        )
+    )
     zustellung = Zustellung(eingang, bucket)
     rechner = {name: messrechner(name) for name in ("P1", "P2", "P3", "P4")}
 
@@ -194,3 +215,34 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
     }
     assert sorted(geloescht["P2"]) == ["P2-V001_0001.tdms", "P2-V001_0002.tdms"]
     assert abgebrochen.exists()  # nie übergeben, also nie gelöscht
+
+    # --- Der Rückweg in der Buchführung ---------------------------------------------------
+    zustellung.warte_auf_berichte(speicher.schluessel("berichte/"))
+    with sitzungen() as sitzung:
+        gueltige = sitzung.execute(
+            select(
+                Fassung.fertig_am,
+                Fassung.eingegangen_am,
+                Fassung.abgeholt_am,
+                Fassung.lokal_geloescht_am,
+                Fassung.lokal_geloescht_grund,
+            )
+            .join(Datei, Fassung.datei_id == Datei.id)
+            .where(
+                Fassung.nummer
+                == select(func.max(Fassung.nummer))
+                .where(Fassung.datei_id == Datei.id)
+                .correlate(Datei)
+                .scalar_subquery()
+            )
+        ).all()
+        berichte = sitzung.scalars(select(Bericht)).all()
+    assert len(gueltige) == 8
+    # Fertig auf dem Messrechner, verbucht, abgeholt, lokal gelöscht: in dieser Reihenfolge
+    assert all(
+        z.fertig_am < z.eingegangen_am < z.abgeholt_am < z.lokal_geloescht_am for z in gueltige
+    )
+    assert {z.lokal_geloescht_grund for z in gueltige} == {"frist"}
+    assert sum(b.unbekannt for b in berichte) == 0
+    # Was der Eingang verbucht hat, holt der Abgleich nicht noch einmal
+    assert abgleich(sitzungen, speicher).berichte == []

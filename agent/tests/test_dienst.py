@@ -1,12 +1,16 @@
+import hashlib
 import json
+import sqlite3
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from messrechner import MORGEN, Messrechner, spaeter
 from pruefdaten_agent.aufruf import zeile
 from pruefdaten_agent.einstellung import lade
+from pruefdaten_agent.journal import Journal
 
 SCHLUESSEL = "rohdaten/P1/2026/03/04/P1-V001_0001.tdms"
 DATEI = "P1-V001_0001.tdms"
@@ -181,7 +185,7 @@ def test_als_abgebrochen_uebergeben(rechner: Messrechner) -> None:
     # Unter dem endgültigen Namen, gekennzeichnet, damit die Plattform keine Kennwerte rechnet
     ziel = "rohdaten/P1/2026/03/04/P1-V001_0003.tdms"
     assert rechner.speicher.rohdaten() == [ziel]
-    assert rechner.speicher.merkmale[ziel] == {"abgebrochen": "ja"}
+    assert rechner.speicher.merkmale[ziel]["abgebrochen"] == "ja"
     assert rechner.lokal() == [abgebrochen]  # lokal bleibt sie bis Quittung und Frist
     meldung = json.loads(rechner.speicher.lies(f"meldungen/P1/{abgebrochen}.json") or b"{}")
     assert (meldung["erledigt"], meldung["entscheid"], meldung["entschieden_von"]) == (
@@ -240,6 +244,63 @@ def test_unbekannter_entscheid_tut_nichts(rechner: Messrechner) -> None:
     assert rechner.lokal() == [abgebrochen]
 
 
+def test_jede_datei_traegt_mit_seit_wann_sie_fertig_ist(rechner: Messrechner) -> None:
+    rechner.schreibe(DATEI, b"Messdaten", spaeter(hours=-3))
+
+    rechner.dienst.durchlauf(MORGEN)
+
+    assert rechner.speicher.merkmale[SCHLUESSEL] == {"fertig-seit": spaeter(hours=-3).isoformat()}
+
+
+def test_was_nicht_hochgeht_steht_im_lebenszeichen(rechner: Messrechner) -> None:
+    rechner.schreibe(DATEI, b"Messdaten", spaeter(hours=-3))
+    rechner.speicher.lege_ab = verweigert  # type: ignore[method-assign]
+
+    rechner.dienst.durchlauf(MORGEN)
+
+    zeichen = json.loads(rechner.speicher.lies("lebenszeichen/P1.json") or b"{}")
+    assert zeichen["wartet_auf_hochladen"] == 1
+    assert zeichen["wartend"] == [
+        {
+            "datei": DATEI,
+            "fertig_seit": spaeter(hours=-3).isoformat(),
+            "groesse_byte": len(b"Messdaten"),
+            "fehler": "ValueError: zu gross",
+        }
+    ]
+
+
+def verweigert(*_: object, **__: object) -> str:
+    raise ValueError("zu gross")
+
+
+def test_das_lebenszeichen_nennt_den_laufenden_lastzyklus(rechner: Messrechner) -> None:
+    rechner.schreibe("P1-V001_0007.tdms.tmp", b"halb geschrieben", spaeter(seconds=-5))
+    rechner.schreibe("P1-V001_0003.tdms.tmp", b"liegen geblieben", spaeter(days=-2))
+
+    rechner.dienst.durchlauf(MORGEN)
+
+    zeichen = json.loads(rechner.speicher.lies("lebenszeichen/P1.json") or b"{}")
+    assert zeichen["laufend"] == [
+        {
+            "datei": "P1-V001_0007.tdms.tmp",
+            "groesse_byte": len(b"halb geschrieben"),
+            "geaendert": spaeter(seconds=-5).isoformat(),
+        }
+    ]
+
+
+def test_eine_eben_umbenannte_datei_haelt_den_durchlauf_nicht_auf(rechner: Messrechner) -> None:
+    # Ein Verweis ins Leere: aufgelistet, aber beim Ansehen schon weg
+    (rechner.dienst.e.ordner / "P1-V001_0001.tdms.tmp").symlink_to("nicht-mehr-da")
+
+    bericht = rechner.dienst.durchlauf()
+
+    assert bericht.fehler == {}
+    zeichen = json.loads(rechner.speicher.lies("lebenszeichen/P1.json") or b"{}")
+    assert zeichen["laufend"] == []
+
+
 def test_lebenszeichen_bei_jedem_durchlauf(rechner: Messrechner) -> None:
     rechner.schreibe(DATEI, b"Messdaten")
     rechner.dienst.durchlauf(MORGEN)
@@ -249,6 +310,10 @@ def test_lebenszeichen_bei_jedem_durchlauf(rechner: Messrechner) -> None:
     zeichen = json.loads(roh)
     assert zeichen["zeit"] == MORGEN.isoformat()
     assert zeichen["wartet_auf_quittung"] == 1
+    assert zeichen["lokal_vorhanden"] == 1
+    assert zeichen["freier_platz_byte"] == rechner.frei
+    assert zeichen["aufbewahrung_tage"] == 14
+    assert (zeichen["wartet_auf_hochladen"], zeichen["wartend"]) == (0, [])
 
 
 def test_nach_einem_unterbruch_versucht_es_der_naechste_durchlauf_wieder(
@@ -308,6 +373,115 @@ def test_geloeschte_datei_taucht_mit_gleichem_inhalt_wieder_auf(rechner: Messrec
     assert bericht.uebergangen == [DATEI]
     assert bericht.geloescht == [DATEI]  # sie ist längst quittiert
     assert len(rechner.speicher.fassungen[SCHLUESSEL]) == 1
+
+
+def arten(bericht: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(e["art"], e["am"]) for e in bericht["ereignisse"]]
+
+
+def test_abholen_und_loeschen_gehen_in_berichte(rechner: Messrechner) -> None:
+    rechner.schreibe(DATEI, b"Messdaten")
+    rechner.dienst.durchlauf(MORGEN)
+    assert rechner.speicher.berichte() == []  # nur hochgeladen: das weiss die Plattform selbst
+
+    rechner.quittiere(SCHLUESSEL, b"Messdaten")
+    rechner.dienst.durchlauf(spaeter(hours=1))
+    rechner.dienst.durchlauf(spaeter(hours=2))  # nichts Neues, kein Bericht
+    rechner.dienst.durchlauf(spaeter(days=15))
+
+    erster, zweiter = rechner.speicher.berichte()
+    assert erster["pruefstand"] == "P1"
+    assert erster["zeit"] == spaeter(hours=1).isoformat()
+    assert erster["ereignisse"] == [
+        {
+            "art": "abgeholt",
+            "schluessel": SCHLUESSEL,
+            "sha256": hashlib.sha256(b"Messdaten").hexdigest(),
+            "am": spaeter(hours=1).isoformat(),
+        }
+    ]
+    assert [(e["art"], e["grund"]) for e in zweiter["ereignisse"]] == [("geloescht", "frist")]
+    assert "berichte/P1/2026/03/19/080000000000.json" in rechner.speicher.fassungen
+
+
+def test_bei_platzmangel_steht_der_grund_im_bericht(rechner: Messrechner) -> None:
+    rechner.stelle_ein(mindestens_frei_byte=1000)
+    rechner.frei = 500
+    rechner.schreibe(DATEI, b"Messdaten")
+    rechner.dienst.durchlauf(MORGEN)
+    rechner.quittiere(SCHLUESSEL, b"Messdaten")
+
+    rechner.dienst.durchlauf(spaeter(hours=1))
+
+    (bericht,) = rechner.speicher.berichte()
+    assert [(e["art"], e.get("grund")) for e in bericht["ereignisse"]] == [
+        ("abgeholt", None),
+        ("geloescht", "platzmangel"),
+    ]
+
+
+def test_ein_bericht_ohne_verbindung_kommt_mit_dem_naechsten(rechner: Messrechner) -> None:
+    rechner.schreibe(DATEI, b"Messdaten")
+    rechner.dienst.durchlauf(MORGEN)
+    rechner.quittiere(SCHLUESSEL, b"Messdaten")
+    rechner.speicher.gesperrt = ("berichte/",)
+
+    bericht = rechner.dienst.durchlauf(spaeter(hours=1))
+
+    assert bericht.bestaetigt == [DATEI]
+    assert list(bericht.fehler) == ["bericht"]
+    assert rechner.speicher.berichte() == []
+
+    rechner.speicher.gesperrt = ()
+    rechner.dienst.durchlauf(spaeter(days=15))
+    (nachgeholt,) = rechner.speicher.berichte()
+    assert arten(nachgeholt) == [
+        ("abgeholt", spaeter(hours=1).isoformat()),
+        ("geloescht", spaeter(days=15).isoformat()),
+    ]
+
+
+def test_wieder_da_geht_in_den_bericht(rechner: Messrechner) -> None:
+    rechner.schreibe(DATEI, b"Messdaten")
+    rechner.dienst.durchlauf(MORGEN)
+    rechner.quittiere(SCHLUESSEL, b"Messdaten")
+    rechner.dienst.durchlauf(spaeter(hours=1))
+    rechner.dienst.durchlauf(spaeter(days=15))
+
+    rechner.schreibe(DATEI, b"Messdaten", spaeter(days=16))
+    rechner.stelle_ein(aufbewahrung=timedelta(days=30))  # diesmal bleibt sie
+    rechner.dienst.durchlauf(spaeter(days=16, hours=1))
+
+    assert [e["art"] for e in rechner.speicher.berichte()[-1]["ereignisse"]] == ["wieder_da"]
+
+
+def test_ein_altes_journal_berichtet_beim_ersten_mal_alles(tmp_path: Path) -> None:
+    """Ein Journal aus der Zeit vor den Berichten: Was schon geschah, geht in den ersten."""
+    alt = tmp_path / "journal.sqlite"
+    db = sqlite3.connect(alt)
+    db.executescript(
+        "CREATE TABLE uebergabe (id INTEGER PRIMARY KEY, datei TEXT NOT NULL, "
+        "schluessel TEXT NOT NULL, sha256 TEXT NOT NULL, groesse INTEGER NOT NULL, "
+        "geaendert_ns INTEGER NOT NULL, fassung TEXT NOT NULL, hochgeladen_am TEXT NOT NULL, "
+        "bestaetigt_am TEXT, geloescht_am TEXT);"
+        "INSERT INTO uebergabe VALUES (1, 'a.tdms', 'rohdaten/a', 'aa', 1, 1, 'v1', "
+        "'2026-03-01T00:00:00+00:00', '2026-03-01T01:00:00+00:00', '2026-03-15T01:00:00+00:00');"
+        "INSERT INTO uebergabe VALUES (2, 'b.tdms', 'rohdaten/b', 'bb', 1, 1, 'v1', "
+        "'2026-03-02T00:00:00+00:00', '2026-03-02T01:00:00+00:00', NULL);"
+    )
+    db.close()
+
+    journal = Journal(alt)
+    offen = [(e.art, e.schluessel, e.grund) for e in journal.zu_berichten()]
+    Journal(alt).schliesse()  # ein zweiter Start holt nichts doppelt nach
+    journal.schliesse()
+
+    assert offen == [
+        ("abgeholt", "rohdaten/a", None),
+        ("abgeholt", "rohdaten/b", None),
+        ("geloescht", "rohdaten/a", None),  # warum, weiss das alte Journal nicht
+    ]
+    assert len(Journal(alt).zu_berichten()) == 3
 
 
 def test_einstellung_aus_der_beispieldatei() -> None:

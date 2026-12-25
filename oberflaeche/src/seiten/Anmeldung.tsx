@@ -1,58 +1,63 @@
-import { AlertBanner, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from "@eifi1/ui-kit";
-import { useState, type FormEvent } from "react";
+import { AlertBanner, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@eifi1/ui-kit";
+import { useMutation } from "@tanstack/react-query";
 
-import { hole, merkeKennwort, type Schemas } from "../api/client";
+import { type LokalePerson, meldeAnMitDienst, rolleVon, type Wie } from "../api/anmeldung";
+import { Knopf } from "../teile/Knopf";
 
-/** Anmeldung mit dem Kennwort einer Person. Im Betrieb stünde hier das Firmenkonto. */
-export function Anmeldung({ beiErfolg }: { beiErfolg: () => void }) {
-  const [kennwort, setKennwort] = useState("");
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
-
-  async function meldeAn(ereignis: FormEvent) {
-    ereignis.preventDefault();
-    setLaeuft(true);
-    setFehler(null);
-    try {
-      await hole<Schemas["Ich"]>("/api/ich", undefined, kennwort);
-      merkeKennwort(kennwort);
-      beiErfolg();
-    } catch (grund) {
-      setFehler(grund instanceof Error && grund.message !== "Nicht angemeldet" ? grund.message : "Dieses Kennwort kennt die Schnittstelle nicht.");
-    } finally {
-      setLaeuft(false);
-    }
-  }
-
+/** Weiter zum Anmeldedienst, in der lokalen Entwicklung die Wahl einer erfundenen Person. */
+export function Anmeldung({
+  wie,
+  fehler,
+  beiPerson,
+  nochmals,
+}: {
+  /** Fehlt, wenn die Schnittstelle nicht antwortet */
+  wie: Wie | undefined;
+  fehler: string | undefined;
+  beiPerson: (p: LokalePerson) => void;
+  nochmals: () => void;
+}) {
+  const weiter = useMutation({ mutationFn: meldeAnMitDienst });
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle as="h2">pruefdaten</CardTitle>
-          <CardDescription>
-            Messdateien von Prüfständen: Ablage, Buchführung und Kennwerte.
-          </CardDescription>
+          <CardDescription>Messdateien von Prüfständen: Ablage, Buchführung und Kennwerte.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={meldeAn}>
-            <Input
-              label="Kennwort"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              value={kennwort}
-              onChange={(e) => setKennwort(e.target.value)}
-              hint="In der lokalen Umgebung stehen die Kennwörter der vier Rollen in infra/lokal.env."
-            />
-            {fehler ? (
-              <AlertBanner tone="danger" live>
-                {fehler}
-              </AlertBanner>
-            ) : null}
-            <Button type="submit" variant="accent" pending={laeuft} disabled={kennwort === ""}>
-              Anmelden
+        <CardContent className="flex flex-col gap-4">
+          {fehler ? (
+            <AlertBanner tone="danger" live>
+              {fehler}
+            </AlertBanner>
+          ) : null}
+          {wie === undefined ? (
+            <Button variant="secondary" onClick={nochmals}>
+              Noch einmal versuchen
             </Button>
-          </form>
+          ) : wie.art === "oidc" ? (
+            <Knopf
+              variant="accent"
+              pending={weiter.isPending}
+              fehler={weiter.error ? `Der Anmeldedienst antwortet nicht: ${weiter.error.message}` : undefined}
+              onClick={() => weiter.mutate()}
+            >
+              Anmelden
+            </Knopf>
+          ) : (
+            <>
+              <p className="text-sm text-muted">
+                {wie.personen.length > 0
+                  ? "Lokale Entwicklung, ohne Anmeldung als:"
+                  : "Lokale Entwicklung: Die erfundenen Personen gibt es nur auf dem Rechner, auf dem sie läuft."}
+              </p>
+              {wie.personen.map((p) => (
+                <Button key={p.name} variant="secondary" size="sm" onClick={() => beiPerson(p)}>
+                  {p.name} · {rolleVon(p)}
+                </Button>
+              ))}
+            </>
+          )}
         </CardContent>
       </Card>
     </main>

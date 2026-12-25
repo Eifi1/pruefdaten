@@ -3,9 +3,15 @@
 Es merkt sich je übergebener Datei den Schlüssel im Speicher, die Prüfsumme und wann sie
 hochgeladen, quittiert und lokal gelöscht wurde. Damit erkennt der Dienst eine doppelte
 Lieferung an der Prüfsumme und legt eine Nachlieferung unter demselben Schlüssel ab.
+
+Was die Plattform davon erfahren soll, steht zusätzlich in «zu_berichten», in derselben
+Transaktion wie die Änderung. Erst wenn der Bericht im Speicher liegt, verschwindet es von
+dort. So geht nichts verloren, wenn die Verbindung gerade fehlt.
 """
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -29,7 +35,45 @@ CREATE TABLE IF NOT EXISTS meldung (
     geaendert_ns INTEGER NOT NULL,
     gemeldet_am TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS zu_berichten (
+    id INTEGER PRIMARY KEY,
+    art TEXT NOT NULL,
+    schluessel TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    am TEXT NOT NULL,
+    grund TEXT
+);
 """
+
+# Was der Bericht kennt
+ABGEHOLT, GELOESCHT, WIEDER_DA = "abgeholt", "geloescht", "wieder_da"
+# Warum eine Datei lokal gelöscht wurde
+FRIST, PLATZMANGEL = "frist", "platzmangel"
+
+# Ein Journal aus der Zeit vor den Berichten: Was schon geschah, kommt in den ersten Bericht.
+# Warum damals gelöscht wurde, weiss es nicht.
+_NACHHOLEN = """
+INSERT INTO zu_berichten (art, schluessel, sha256, am, grund)
+SELECT art, schluessel, sha256, am, grund FROM (
+    SELECT 'abgeholt' AS art, schluessel, sha256, bestaetigt_am AS am, NULL AS grund, id, 0 AS n
+    FROM uebergabe WHERE bestaetigt_am IS NOT NULL
+    UNION ALL
+    SELECT 'geloescht', schluessel, sha256, geloescht_am, NULL, id, 1
+    FROM uebergabe WHERE geloescht_am IS NOT NULL
+) ORDER BY am, id, n
+"""
+
+
+@dataclass(frozen=True)
+class Ereignis:
+    """Eine Zeile für den nächsten Bericht."""
+
+    id: int
+    art: str
+    schluessel: str
+    sha256: str
+    am: str
+    grund: str | None
 
 
 @dataclass(frozen=True)
@@ -54,7 +98,34 @@ class Journal:
     def __init__(self, pfad: Path) -> None:
         pfad.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(pfad, isolation_level=None)
-        self.db.executescript(SCHEMA)
+        neu = not self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'zu_berichten'"
+        ).fetchone()
+        alt = self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'uebergabe'"
+        ).fetchone()
+        with self._transaktion():
+            for anweisung in SCHEMA.split(";"):
+                if anweisung.strip():
+                    self.db.execute(anweisung)
+            if neu and alt:
+                self.db.execute(_NACHHOLEN)
+
+    @contextmanager
+    def _transaktion(self) -> Iterator[None]:
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    def _merke(self, art: str, eintrag: Eintrag, jetzt: datetime, grund: str | None = None) -> None:
+        self.db.execute(
+            "INSERT INTO zu_berichten (art, schluessel, sha256, am, grund) VALUES (?, ?, ?, ?, ?)",
+            (art, eintrag.schluessel, eintrag.sha256, jetzt.isoformat(), grund),
+        )
 
     def schliesse(self) -> None:
         self.db.close()
@@ -111,22 +182,47 @@ class Journal:
             (datei, schluessel, sha256, groesse, geaendert_ns, fassung, jetzt.isoformat()),
         )
 
-    def wieder_da(self, eintrag: Eintrag, geaendert_ns: int) -> None:
+    def wieder_da(self, eintrag: Eintrag, geaendert_ns: int, jetzt: datetime) -> None:
         """Dieselbe Datei liegt mit gleichem Inhalt erneut im Ordner."""
-        self.db.execute(
-            "UPDATE uebergabe SET geaendert_ns = ?, geloescht_am = NULL WHERE id = ?",
-            (geaendert_ns, eintrag.id),
-        )
+        with self._transaktion():
+            self.db.execute(
+                "UPDATE uebergabe SET geaendert_ns = ?, geloescht_am = NULL WHERE id = ?",
+                (geaendert_ns, eintrag.id),
+            )
+            if eintrag.geloescht_am is not None:
+                self._merke(WIEDER_DA, eintrag, jetzt)
 
     def bestaetige(self, eintrag: Eintrag, jetzt: datetime) -> None:
-        self.db.execute(
-            "UPDATE uebergabe SET bestaetigt_am = ? WHERE id = ?", (jetzt.isoformat(), eintrag.id)
-        )
+        with self._transaktion():
+            self.db.execute(
+                "UPDATE uebergabe SET bestaetigt_am = ? WHERE id = ?",
+                (jetzt.isoformat(), eintrag.id),
+            )
+            self._merke(ABGEHOLT, eintrag, jetzt)
 
-    def geloescht(self, eintrag: Eintrag, jetzt: datetime) -> None:
-        self.db.execute(
-            "UPDATE uebergabe SET geloescht_am = ? WHERE id = ?", (jetzt.isoformat(), eintrag.id)
-        )
+    def geloescht(self, eintrag: Eintrag, jetzt: datetime, grund: str = FRIST) -> None:
+        with self._transaktion():
+            self.db.execute(
+                "UPDATE uebergabe SET geloescht_am = ? WHERE id = ?",
+                (jetzt.isoformat(), eintrag.id),
+            )
+            self._merke(GELOESCHT, eintrag, jetzt, grund)
+
+    def lokal_vorhanden(self) -> int:
+        """Übergebene Dateien, die noch auf dem Messrechner liegen."""
+        return sum(1 for e in self.juengste() if e.geloescht_am is None)
+
+    def zu_berichten(self) -> list[Ereignis]:
+        return [
+            Ereignis(*zeile)
+            for zeile in self.db.execute(
+                "SELECT id, art, schluessel, sha256, am, grund FROM zu_berichten ORDER BY id"
+            )
+        ]
+
+    def berichtet(self, bis: int) -> None:
+        """Der Bericht mit allem bis zu dieser Nummer liegt im Speicher."""
+        self.db.execute("DELETE FROM zu_berichten WHERE id <= ?", (bis,))
 
     def schon_gemeldet(self, datei: str, geaendert_ns: int) -> bool:
         zeile = self.db.execute("SELECT geaendert_ns FROM meldung WHERE datei = ?", (datei,))

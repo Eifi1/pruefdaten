@@ -5,6 +5,7 @@ from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 from sqlalchemy import func, select, text, update
 from umgebungstests.hilfen import Hochladen, Sitzungen, datei, ereignisse
@@ -14,12 +15,16 @@ from pruefdaten_datenbank.modelle import (
     FaktKennwertDatei,
     FaktKennwertKanal,
     FaktKollektiv,
+    Fassung,
     Pruefstand,
+    Rechenvorschrift,
+    Untersuchung,
     Versuch,
 )
-from pruefdaten_fachlogik import VERSION
-from pruefdaten_plattform import schluessel_vorschau
+from pruefdaten_fachlogik import VERSION, herkunft
+from pruefdaten_plattform import kennwerte, schluessel_vorschau
 from pruefdaten_plattform.freigabe import gib_frei
+from pruefdaten_plattform.regelwerk import lade_regelwerk
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import UEBERHOLT, offene, verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
@@ -30,7 +35,7 @@ from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
-P1, P2, P3 = dauerlaeufe(gesamt=20)
+P1, P2, P3, *_ = dauerlaeufe(gesamt=20)
 
 
 def schluessel(d: Dauerlauf, nr: int) -> str:
@@ -323,3 +328,142 @@ def test_technischer_fehler_laesst_die_datei_wartend(
     assert offene(sitzungen) == [erste, zweite]  # nicht in Quarantäne: Der nächste Lauf versucht es
 
     assert verarbeite_alle(sitzungen, speicher, offene(sitzungen)).geprueft == [erste, zweite]
+
+
+# --- Jeder Lauf steht in buch.untersuchung ------------------------------------------------
+
+
+def laeufe(sitzungen: Sitzungen, datei_id: int) -> list[Untersuchung]:
+    with sitzungen() as sitzung:
+        return list(
+            sitzung.scalars(
+                select(Untersuchung)
+                .where(Untersuchung.datei_id == datei_id)
+                .order_by(Untersuchung.id)
+            )
+        )
+
+
+def test_ein_gelungener_lauf_traegt_jeden_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+
+    verarbeite(sitzungen, speicher, nummer)
+
+    (lauf,) = laeufe(sitzungen, nummer)
+    assert (lauf.fassung, lauf.version, lauf.ergebnis, lauf.schritt) == (
+        1,
+        VERSION,
+        "geprueft",
+        None,
+    )
+    zeiten = [
+        lauf.begonnen_am,
+        lauf.geladen_am,
+        lauf.erkannt_am,
+        lauf.vereinheitlicht_am,
+        lauf.gerechnet_am,
+        lauf.beendet_am,
+    ]
+    assert all(zeiten)
+    assert zeiten == sorted(zeiten)  # type: ignore[type-var]
+
+
+def test_ein_lauf_in_die_quarantaene_nennt_den_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1, unter="rohdaten/P7/2026/03/04/P1-V001_0001.tdms")
+
+    verarbeite(sitzungen, speicher, nummer)
+
+    (lauf,) = laeufe(sitzungen, nummer)
+    assert (lauf.ergebnis, lauf.schritt, lauf.erkannt_am) == ("quarantaene", "erkennen", None)
+    assert lauf.grund is not None
+    assert lauf.grund.startswith("Prüfstand im Schlüssel (P7)")
+
+
+def test_ein_technischer_fehler_nennt_den_schritt(
+    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+    gestoert = Gestoert(speicher.s3.meta.endpoint_url, bucket, "unbenutzt", "unbenutzt")
+
+    verarbeite_alle(sitzungen, gestoert, [nummer])
+    verarbeite_alle(sitzungen, speicher, [nummer])
+
+    fehler, gelungen = laeufe(sitzungen, nummer)
+    assert (fehler.ergebnis, fehler.schritt, fehler.geladen_am) == ("fehler", "laden", None)
+    assert fehler.grund == "ConnectionError: Speicher nicht erreichbar"
+    assert fehler.beendet_am is not None
+    assert gelungen.ergebnis == "geprueft"
+
+
+def test_ein_ueberholter_lauf_steht_mit_seinem_ergebnis(
+    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, liefere: Any
+) -> None:
+    nummer = liefere(P1, 1)
+    langsam = MitNachlieferung(speicher.s3.meta.endpoint_url, bucket, "unbenutzt", "unbenutzt")
+    langsam.s3 = speicher.s3
+    langsam.nachlieferung = lambda: liefere(P1, 1, variante=1)
+
+    verarbeite(sitzungen, langsam, nummer)
+    verarbeite(sitzungen, langsam, nummer)
+
+    assert [(lauf.fassung, lauf.ergebnis) for lauf in laeufe(sitzungen, nummer)] == [
+        (1, "ueberholt"),
+        (2, "geprueft"),
+    ]
+
+
+def test_geaenderte_fachlogik_unter_alter_version_rechnet_nicht(
+    sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Je Version genau ein Quelltext: Sonst zeigte die Oberfläche nicht, was gerechnet hat."""
+    erste, zweite = liefere(P1, 1), liefere(P1, 2)
+    assert verarbeite_alle(sitzungen, speicher, [erste]).geprueft == [erste]
+    with sitzungen() as sitzung:
+        abgelegt = sitzung.get(Rechenvorschrift, VERSION)
+        assert abgelegt is not None
+        assert abgelegt.quelltext == herkunft.quelltext()
+    geaendert = {**herkunft.quelltext(), "spektrum.py": "# geändert, Version nicht\n"}
+    monkeypatch.setattr(kennwerte, "quelltext", lambda: geaendert)
+
+    lauf = verarbeite_alle(sitzungen, speicher, [zweite])
+
+    assert lauf.fehler[zweite].startswith("AndererQuelltext: Die Fachlogik hat sich geändert")
+    assert offene(sitzungen) == [zweite]
+    with sitzungen() as sitzung:
+        danach = sitzung.get(Rechenvorschrift, VERSION)
+        assert danach is not None
+        assert danach.quelltext == herkunft.quelltext()  # der abgelegte bleibt
+
+
+def test_jeder_lauf_nennt_seine_regel_und_die_fassung_ihren_aufbau(
+    sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, liefere: Any, tmp_path: Path
+) -> None:
+    gut = liefere(P1, 1)
+    ziel = "rohdaten/P1/2026/03/04/log_0001.tdms"
+    lade_hoch(schreibe_fremd(tmp_path / "fremd", np.random.default_rng(1)), ziel)
+    fremd = verbuche(sitzungen, speicher, ziel).datei_id
+    assert fremd is not None
+
+    verarbeite_alle(sitzungen, speicher, [gut, fremd])
+
+    with sitzungen() as sitzung:
+        werk = lade_regelwerk(sitzung)
+        (lauf_gut,) = laeufe(sitzungen, gut)
+        (lauf_fremd,) = laeufe(sitzungen, fremd)
+        aufbau = {
+            f.datei_id: f.aufbau
+            for f in sitzung.scalars(select(Fassung).where(Fassung.datei_id.in_([gut, fremd])))
+        }
+    assert (lauf_gut.regel_id, lauf_gut.ausnahme_id) == werk.herkunft(P1.programm, "P1")
+    assert lauf_gut.regel_id is not None
+    assert (lauf_fremd.ergebnis, lauf_fremd.regel_id) == ("quarantaene", None)
+    # Auch die Datei in der Quarantäne ist beschrieben: Eine neue Regel lässt sich an ihr prüfen
+    for datei_id in (gut, fremd):
+        eintrag = aufbau[datei_id]
+        assert eintrag is not None
+        assert eintrag["kanaele"]
+        assert "eigenschaften" in eintrag

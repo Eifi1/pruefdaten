@@ -189,3 +189,9 @@ def test_bei_gleich_grossen_schwingspielen_entscheidet_das_rauschen_ueber_die_ri
     assert k.anzahl[unten, oben] + k.anzahl[oben, unten] == 40
     assert k.gefaltet()[unten, oben] == 40
     assert int(k.gefaltet().sum()) == 40
+
+
+def test_beispiel_der_praesentation() -> None:
+    """Steht so in oberflaeche/src/praesentation/Rainflow.tsx."""
+    signal = np.array([0, 6, -2, 3, -6, 4]) * 1000.0
+    assert schwingspiele(signal, 1000.0).tolist() == [[-2000, 3000], [4000, 0], [-6000, 6000]]

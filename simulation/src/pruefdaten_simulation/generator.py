@@ -1,6 +1,6 @@
 """Simulierter Prüfstand: schreibt Dauerläufe als TDMS-Dateien, wie Messrechner es tun.
 
-Drei Prüfstände mit je einem anderen Messprogramm fahren je einen Dauerlauf. Je Prüfstand
+Vier Prüfstände mit je einem anderen Messprogramm fahren je einen Dauerlauf. Je Prüfstand
 entsteht ein Ordner, als wäre es die Platte des Messrechners. Auf Wunsch kommen Störfälle
 dazu, mit denen Übergabedienst und Plattform umgehen müssen.
 
@@ -34,6 +34,7 @@ def dauerlaeufe(gesamt: int) -> list[Dauerlauf]:
         ("P1", "RigControl", "A-2026-017", "PR-101", "PL-4711", 6000.0, 2.0),
         ("P2", "TestSuite", "A-2026-018", "PR-101", "PL-4712", 4000.0, 5.0),
         ("P3", "DuraLab", "A-2026-021", "PR-102", "PL-5020", 8000.0, 2.0),
+        ("P5", "AxisLab", "A-2026-024", "PR-103", "PL-6001", 5000.0, 2.0),
     ]
     return [
         Dauerlauf(
@@ -77,9 +78,9 @@ def main() -> None:
     def pause() -> None:
         time.sleep(a.tempo)
 
-    p1, p2, p3 = dauerlaeufe(a.gesamt)
+    p1, p2, p3, p5 = dauerlaeufe(a.gesamt)
     for nr in range(a.von, a.bis + 1):
-        for d in (p1, p2, p3):
+        for d in (p1, p2, p3, p5):
             pfad = schreibe_lastzyklus(
                 d, nr, a.ziel / d.pruefstand, zufall(a.seed, d, nr), pause=pause
             )

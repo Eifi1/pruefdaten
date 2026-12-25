@@ -1,26 +1,39 @@
-// Jede Anfrage an die Schnittstelle geht durch diese Datei. Sie hängt das Kennwort der
-// angemeldeten Person an und macht aus einer Fehlantwort einen Fehler mit Meldung.
+// Jede Anfrage an die Schnittstelle geht durch diese Datei. Sie hängt den Zugang der
+// angemeldeten Person an, erneuert ihn, wenn er abgelaufen ist, und macht aus einer
+// Fehlantwort einen Fehler mit Meldung. Woher der Zugang kommt, weiss nur anmeldung.ts.
 import type { components } from "./schema";
 
 export type Schemas = components["schemas"];
 
-const ABLAGE = "pruefdaten-kennwort";
 const ABGEMELDET = "pruefdaten-abgemeldet";
 
-export function kennwort(): string | null {
-  return sessionStorage.getItem(ABLAGE);
+/** Nur im Speicher der Seite. Nach dem Neuladen holt anmeldung.ts ihn wieder. */
+let aktuell: string | null = null;
+
+/** Was beim Erneuern herauskam. Bei «gescheitert» gilt die Anmeldung vielleicht noch. */
+export type Erneuert = "neu" | "abgelaufen" | "gescheitert";
+let erneuere: (() => Promise<Erneuert>) | null = null;
+
+export function merkeZugang(wert: string | null): void {
+  aktuell = wert;
 }
 
-export function merkeKennwort(wert: string): void {
-  sessionStorage.setItem(ABLAGE, wert);
+/** Ob gerade jemand angemeldet ist, soweit die Oberfläche weiss. */
+export function hatZugang(): boolean {
+  return aktuell !== null;
 }
 
-export function meldeAb(): void {
-  sessionStorage.removeItem(ABLAGE);
+export function setzeErneuern(wie: (() => Promise<Erneuert>) | null): void {
+  erneuere = wie;
+}
+
+/** Der Zugang gilt nicht mehr: Die Oberfläche zeigt wieder die Anmeldung. */
+export function verwirfZugang(): void {
+  aktuell = null;
   window.dispatchEvent(new Event(ABGEMELDET));
 }
 
-/** Ruft `beiAbmeldung`, sobald das Kennwort verworfen wurde. Gibt das Abbestellen zurück. */
+/** Ruft `beiAbmeldung`, sobald der Zugang verworfen wurde. Gibt das Abbestellen zurück. */
 export function beobachteAbmeldung(beiAbmeldung: () => void): () => void {
   window.addEventListener(ABGEMELDET, beiAbmeldung);
   return () => window.removeEventListener(ABGEMELDET, beiAbmeldung);
@@ -35,24 +48,47 @@ export class Fehlantwort extends Error {
   }
 }
 
-type Angaben = Record<string, string | number | boolean | null | undefined>;
+type Einzelwert = string | number | boolean | null | undefined;
+/** Eine Liste wird zu wiederholten Parametern: status=a&status=b. */
+export type Angaben = Record<string, Einzelwert | readonly Einzelwert[]>;
 
 export function adresse(weg: string, angaben: Angaben = {}): string {
   const suche = new URLSearchParams();
-  for (const [name, wert] of Object.entries(angaben)) {
-    if (wert !== null && wert !== undefined && wert !== "") suche.set(name, String(wert));
+  for (const [name, werte] of Object.entries(angaben)) {
+    for (const wert of Array.isArray(werte) ? werte : [werte]) {
+      if (wert !== null && wert !== undefined && wert !== "") suche.append(name, String(wert));
+    }
   }
   const text = suche.toString();
   return text ? `${weg}?${text}` : weg;
 }
 
-async function frage(weg: string, wie: RequestInit, mit?: string): Promise<Response> {
-  const zugang = mit ?? kennwort();
-  const antwort = await fetch(weg, {
-    ...wie,
-    headers: { ...wie.headers, ...(zugang ? { Authorization: `Bearer ${zugang}` } : {}) },
-  });
-  if (antwort.status === 401 && mit === undefined) meldeAb();
+/**
+ * fetch mit dem Zugang der Person. Lehnt die Schnittstelle ihn ab, wird er einmal erneuert,
+ * etwa nachdem der Rechner geschlafen hat. Geht das nicht, ist man abgemeldet.
+ */
+export async function mitZugang(weg: string, wie: RequestInit = {}): Promise<Response> {
+  const einmal = (zugang: string | null) => {
+    const kopf = new Headers(wie.headers);
+    if (zugang) kopf.set("Authorization", `Bearer ${zugang}`);
+    return fetch(weg, { ...wie, headers: kopf });
+  };
+  const benutzt = aktuell;
+  const antwort = await einmal(benutzt);
+  if (antwort.status !== 401) return antwort;
+  // Inzwischen kann eine andere Anfrage ihn schon erneuert haben
+  const stand = aktuell !== benutzt && aktuell !== null ? "neu" : erneuere ? await erneuere() : "abgelaufen";
+  if (stand === "neu") {
+    const zweite = await einmal(aktuell);
+    if (zweite.status === 401) verwirfZugang();
+    return zweite;
+  }
+  if (stand === "abgelaufen") verwirfZugang();
+  return antwort;
+}
+
+async function frage(weg: string, wie: RequestInit): Promise<Response> {
+  const antwort = await mitZugang(weg, wie);
   if (!antwort.ok) {
     let meldung = `Die Schnittstelle antwortet mit ${antwort.status}`;
     try {
@@ -68,13 +104,13 @@ async function frage(weg: string, wie: RequestInit, mit?: string): Promise<Respo
   return antwort;
 }
 
-export async function hole<T>(weg: string, angaben?: Angaben, mit?: string): Promise<T> {
-  return (await (await frage(adresse(weg, angaben), {}, mit)).json()) as T;
+export async function hole<T>(weg: string, angaben?: Angaben): Promise<T> {
+  return (await (await frage(adresse(weg, angaben), {})).json()) as T;
 }
 
-export async function sende<T>(weg: string, inhalt?: unknown): Promise<T> {
+export async function sende<T>(weg: string, inhalt?: unknown, art: "POST" | "PATCH" | "PUT" | "DELETE" = "POST"): Promise<T> {
   const antwort = await frage(weg, {
-    method: "POST",
+    method: art,
     headers: { "Content-Type": "application/json" },
     body: inhalt === undefined ? undefined : JSON.stringify(inhalt),
   });

@@ -1,6 +1,6 @@
 [project]
 name = "pruefdaten-fachlogik"
-version = "1.0.0"
+version = "1.1.0"
 description = "Rechenvorschriften für Kennwerte. Die Version dieses Pakets ist die Version der Rechenvorschrift."
 requires-python = ">=3.14"
 dependencies = ["numpy>=2.3"]

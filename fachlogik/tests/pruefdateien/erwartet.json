@@ -1,7 +1,164 @@
 {
- "version": "1.0.0",
+ "version": "1.1.0",
+ "quelltext_sha256": "94759dfe6e7350ce8db6c7b22e0ce4d0f77cb86f05a40cc34d5d9e31c1aabbbb",
  "bestaetigt_durch": "Nachrechnen von Hand, siehe fachlogik/tests",
  "dateien": {
+  "alle_regelkreise": {
+   "grund": {
+    "drehmoment_ist": {
+     "minimum": -400.4665017618949,
+     "maximum": 400.4665017618949,
+     "mittelwert": -2.1827872842550278e-14,
+     "anzahl_werte": 1000
+    },
+    "drehmoment_soll": {
+     "minimum": -400.0,
+     "maximum": 400.0,
+     "mittelwert": -1.8189894035458565e-14,
+     "anzahl_werte": 1000
+    },
+    "druck_ist": {
+     "minimum": 19.906699647621018,
+     "maximum": 180.093300352379,
+     "mittelwert": 100.0,
+     "anzahl_werte": 1000
+    },
+    "druck_soll": {
+     "minimum": 20.0,
+     "maximum": 180.0,
+     "mittelwert": 100.0,
+     "anzahl_werte": 1000
+    },
+    "feuchte_ist": {
+     "minimum": 34.98654126976389,
+     "maximum": 85.01345873023611,
+     "mittelwert": 60.0,
+     "anzahl_werte": 1000
+    },
+    "feuchte_soll": {
+     "minimum": 35.0,
+     "maximum": 85.0,
+     "mittelwert": 60.0,
+     "anzahl_werte": 1000
+    },
+    "temperatur": {
+     "minimum": 9.965012367857883,
+     "maximum": 70.03498763214212,
+     "mittelwert": 40.0,
+     "anzahl_werte": 1000
+    },
+    "temperatur_soll": {
+     "minimum": 10.0,
+     "maximum": 70.0,
+     "mittelwert": 40.0,
+     "anzahl_werte": 1000
+    },
+    "weg": {
+     "minimum": -0.20023325088094748,
+     "maximum": 0.20023325088094748,
+     "mittelwert": -8.881784197001253e-18,
+     "anzahl_werte": 1000
+    },
+    "weg_soll": {
+     "minimum": -0.2,
+     "maximum": 0.2,
+     "mittelwert": -8.881784197001253e-18,
+     "anzahl_werte": 1000
+    }
+   },
+   "zusatz": {},
+   "regelguete": {
+    "drehmoment": {
+     "mae": 12.728206381509583,
+     "rmse": 14.142135623730951,
+     "groesste_abweichung": 20.0,
+     "r2": 0.9975,
+     "anzahl_werte": 1000
+    },
+    "druck": {
+     "mae": 2.5456412763019163,
+     "rmse": 2.82842712474619,
+     "groesste_abweichung": 4.0,
+     "r2": 0.9975,
+     "anzahl_werte": 1000
+    },
+    "feuchte": {
+     "mae": 0.6364103190754793,
+     "rmse": 0.7071067811865477,
+     "groesste_abweichung": 1.0,
+     "r2": 0.9984,
+     "anzahl_werte": 1000
+    },
+    "temperatur": {
+     "mae": 0.9546154786132187,
+     "rmse": 1.060660171779821,
+     "groesste_abweichung": 1.5,
+     "r2": 0.9975,
+     "anzahl_werte": 1000
+    },
+    "weg": {
+     "mae": 0.006364103190754792,
+     "rmse": 0.007071067811865475,
+     "groesste_abweichung": 0.01,
+     "r2": 0.9975,
+     "anzahl_werte": 1000
+    }
+   },
+   "kollektiv": {
+    "drehmoment_ist": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       12,
+       28,
+       8
+      ],
+      [
+       28,
+       12,
+       2
+      ]
+     ]
+    },
+    "drehmoment_soll": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       12,
+       28,
+       10
+      ]
+     ]
+    },
+    "druck_ist": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       32,
+       48,
+       10
+      ]
+     ]
+    },
+    "druck_soll": {
+     "ausserhalb": 0,
+     "klassen": [
+      [
+       32,
+       48,
+       10
+      ]
+     ]
+    }
+   },
+   "datei": {
+    "dauer_s": 5.0,
+    "abtastrate_hz": 200.0,
+    "anzahl_schwingspiele": null,
+    "steifigkeit_n_je_mm": null,
+    "arbeit_j": null
+   }
+  },
   "feder_mit_daempfer": {
    "grund": {
     "geschwindigkeit": {

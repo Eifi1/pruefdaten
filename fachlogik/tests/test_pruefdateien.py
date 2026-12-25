@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from pruefdaten_fachlogik import VERSION
+from pruefdaten_fachlogik import VERSION, pruefdateien
+from pruefdaten_fachlogik.herkunft import quelltext
 from pruefdaten_fachlogik.pruefdateien import ERWARTET, bestaetige, main, pruefe
 
 ORDNER = Path(__file__).parent / "pruefdateien"
@@ -29,7 +30,12 @@ def test_pruefdateien_stimmen_mit_den_bestaetigten_kennwerten_ueberein() -> None
 def test_es_gibt_pruefdateien_mit_und_ohne_geschwindigkeit() -> None:
     dateien = json.loads((ORDNER / ERWARTET).read_text(encoding="utf-8"))["dateien"]
 
-    assert sorted(dateien) == ["feder_mit_daempfer", "ohne_geschwindigkeit", "zwei_laststufen"]
+    assert sorted(dateien) == [
+        "alle_regelkreise",
+        "feder_mit_daempfer",
+        "ohne_geschwindigkeit",
+        "zwei_laststufen",
+    ]
     assert dateien["feder_mit_daempfer"]["datei"]["arbeit_j"] is not None
     assert dateien["ohne_geschwindigkeit"]["datei"]["arbeit_j"] is None
     assert "leistung" not in dateien["ohne_geschwindigkeit"]["grund"]
@@ -60,6 +66,34 @@ def test_eine_neue_version_braucht_eine_neue_bestaetigung(tmp_path: Path) -> Non
     assert f"hat Version {VERSION}" in meldung
 
     bestaetige(ordner, "Test")
+    assert pruefe(ordner) == []
+
+
+def test_ein_geaenderter_quelltext_braucht_eine_neue_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Auch wenn alle Ergebnisse gleich bleiben: Je Version gibt es genau einen Code."""
+    ordner = kopie(tmp_path)
+    geaendert = {**quelltext(), "spektrum.py": quelltext()["spektrum.py"] + "\nGRENZE = 1\n"}
+    monkeypatch.setattr(pruefdateien, "quelltext", lambda: geaendert)
+
+    (meldung,) = pruefe(ordner)
+
+    assert (
+        meldung == f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
+    )
+
+
+def test_kommentare_brauchen_keine_neue_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ordner = kopie(tmp_path)
+    vorher = quelltext()["regelguete.py"]
+    anders = vorher.replace("import numpy as np", "import numpy as np  # neuer Kommentar")
+    anders = anders.replace('"""', '"""Ein anderer Docstring. ', 1)
+    assert anders != vorher
+    monkeypatch.setattr(pruefdateien, "quelltext", lambda: {**quelltext(), "regelguete.py": anders})
+
     assert pruefe(ordner) == []
 
 

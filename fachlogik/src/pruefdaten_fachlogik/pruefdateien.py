@@ -2,8 +2,10 @@
 
 Eine Prüfdatei ist eine .npz-Datei mit den Signalen und der Abtastrate. Daneben liegt
 erwartet.json mit den Kennwerten, die für eine Version der Rechenvorschrift bestätigt
-wurden. Weicht ein Ergebnis davon ab, ist das kein Fehler des Tests: Es braucht eine neue
-Version und eine neue Bestätigung.
+wurden, und dem Fingerabdruck ihres Codes. Weicht ein Ergebnis davon ab, ist das kein
+Fehler des Tests: Es braucht eine neue Version und eine neue Bestätigung. Dasselbe gilt,
+wenn sich nur der Code ändert, auch ohne anderes Ergebnis. Kommentare, Docstrings und
+Formatierung zählen nicht (herkunft.fingerabdruck).
 
   uv run pruefdateien ORDNER                 vergleicht und meldet Abweichungen
   uv run pruefdateien ORDNER --bestaetigen   schreibt erwartet.json für die aktuelle Version
@@ -21,6 +23,7 @@ import numpy as np
 
 from pruefdaten_fachlogik import VERSION, Feld
 from pruefdaten_fachlogik.auswertung import Ergebnis, auswerten
+from pruefdaten_fachlogik.herkunft import fingerabdruck, quelltext
 
 ERWARTET = "erwartet.json"
 GENAUIGKEIT = 1e-9
@@ -76,13 +79,23 @@ def pruefe(ordner: Path) -> list[str]:
             f"Die Prüfdateien sind für Version {erwartet['version']} bestätigt, "
             f"die Rechenvorschrift hat Version {VERSION}"
         ]
+    meldungen = []
+    if erwartet.get("quelltext_sha256") != fingerabdruck(quelltext()):
+        meldungen.append(
+            f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
+        )
     # Über JSON, damit beide Seiten dieselben Typen haben
     berechnet = json.loads(json.dumps(berechne(ordner)))
-    return _abweichungen(erwartet["dateien"], berechnet, "")
+    return meldungen + _abweichungen(erwartet["dateien"], berechnet, "")
 
 
 def bestaetige(ordner: Path, durch: str) -> None:
-    inhalt = {"version": VERSION, "bestaetigt_durch": durch, "dateien": berechne(ordner)}
+    inhalt = {
+        "version": VERSION,
+        "quelltext_sha256": fingerabdruck(quelltext()),
+        "bestaetigt_durch": durch,
+        "dateien": berechne(ordner),
+    }
     text = json.dumps(inhalt, indent=1, ensure_ascii=False)
     (ordner / ERWARTET).write_text(text + "\n", encoding="utf-8")
 
@@ -100,6 +113,9 @@ def main() -> None:
     for meldung in meldungen:
         print(meldung)
     if meldungen:
-        print("Ein geändertes Ergebnis braucht eine neue Version und eine neue Bestätigung.")
+        print(
+            "Eine Änderung an der Rechenvorschrift braucht eine neue Version "
+            "(fachlogik/pyproject.toml) und eine neue Bestätigung."
+        )
         sys.exit(1)
     print(f"Alle Prüfdateien stimmen mit Version {VERSION} überein")

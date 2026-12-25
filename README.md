@@ -25,40 +25,58 @@ Grundsätze:
 
 ## Ausprobieren
 
-Voraussetzungen: [uv](https://docs.astral.sh/uv/), Docker, make.
+Voraussetzungen: [uv](https://docs.astral.sh/uv/), Node, make und ein lokaler PostgreSQL 17
+auf Port 5432 mit einer Rolle für das Projekt:
 
 ```bash
-make umgebung                                           # sechs Container, etwa eine Minute
-uv run daten-erzeugen --stoerfall unbekannt             # drei Prüfstände schreiben je fünf Lastzyklen
+sudo -u postgres psql -c "CREATE ROLE pruefdaten LOGIN CREATEDB PASSWORD 'nur-lokal'"
+sudo -u postgres createdb -O pruefdaten pruefdaten
+```
+
+Dann in einem eigenen Terminal, es läuft bis Ctrl+C:
+
+```bash
+make entwicklung   # alle Dienste als Prozesse, Oberfläche und Schnittstelle laden bei Änderungen neu
+```
+
+Beim ersten Start lädt es den Objektspeicher RustFS nach `.werkzeuge/` (gut 100 MB). In einem
+zweiten Terminal:
+
+```bash
+uv run daten-erzeugen --stoerfall unbekannt             # vier Prüfstände schreiben je fünf Lastzyklen
 for p in P1 P2 P3 P4; do                                # je Messrechner ein Übergabedienst
   sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
   uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
 done
 ```
 
-Danach http://localhost:8080 öffnen und mit `fach-nur-lokal-00000` anmelden. Nach einer
+Danach http://localhost:8080 öffnen und oben in der Leiste zu Frieda wechseln. Nach einer
 halben Minute sind 15 Dateien geprüft und eine steht in der Quarantäne. Unter
 «Rechenvorschriften» die Version freigeben, dann zeigt «Versuche» den Verlauf der
 Kennwerte über jeden Dauerlauf.
 
 | Adresse | Was |
 |---------|-----|
-| http://localhost:8080 | die Oberfläche. Kennwörter der vier Rollen: `infra/lokal.env` |
+| http://localhost:8080 | die Oberfläche. Man ist gleich angemeldet und wechselt die Person oben über das Kolben-Symbol |
+| http://localhost:8080/architektur | Präsentation: Architektur und Weg der Dateien und Daten, zum Durchblättern |
 | http://localhost:3000 | Steuerung: jeder Lauf mit Protokoll |
 | http://localhost:9020/docs | Beschreibung der Schnittstelle |
-| http://localhost:9001 | Konsole des Objektspeichers |
+| http://localhost:9001/rustfs/console/ | Konsole des Objektspeichers |
+
+Dieselben Adressen gelten für die Umgebung in Containern (`make umgebung`), mit der die
+Pipeline prüft. Dort zeigt die Oberfläche den Stand des letzten Baus.
 
 ## Dokumentation
 
 | Dokument | Inhalt |
 |----------|--------|
 | [docs/aufbau.md](docs/aufbau.md) | wer mit wem spricht, der Weg einer Messdatei, was bei welcher Störung gilt |
+| [docs/bausteine.md](docs/bausteine.md) | jeder Baustein im Einzelnen: Prüfstand, Übergabedienst, Plattform, Steuerung, Schnittstelle mit Rollen, Oberfläche, Fachlogik, Datenbank |
 | [docs/datenmodell.md](docs/datenmodell.md) | Buchführung, Sternschema, Sichten und ihre Regel |
 | [docs/entscheide.md](docs/entscheide.md) | was festgelegt wurde und warum, mit den Alternativen |
 | [docs/erweitern.md](docs/erweitern.md) | neues Messprogramm, neuer Kennwert, neue Rechenvorschrift, Schemaänderung |
 | [docs/betriebshandbuch.md](docs/betriebshandbuch.md) | die häufigsten Störungen: woran man sie sieht, was zu tun ist |
-
-Die Abschnitte unten beschreiben jeden Baustein im Einzelnen.
+| [docs/aufzeichnung.md](docs/aufzeichnung.md) | was eine Aufzeichnung auf dem Messrechner können muss, falls es noch keine gibt |
 
 **Einordnung.** Das ist ein Übungsprojekt mit synthetischen Daten. Es zeigt, wie sich ein
 solcher Weg bauen lässt, und prüft das mit Tests. Es ist nicht im Betrieb erprobt. Was
@@ -75,20 +93,23 @@ für einen Betrieb fehlt, steht am Ende des Betriebshandbuchs.
 | `oberflaeche/` | Oberfläche im Browser (React), eigener Bau | nur die Schnittstelle |
 | `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
 | `datenbank/` | Schema als Migrationen | kein anderes Paket |
-| `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | kein anderes Paket |
+| `simulation/` | Simulierter Prüfstand, schreibt TDMS-Dateien | nur den Übergabedienst |
 | `infra/` | Lokale Umgebung und Speicherprüfung | |
 
-Jeder Ordner ist ein eigenes Python-Paket und lässt sich einzeln bauen. Die Grenzen
-zwischen den Paketen prüft die Pipeline.
+Jeder Ordner bis auf `oberflaeche/` und `infra/` ist ein eigenes Python-Paket und lässt sich
+einzeln bauen. Die Grenzen zwischen den Paketen prüft die Pipeline.
 
 ## Befehle
 
 Alle Befehle. Für die Oberfläche braucht es zusätzlich Node.
 
 ```bash
-make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Tests
+make pruefen            # Format, Linting, Typen, toter Code, Paketgrenzen, Umfang der Dateien, Tests
+make umfang-nachfuehren # grosse Datei verkleinert: den neuen Stand festhalten
 make oberflaeche        # Oberfläche: Linting, Typen, Tests, Bau
-make umgebung           # Datenbank mit Schema, Objektspeicher, Schnittstelle, Steuerung, Oberfläche
+make entwicklung        # Objektspeicher, Schnittstelle, Steuerung, Oberfläche als Prozesse, bis Ctrl+C
+make entwicklung-aus    # eine laufende Entwicklung aus einem anderen Terminal anhalten
+make umgebung           # dasselbe in Containern, mit eigener Datenbank auf Port 5433
 make speicherpruefung   # prüft den Objektspeicher gegen die Anforderungen
 make datenbanktests     # Migrationen hin und zurück, Bedingungen, Sichten
 make umgebungstests     # der ganze Weg: Prüfstand, Übergabe, Verbuchen, Auswerten, Sicht
@@ -96,385 +117,22 @@ make sicherung          # Datenbank sichern
 make wiederherstellung-probe   # jüngste Sicherung zur Probe einspielen und vergleichen
 make typen              # nach einer Änderung der Schnittstelle: Typen der Oberfläche neu erzeugen
 make umgebung-aus
-uv run daten-erzeugen   # drei Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
+uv run daten-erzeugen   # vier Prüfstände schreiben je fünf Lastzyklen nach daten/messrechner
 ```
 
-Die Pipeline in GitHub Actions ruft dieselben Befehle auf.
+Speicherprüfung, Datenbanktests, Umgebungstests und Sicherung laufen gegen die laufende
+Entwicklung. Gegen die Container: `make UMGEBUNG=docker datenbanktests` und so weiter. Die
+Pipeline in GitHub Actions ruft dieselben Befehle auf, mit den Containern.
 
-## Simulierter Prüfstand
+**Dateien bleiben klein.** Eine Datei darf höchstens 400 Zeilen und 25 Funktionen haben. Was beim
+Einführen darüber lag, steht mit seinem Stand in `infra/umfang.json` und darf nur kleiner werden.
 
-Drei Prüfstände fahren je einen Dauerlauf. Ein Dauerlauf besteht aus Lastzyklen, jeder
-Lastzyklus ist eine Messdatei, und in jedem liegen viele Schwingspiele. Über den Dauerlauf
-altert der Prüfling: Die Steifigkeit sinkt, das Spiel wächst, die Temperatur steigt.
-
-Geschrieben wird wie an einem Messrechner. Die Datei wächst unter einem vorläufigen Namen
-(`.tmp`) und wird am Ende umbenannt. Jeder Prüfstand hat ein anderes erfundenes
-Messprogramm, das dieselbe Messung in anderer Form schreibt:
-
-| Prüfstand | Messprogramm | Form |
-|-----------|--------------|------|
-| P1 | RigControl | deutsche Kanalnamen, eigener Zeitkanal, 1000 Hz |
-| P2 | TestSuite | englische Kanalnamen, Zeit als Eigenschaft des Kanals, float32, 500 Hz |
-| P3 | DuraLab | Kurznamen, Zähler der Schwingspiele, keine Geschwindigkeit, 2000 Hz |
-
-Kanäle: Kraft als Soll und Ist, Weg, Geschwindigkeit, Temperatur. Im Dateikopf stehen
-Prüfstand, Auftrag, Projekt, Versuch, Prüfling, Nummer des Lastzyklus und Startzeit.
-
-Störfälle auf Abruf, mit denen Übergabedienst und Plattform umgehen müssen:
+**Prüfberichte** setzt LuaLaTeX. Ohne die Pakete läuft alles andere, nur das Erstellen meldet
+dann, dass LuaLaTeX fehlt:
 
 ```bash
-uv run daten-erzeugen --stoerfall abbruch         # .tmp-Datei bleibt liegen
-uv run daten-erzeugen --stoerfall nachlieferung   # gleicher Name, anderer Inhalt
-uv run daten-erzeugen --stoerfall doppelt         # gleicher Name, gleicher Inhalt
-uv run daten-erzeugen --stoerfall unbekannt       # Messprogramm ohne Regel
-uv run daten-erzeugen --stoerfall kanal-fehlt     # Lastzyklus ohne Temperatur
-uv run daten-erzeugen --von 6 --bis 8 --tempo 1   # Dauerlauf fortsetzen, langsam schreiben
-```
-
-Gleiche Eingabe ergibt dieselben Dateien, Byte für Byte.
-
-## Übergabedienst
-
-Der Dienst läuft auf dem Messrechner (`agent/`). Er hängt von keinem anderen Paket ab und
-spricht nur mit dem Objektspeicher. Ein Durchlauf:
-
-1. **Hochladen.** Nur Dateien mit endgültigem Namen, mit SHA-256. Der Speicher lehnt ab,
-   wenn der Inhalt nicht zur Prüfsumme passt. Der Schlüssel folgt Prüfstand und Datum:
-   `rohdaten/P1/2026/03/04/P1-V001_0002.tdms`.
-2. **Quittungen abholen.** Die Plattform legt nach dem Verbuchen eine Quittung in den
-   Speicher. Der Messrechner braucht so keinen Zugang zur Datenbank.
-3. **Lokal löschen.** Nur was quittiert ist und noch denselben Inhalt hat, nach einer
-   Frist von 14 Tagen. Bei Platzmangel weichen die ältesten quittierten Dateien früher.
-4. **Liegen gebliebene `.tmp`-Dateien melden,** nach 24 Stunden ohne Änderung.
-5. **Lebenszeichen** hinterlassen.
-
-Ein Journal (SQLite) auf dem Messrechner merkt sich, was übergeben wurde. Daran erkennt
-der Dienst eine doppelte Lieferung (gleiche Prüfsumme, wird übergangen) und eine
-Nachlieferung (anderer Inhalt, geht unter demselben Schlüssel als neue Fassung hoch).
-
-```bash
-uv run --env-file infra/lokal.env uebergabe agent/uebergabe.beispiel.toml --einmal   # ein Durchlauf
-uv run --env-file infra/lokal.env uebergabe agent/uebergabe.beispiel.toml            # läuft dauernd
-```
-
-Für ein Messprogramm, das nicht unter `.tmp` schreibt, gibt es einen Ausweichweg: Eine
-Datei gilt erst als fertig, wenn sie sich eine Wartefrist lang nicht geändert hat.
-
-6. **Entscheide ausführen.** Zu einer gemeldeten `.tmp`-Datei entscheidet das Labor in der
-   Oberfläche: als abgebrochen übergeben oder verwerfen. Der Dienst holt den Entscheid aus
-   dem Speicher und führt ihn aus.
-
-Nicht im Beispiel: die Einrichtung als Windows-Dienst und Dateien über 4 GB.
-
-## Plattform
-
-Die Plattform (`plattform/`) macht aus einem Objekt im Speicher einen Eintrag in der
-Buchführung und Kennwerte in der Datenbank.
-
-**Verbuchen.** Der Speicher meldet jede neue Messdatei an den Eingang, einen kleinen
-Webdienst. Die Meldung ist nur der Anstoss: Verbucht wird, was der Speicher zu dem
-Schlüssel tatsächlich hat. Eine doppelte, vertauschte oder erfundene Meldung richtet
-deshalb nichts an. Jede Fassung im Speicher wird zu einer Fassung in der Buchführung, in
-der Reihenfolge des Speichers. Danach geht die Quittung in den Speicher.
-
-**Abgleich.** Er vergleicht alle Schlüssel im Speicher mit der Buchführung. Was dort fehlt,
-wird nachverbucht, eine fehlende Quittung nachgeschrieben. Fehlt eine verbuchte Datei im
-Speicher, bekommt sie einen Löschvermerk mit Zeit und einem Ereignis. Taucht sie wieder
-auf, wird der Vermerk zurückgenommen.
-
-**Verarbeiten.** Die gültige Fassung wird geholt und untersucht, ohne Datenbank:
-
-1. Messprogramm an der Struktur der Datei erkennen (`regeln.py`)
-2. Stammdaten aus dem Dateikopf lesen
-3. Kanäle einheitlich benennen und in die Einheiten des Verzeichnisses umrechnen
-4. Kennwerte mit der Fachlogik rechnen, Vorschau bilden
-
-Das Ergebnis wird in einer Transaktion geschrieben: Versuch, Dimensionen, Kennwerte mit
-Fassung und Version, Status «geprüft». Oder die Datei geht mit Grund in die Quarantäne:
-
-| Grund | Beispiel |
-|-------|----------|
-| Keine Regel passt | fremdes Messprogramm |
-| Prüfstand im Schlüssel und im Dateikopf verschieden | Datei im falschen Ordner abgelegt |
-| Versuch fehlt im Dateikopf | |
-| Einheit nicht bekannt | Kraft in `lbf` |
-| Datei nicht lesbar oder Kanäle verschieden lang | beschädigte Datei |
-
-Ein technischer Fehler (Speicher oder Datenbank nicht erreichbar) ist kein Grund für die
-Quarantäne. Die Datei bleibt «eingegangen» und wird beim nächsten Lauf wieder versucht.
-Trifft während der Auswertung eine Nachlieferung ein, wird das Ergebnis verworfen.
-
-**Vorschau.** Je Kanal eine Hüllkurve aus Minimum und Maximum über höchstens 2000
-Abschnitte, als JSON im Speicher unter `vorschau/…`. Spitzen gehen dabei nicht verloren.
-
-**Freigabe.** Die Plattform rechnet mit der installierten Version der Fachlogik. Das Labor
-sieht deren Kennwerte erst nach der Freigabe. Die Neuberechnung rechnet danach die älteren
-Dateien nach, deren Werte der alten Version bleiben in der Tabelle. Eine Datei, die
-zwischen dem Ausrollen einer neuen Version und ihrer Freigabe eingeht, erscheint erst mit
-der Freigabe.
-
-```bash
-alias plattform="uv run --env-file infra/lokal.env plattform"
-plattform stand                          # Dateien je Status, Versionen der Rechenvorschrift
-plattform abgleich                       # Speicher und Buchführung ausgleichen
-plattform verarbeiten                    # eingegangene Dateien klassifizieren und auswerten
-plattform verarbeiten --auch-quarantaene # nach einer neuen Regel noch einmal versuchen
-plattform freigeben 1.0.0 --wer "Name"   # Version der Rechenvorschrift freigeben
-plattform neuberechnen                   # geprüfte Dateien mit der neuen Version nachrechnen
-```
-
-Der Eingang hängt an der Schnittstelle und läuft mit ihr als Container. Verarbeiten,
-Abgleich und Neuberechnung stösst die Steuerung an. Die Befehle bleiben für den Fall, dass
-sie steht.
-
-Nicht enthalten: Zeitangaben ohne Zeitzone gelten als UTC, und der Tag einer Messung ist
-der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
-
-### Den Weg von Hand nachvollziehen
-
-```bash
-make umgebung
-uv run daten-erzeugen --bis 2 --stoerfall unbekannt --stoerfall abbruch
-for p in P1 P2 P3 P4; do   # je Messrechner ein Übergabedienst
-  sed "s/P1/$p/g" agent/uebergabe.beispiel.toml > /tmp/uebergabe-$p.toml
-  uv run --env-file infra/lokal.env uebergabe /tmp/uebergabe-$p.toml --einmal
-done
-plattform stand            # nach einer halben Minute: 6 geprüft, 1 in Quarantäne
-plattform freigeben 1.0.0 --wer "Name"
-```
-
-Zwischen dem Hochladen und dem Status «geprüft» ruft niemand etwas auf: Der Speicher
-meldet, der Eingang verbucht, die Steuerung findet die Datei und lässt sie verarbeiten.
-
-Was dabei entstanden ist:
-
-| Wo | Was zu sehen ist |
-|----|------------------|
-| http://localhost:9001 (Zugang in `infra/lokal.env`) | Messdateien mit Fassungen, Quittungen, Vorschauen, Lebenszeichen |
-| `buch.datei`, `buch.fassung` | jede Datei mit Status, Grund der Quarantäne, Prüfsumme je Fassung |
-| `buch.ereignis` | jede Statusänderung mit Zeit, Grund und Auslöser |
-| `buch.abgleich` | jeder Lauf des Abgleichs mit dem, was er gefunden hat |
-| http://localhost:8080 | die Oberfläche: alles Obige ohne Befehlszeile, siehe unten |
-| http://localhost:3000 | jeder Lauf der Steuerung mit Protokoll, Wiederholungen und Dauer |
-| `kennwerte.sicht_kennwerte`, `sicht_regelguete`, `sicht_kollektiv` | was das Labor sieht |
-
-```bash
-docker exec -it pruefdaten-datenbank-1 psql -U pruefdaten -c \
-  "SELECT pruefstand, lastzyklus, signal, kennwert, wert, einheit FROM kennwerte.sicht_kennwerte"
-```
-
-## Steuerung
-
-Die Steuerung (`steuerung/`, Dagster) stösst die Arbeit der Plattform an und zeichnet jeden
-Lauf auf. Sie entscheidet nichts über eine Datei: Der Status steht in der Buchführung, und
-was zu tun ist, liest die Steuerung dort. Fällt sie aus, geht nichts verloren. Die Dateien
-warten als «eingegangen».
-
-| Was | Wann | Tut |
-|-----|------|-----|
-| Sensor `eingegangene_dateien` | alle 10 Sekunden | startet je eingegangener Datei einen Lauf `verarbeiten` |
-| Zeitplan `abgleich_alle_15_minuten` | alle 15 Minuten | Lauf `abgleichen`, das Ergebnis steht in `buch.abgleich` |
-| Sensor `nachzurechnende_dateien` | alle 30 Sekunden | rechnet nach der Freigabe der installierten Version die älteren Dateien nach, je Datei ein Lauf |
-| Auftrag `neuberechnung` | von Hand | dasselbe in einem Lauf, falls der Sensor nicht genügt |
-
-- **Ein Lauf je Datei, Fassung und Anstoss.** Derselbe Anstoss ergibt nie zwei Läufe. Eine
-  Nachlieferung oder ein «erneut versuchen» ist ein neuer Anstoss.
-- **Technische Fehler werden wiederholt,** dreimal nach 30, 60 und 120 Sekunden. Bleibt es
-  beim Fehler, steht er mit Zeit und Zahl der Versuche an der Datei (`buch.datei.fehler`).
-  Der Sensor versucht es dann nicht endlos weiter, sondern wartet auf einen neuen Anstoss.
-- **Quarantäne ist ein Ergebnis, kein Fehler.** Sie wird nicht wiederholt.
-- **Höchstens vier Läufe gleichzeitig,** der Rest wartet in der Reihe.
-
-Dagster hält Läufe und Protokolle in einer eigenen Datenbank, getrennt von der
-Buchführung. In der lokalen Umgebung laufen Oberfläche und Hintergrunddienst in einem
-Container, im Betrieb wären es zwei.
-
-## Schnittstelle
-
-Die Oberfläche greift nie auf Datenbank oder Speicher zu. Alles geht durch die
-Schnittstelle (`schnittstelle/`, FastAPI), und sie setzt die Rollen durch. Ihre
-Beschreibung steht unter http://localhost:9020/docs.
-
-| Rolle | Darf |
-|-------|------|
-| lesen | alles ansehen, Originaldateien herunterladen. Hat jede angemeldete Person |
-| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden |
-| fachverantwortung | Rechenvorschriften freigeben |
-| verwaltung | den Abgleich sofort auslösen |
-
-| Weg | Liefert |
-|-----|---------|
-| `GET /api/stand` | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich, belegter Speicher |
-| `GET /api/dateien` | Liste mit Filtern nach Status, Prüfstand, Versuch und Namen |
-| `GET /api/dateien/{id}` | Fassungen mit Prüfsumme und Quittung, Verlauf der Ereignisse, Stammdaten |
-| `GET /api/dateien/{id}/kennwerte` | Kennwerte mit Herkunft. Ohne Angaben die Werte, die das Labor sieht. Mit `fassung` und `version` jede andere Rechnung, etwa eine noch nicht freigegebene |
-| `GET /api/dateien/{id}/kollektiv` | Matrix von und nach |
-| `GET /api/dateien/{id}/vorschau`, `/original` | Hüllkurven, Messdatei zum Herunterladen |
-| `POST /api/dateien/{id}/anstoss` | noch einmal verarbeiten |
-| `GET /api/versuche/{id}/verlauf`, `/kollektiv` | Kennwerte je Lastzyklus, Kollektive zusammengezählt |
-| `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
-| `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
-| `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
-| `GET /api/ueberwachung` | die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT |
-
-Die Anmeldung über ein Firmenkonto ist nicht nachgebaut. In der lokalen Umgebung gibt es
-vier erfundene Personen mit je einem Kennwort, sie stehen in `infra/lokal.env`. Die
-Prüfung der Rollen sitzt an einer Stelle und bliebe mit einer echten Anmeldung dieselbe.
-
-```bash
-curl -H "Authorization: Bearer lesen-nur-lokal-0000" localhost:9020/api/stand
-```
-
-## Oberfläche
-
-Unter http://localhost:8080, angemeldet mit einem der vier Kennwörter aus `infra/lokal.env`.
-Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
-
-| Seite | Zeigt | Prüft |
-|-------|-------|-------|
-| Stand | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich | Übergabedienst, Verbuchen, Abgleich |
-| Dateien | jede Messdatei mit Status, gefiltert nach Status, Prüfstand, Versuch und Namen | Verbuchen |
-| Datei, Reiter Kennwerte | Kennwerte je Kanal, Regelgüte, Kennwerte der Messdatei. Darüber die Herkunft: Fassung, Prüfsumme, Rechenvorschrift, Zeitpunkt, und ob das Labor diese Werte sieht | Auswerten |
-| Datei, Vergleich | zwei Rechnungen nebeneinander mit Differenz: alte und neue Fassung, freigegebene und noch nicht freigegebene Version | Nachlieferung, Freigabe |
-| Datei, Reiter Zeitreihe | Hüllkurve je Kanal, ein anderer Lastzyklus lässt sich darüberlegen | Vorschau |
-| Datei, Reiter Kollektiv | Matrix von und nach, umschaltbar auf gefaltet | Rainflow |
-| Datei, Reiter Fassungen und Verlauf | jede Fassung mit Prüfsumme, Quittung und Originaldatei, jedes Ereignis mit Zeit, Grund und Auslöser | Nachlieferung, Löschvermerk, Quittung |
-| Quarantäne | Dateien mit Grund, getrennt nach Quarantäne und technischem Fehler, mit «Erneut verarbeiten» | Klassifizieren, Wiederholung |
-| Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
-| Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
-| Regeln | Zuordnung der Kanäle je Messprogramm, Einheiten, Klassen | Klassifizieren |
-
-Gebaut mit React, Vite und [`@eifi1/ui-kit`](https://github.com/Eifi1/ui-kit). Die Typen der
-Antworten entstehen aus der Beschreibung der Schnittstelle (`make typen`). Die Pipeline
-prüft, dass sie dazu passen.
-
-```bash
-cd oberflaeche && npm install && npm run dev   # Entwicklung gegen die lokale Umgebung
-```
-
-## Betrieb
-
-- **Meldungen.** Die Seite «Stand» nennt, wo jemand hinsehen muss, und die Rolle, an die
-  es geht: Fachliches an Prüfen, Technisches an die Verwaltung.
-- **Abgebrochene Läufe.** Eine `.tmp`-Datei, die sich 24 Stunden nicht ändert, wird
-  gemeldet. Das Labor entscheidet: als abgebrochen übergeben (Status «abgebrochen»,
-  Vorschau, keine Kennwerte) oder verwerfen.
-- **Sicherung.** `make sicherung` schreibt die Datenbank, `make wiederherstellung-probe`
-  spielt sie in eine leere Datenbank ein und vergleicht die Zahl der Zeilen je Tabelle.
-- **Wiederaufbau.** Geht die Datenbank verloren, bauen Abgleich und Auswertung die
-  Kennwerte aus dem Speicher neu auf. Ein Test prüft das.
-- **Handbuch.** [docs/betriebshandbuch.md](docs/betriebshandbuch.md) für die häufigsten
-  Störungen.
-
-## Fachlogik
-
-Das Paket `fachlogik` rechnet nur. Es bekommt Zahlenreihen und gibt Kennwerte zurück, es
-liest keine Dateien und kennt keine Datenbank. Seine Versionsnummer ist die Version der
-Rechenvorschrift und wird mit jedem Kennwert gespeichert.
-
-| Rechenvorschrift | Ergebnis |
-|------------------|----------|
-| Grundkennwerte je Kanal | Minimum, Maximum, Mittelwert, Anzahl Werte |
-| Regelgüte je Regelkreis | mittlere Abweichung (MAE), RMSE, grösste Abweichung, R² |
-| Leistung | berechneter Kanal aus Kraft und Geschwindigkeit, mit Grundkennwerten |
-| Arbeit | Summe der Leistung über die Messdatei |
-| Hauptfrequenz | stärkste Frequenz der Kraft |
-| Kollektiv | Anzahl Schwingspiele je Klasse von und Klasse nach, für Soll und Ist |
-| Je Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit |
-
-Einige Festlegungen:
-
-- **Schwingspiele** werden mit Rainflow nach dem Vier-Punkt-Verfahren gezählt. Eine
-  Hysterese von einer Klassenbreite hält Rauschen fern. Das Residuum wird verdoppelt und
-  noch einmal gezählt: Der Lastzyklus gilt als Block, der sich wiederholt. So lassen sich
-  die Kollektive der Lastzyklen eines Dauerlaufs addieren. Ein Test vergleicht das Ergebnis
-  mit dem Paket `rainflow`, das nach ASTM E1049-85 zählt.
-- **Das Kollektiv ist eine Matrix.** Ein Schwingspiel läuft von einem Wert zu einem anderen
-  und zurück. Klassiert werden beide Werte. Schwingbreite, Mittelwert und Richtung folgen
-  daraus und stehen in der Sicht `sicht_kollektiv`.
-- **Die Richtung ist nur bei verschachtelten Schleifen bestimmt.** Bei einer Folge gleich
-  grosser Schwingspiele entscheidet das Rauschen, ob eines als steigend oder fallend
-  gezählt wird. Wer die Richtung nicht braucht, zählt beide Hälften der Matrix zusammen.
-- **Klassen** liegen mittig auf Vielfachen der Klassenbreite. Die Grenzen sind fest, neue
-  Grenzen sind eine neue Fassung.
-- **MAE und RMSE** statt der rohen Summen, weil diese mit der Länge der Messdatei wachsen.
-  R² bleibt bei konstantem Sollwert leer.
-- **Fehlt ein Kanal, fehlt der Kennwert.** Ohne Geschwindigkeit gibt es keine Leistung und
-  keine Arbeit. Es wird nichts ersatzweise abgeleitet.
-- **Das Verzeichnis** (`verzeichnis.py`) nennt Kanäle, Kennwertarten, Regelkreise und
-  Klassen mit ihren Einheiten. Je Messgrösse gilt eine Einheit.
-
-**Prüfdateien.** In `fachlogik/tests/pruefdateien` liegen gespeicherte Signale und
-`erwartet.json` mit den Kennwerten, die für eine Version bestätigt wurden. Weicht ein
-Ergebnis ab oder ändert sich die Version, schlägt die Prüfung fehl, bis neu bestätigt ist.
-In einem Labor wären es Ausschnitte echter Messungen, bestätigt von der Fachverantwortung.
-Hier sind es Signale, deren Kennwerte sich von Hand nachrechnen lassen: eine Feder mit
-Dämpfer, sinusförmig bewegt.
-
-```bash
-uv run pruefdateien fachlogik/tests/pruefdateien                      # vergleichen
-uv run pruefdateien fachlogik/tests/pruefdateien --bestaetigen "Wer"  # neu festschreiben
-```
-
-## Datenbank
-
-Das Schema entsteht nur aus Migrationen (Alembic). Angewendete Migrationen werden nie
-geändert, Umbauten laufen in zwei Schritten: erst erweitern, später abbauen.
-
-**Bereich `buch`: Buchführung der Messdateien, normalisiert.** Hier wird laufend
-geschrieben und geändert, jede Tatsache steht an genau einer Stelle.
-
-| Tabelle | Eine Zeile ist |
-|---------|----------------|
-| `pruefstand` | ein Prüfstand |
-| `versuch` | ein Dauerlauf mit Auftrag, Projekt und Prüfling |
-| `datei` | eine Messdatei mit Status, Löschvermerk und letztem technischem Fehler |
-| `fassung` | eine Lieferung dieser Datei mit Prüfsumme und Grösse |
-| `ereignis` | eine Statusänderung mit Zeit, Grund und Auslöser |
-| `abgleich` | ein Lauf des Abgleichs mit dem, was er gefunden hat |
-
-**Bereich `kennwerte`: Sternschema für die Auswertung.** Die Fakten zeigen direkt auf
-flache Dimensionen. Die Tabellen sind nach Körnung getrennt, nicht nach Kennwertart.
-
-| Faktentabelle | Eine Zeile ist | Inhalt |
-|---------------|----------------|--------|
-| `fakt_kennwert_kanal` (breit) | Messdatei und Kanal | Minimum, Maximum, Mittelwert |
-| `fakt_kennwert_zusatz` (schmal) | Messdatei, Kanal und Kennwertart | neue und besondere Kennwerte |
-| `fakt_kennwert_datei` | Messdatei | Dauer, Abtastrate, Anzahl Schwingspiele, Steifigkeit, Arbeit |
-| `fakt_regelguete` (breit) | Messdatei und Regelkreis | Abweichung zwischen Soll und Ist |
-| `fakt_kollektiv` | Messdatei, Kanal, Klasse von und Klasse nach | Anzahl Schwingspiele |
-
-Dimensionen: Prüfstand, Versuch, Messdatei, Kanal, Kennwertart, Regelkreis, Klasse, Datum.
-Sie werden ohne Historisierung geführt. Die Fakten zeigen auf künstliche Schlüssel, damit
-eine Historisierung später ohne Umbau der Fakten dazukommen kann.
-
-Jede Faktenzeile trägt die Fassung der Messdatei und die Version der Rechenvorschrift. Neu
-gerechnete Werte kommen dazu, alte bleiben. Die Sichten `sicht_kennwerte`,
-`sicht_messdatei`, `sicht_regelguete` und `sicht_kollektiv` zeigen je Messdatei nur die
-gültige Fassung und davon die zuletzt freigegebene Version. Nach einer Nachlieferung
-zeigen sie nichts, bis die neue Fassung ausgewertet ist.
-
-Mehr dazu, mit Schaubildern: [docs/datenmodell.md](docs/datenmodell.md).
-
-## Speicherprüfung
-
-`infra/speicherpruefung` prüft einen Speicher mit S3-Schnittstelle auf das, was der Weg
-einer Messdatei braucht. Die Prüfung kennt kein bestimmtes Produkt.
-
-| Anforderung | Wozu |
-|-------------|------|
-| Eine Nachlieferung ergibt eine neue Fassung, die alte bleibt | Rohdaten werden nie überschrieben |
-| Löschen setzt nur einen Vermerk | Eine versehentliche Löschung ist umkehrbar |
-| Die Prüfsumme wird gespeichert | Der Inhalt ist später nachprüfbar |
-| Eine falsche Prüfsumme wird abgelehnt | Unterwegs veränderte Dateien kommen nicht an |
-| Unvollständiges Hochladen ist nicht sichtbar | Eine Datei ist ganz da oder gar nicht |
-| Der Löschschutz hält eine Fassung | Rohdaten sind für eine Frist nicht löschbar |
-| Ein neues Objekt wird gemeldet | Das Verbuchen startet ohne Abfragen |
-
-Gegen einen anderen Speicher:
-
-```bash
-SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make speicherpruefung
+sudo apt-get install --no-install-recommends fonts-texgyre texlive-lang-german \
+    texlive-latex-recommended texlive-luatex texlive-pictures
 ```
 
 ## Werkzeuge
@@ -484,13 +142,16 @@ SPEICHER_ENDPUNKT=https://… SPEICHER_ZUGANG=… SPEICHER_GEHEIMNIS=… make sp
 | Python 3.14 | uv, numpy, npTDMS, SQLAlchemy 2, Alembic, psycopg 3, boto3, FastAPI, Dagster |
 | Prüfen | ruff, mypy (strict), vulture, import-linter, pytest, pip-audit |
 | Oberfläche | React 19, TypeScript, Vite, Tailwind, `@eifi1/ui-kit`, vitest, oxlint |
-| Lokale Umgebung | Docker Compose, PostgreSQL 17, RustFS, nginx |
+| Lokale Entwicklung | Prozesse mit Neuladen (uvicorn, Vite), PostgreSQL 17, RustFS |
+| Umgebung in Containern | Docker Compose, PostgreSQL 17, RustFS, nginx |
 | Pipeline | GitHub Actions, ruft dieselben `make`-Befehle auf wie lokal |
 
-| Tests | Anzahl | Brauchen |
-|-------|--------|----------|
-| `make pruefen` | 150 | nichts |
-| `make oberflaeche` | 34 | Node |
-| `make speicherpruefung` | 7 | die lokale Umgebung |
-| `make datenbanktests` | 15 | die lokale Umgebung |
-| `make umgebungstests` | 55 | die lokale Umgebung |
+| Tests | Brauchen |
+|-------|----------|
+| `make pruefen` | nichts |
+| `make oberflaeche` | Node |
+| `make speicherpruefung`, `datenbanktests`, `umgebungstests` | die laufende Entwicklung oder Umgebung |
+
+## Lizenz
+
+[MIT](LICENSE)

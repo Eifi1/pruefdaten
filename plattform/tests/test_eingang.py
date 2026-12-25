@@ -53,7 +53,23 @@ def test_meldung_stoesst_das_verbuchen_an() -> None:
 
     assert antwort.status_code == 200
     assert verbucht == ["rohdaten/P1/2026/12/12/a.tdms"]
-    assert antwort.json() == {"verbucht": verbucht}
+    assert antwort.json() == {"verbucht": verbucht, "berichte": []}
+
+
+def test_ein_bericht_des_uebergabedienstes_wird_verbucht() -> None:
+    verbucht: list[str] = []
+    berichte: list[str] = []
+    eingang = TestClient(anwendung("pruefdaten", verbucht.append, berichte.append))
+
+    antwort = eingang.post(
+        "/ereignis", json=meldung("berichte%2FP1%2F2026%2F12%2F19%2F100000000000.json")
+    )
+
+    assert antwort.json() == {
+        "verbucht": [],
+        "berichte": ["berichte/P1/2026/12/19/100000000000.json"],
+    }
+    assert (verbucht, berichte) == ([], ["berichte/P1/2026/12/19/100000000000.json"])
 
 
 def test_scheitert_das_verbuchen_erfaehrt_es_der_speicher() -> None:
@@ -88,3 +104,15 @@ def test_vorschau_liegt_neben_keiner_messdatei() -> None:
 
     assert vorschau == "vorschau/rohdaten/P1/2026/03/04/lauf.tdms/2.json"
     assert schluessel_aus(meldung(vorschau), "pruefdaten") == []
+
+
+def test_ein_lebenszeichen_wird_nur_weitergesagt() -> None:
+    verbucht: list[str] = []
+    gemeldet: list[str] = []
+    eingang = TestClient(anwendung("pruefdaten", verbucht.append, verbucht.append, gemeldet.append))
+
+    eingang.post("/ereignis", json=meldung("lebenszeichen%2FP1.json"))
+    eingang.post("/ereignis", json=meldung("meldungen%2FP1%2Fa.tdms.tmp.json"))
+    eingang.post("/ereignis", json=meldung("quittung%2Frohdaten%2FP1%2Fx.tdms%2Fab.json"))
+
+    assert (verbucht, gemeldet) == ([], ["lebenszeichen", "meldungen"])

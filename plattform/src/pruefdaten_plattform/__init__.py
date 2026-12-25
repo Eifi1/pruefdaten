@@ -18,6 +18,12 @@ der auf dem Messrechner läuft und dieses Paket nicht kennt.
   meldungen/<Prüfstand>/<Datei>.json                   liegen gebliebene vorläufige Dateien
   entscheide/<Prüfstand>/<Datei>.json                  was das Labor dazu entschieden hat
   lebenszeichen/<Prüfstand>.json                       letzter Durchlauf des Übergabedienstes
+  berichte/<Prüfstand>/<Jahr>/<Monat>/<Tag>/<Zeit>.json  was ein Durchlauf abgeholt und
+                                                       gelöscht hat
+  vorgaben/<Prüfstand>.json                            welche Kanäle Soll und Ist sind, für
+                                                       die Regelgüte während der Messung
+  pruefberichte/<Versuch>/<Fassung>/…                  Prüfberichte: daten.json, bericht.tex,
+                                                       entwurf.pdf, nach der Freigabe bericht.pdf
 """
 
 import re
@@ -30,7 +36,12 @@ ENTSCHEIDE = "entscheide"
 UEBERGEBEN, VERWERFEN = "uebergeben", "verwerfen"
 # Merkmal am Objekt einer Messdatei, deren Lauf abgebrochen ist
 ABGEBROCHEN = "abgebrochen"
+# Merkmal an jeder Messdatei: seit wann sie fertig auf dem Messrechner lag
+FERTIG_SEIT = "fertig-seit"
 LEBENSZEICHEN = "lebenszeichen"
+BERICHTE = "berichte"
+VORGABEN = "vorgaben"
+PRUEFBERICHTE = "pruefberichte"
 PRUEFSTAND_UNBEKANNT = "unbekannt"
 
 _AUFBAU = re.compile(rf"{ROHDATEN}/(?P<pruefstand>[^/]+)/\d{{4}}/\d{{2}}/\d{{2}}/[^/]+")
@@ -56,3 +67,15 @@ def pruefstand_aus(schluessel: str) -> str | None:
     """Der Prüfstand aus dem Schlüssel oder None, wenn der Schlüssel anders aufgebaut ist."""
     treffer = _AUFBAU.fullmatch(schluessel)
     return treffer["pruefstand"] if treffer else None
+
+
+def schluessel_vorgabe(pruefstand: str) -> str:
+    return f"{VORGABEN}/{pruefstand}.json"
+
+
+def schluessel_pruefbericht(versuch_id: int, nummer: int, teil: str) -> str:
+    return f"{PRUEFBERICHTE}/{versuch_id}/{nummer}/{teil}"
+
+
+def schluessel_vergleichsbericht(vergleich_id: int, nummer: int, teil: str) -> str:
+    return f"{PRUEFBERICHTE}/vergleich-{vergleich_id}/{nummer}/{teil}"

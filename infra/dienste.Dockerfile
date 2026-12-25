@@ -7,6 +7,18 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1
 
+# LuaLaTeX für die Prüfberichte. Schriften sucht es beim ersten Lauf zusammen, das dauert
+# lange und braucht einen beschreibbaren Ordner: Darum hier einmal für alle Läufe.
+ENV TEXMFVAR=/var/cache/texmf-pruefdaten
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        fonts-texgyre texlive-lang-german texlive-latex-recommended texlive-luatex \
+        texlive-pictures \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p "$TEXMFVAR" \
+    && luaotfload-tool --update \
+    && chown -R nobody "$TEXMFVAR"
+
 WORKDIR /app
 COPY . .
 # Genau die Versionen aus uv.lock, ohne Prüfwerkzeuge, Übergabedienst und Simulation

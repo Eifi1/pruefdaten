@@ -1,8 +1,11 @@
 """Was mehrere Tests der Umgebung brauchen."""
 
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -12,6 +15,9 @@ from pruefdaten_datenbank.modelle import Datei, Ereignis, Fassung
 type Hochladen = Callable[[Path, str], str]
 type Messrechner = Callable[[str], Uebergabe]
 type Sitzungen = sessionmaker[Session]
+
+# Das Prüfprogramm der PDF Association, festgelegt auf eine Fassung
+VERAPDF = "verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88"
 
 
 def fassungen(sitzungen: Sitzungen, schluessel: str) -> list[Fassung]:
@@ -38,3 +44,26 @@ def ereignisse(sitzungen: Sitzungen) -> list[tuple[str | None, str, str | None]]
 def datei(sitzungen: Sitzungen, schluessel: str) -> Datei:
     with sitzungen() as sitzung:
         return sitzung.scalars(select(Datei).where(Datei.schluessel == schluessel)).one()
+
+
+def pruefe_pdfa(ordner: Path) -> None:
+    """Alle PDF im Ordner mit veraPDF gegen PDF/A-3b. Ohne Docker geht das nur in der Pipeline."""
+    if (
+        shutil.which("docker") is None
+        or subprocess.run(["docker", "info"], capture_output=True, check=False).returncode
+    ):
+        pytest.skip("Für veraPDF braucht es Docker")
+    ordner.chmod(0o755)
+    lauf = subprocess.run(
+        [
+            *("docker", "run", "--rm", "--network", "none", "-v", f"{ordner}:/data:ro"),
+            *(VERAPDF, "--flavour", "3b", "--format", "text", "-v"),
+            *(f"/data/{pdf.name}" for pdf in sorted(ordner.glob("*.pdf"))),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert lauf.stdout.splitlines() == [
+        f"PASS /data/{pdf.name} 3b" for pdf in sorted(ordner.glob("*.pdf"))
+    ], lauf.stdout + lauf.stderr

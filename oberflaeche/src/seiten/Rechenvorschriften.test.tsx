@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
-import { merkeKennwort } from "../api/client";
+import { merkeZugang } from "../api/client";
 import { FRIEDA, gesperrt, PAUL, schnittstelle, stelleAuf } from "../test/hilfen";
 import { Rechenvorschriften } from "./Rechenvorschriften";
 
@@ -24,7 +24,7 @@ const STAND = {
 };
 
 it("zeigt, welche Version installiert und welche freigegeben ist", async () => {
-  merkeKennwort("pruefen-nur-lokal-00");
+  merkeZugang("pruefen-nur-lokal-00");
   schnittstelle({ "GET /api/ich": PAUL, "GET /api/rechenvorschriften": STAND });
 
   stelleAuf(<Rechenvorschriften />);
@@ -37,7 +37,7 @@ it("zeigt, welche Version installiert und welche freigegeben ist", async () => {
 });
 
 it("gibt als Fachverantwortung eine Version mit Bemerkung frei", async () => {
-  merkeKennwort("fach-nur-lokal-00000");
+  merkeZugang("fach-nur-lokal-00000");
   const gesehen = schnittstelle({
     "GET /api/ich": FRIEDA,
     "GET /api/rechenvorschriften": STAND,
@@ -56,6 +56,6 @@ it("gibt als Fachverantwortung eine Version mit Bemerkung frei", async () => {
   expect(gesehen.find((a) => a.art === "POST")).toMatchObject({
     weg: "/api/rechenvorschriften/1.1.0/freigabe",
     inhalt: { bemerkung: "Hysterese angepasst" },
-    kennwort: "fach-nur-lokal-00000",
+    zugang: "fach-nur-lokal-00000",
   });
 });

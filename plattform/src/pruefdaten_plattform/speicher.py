@@ -12,8 +12,11 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+from pruefdaten_plattform import LEBENSZEICHEN
+
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+    from mypy_boto3_s3.type_defs import ObjectIdentifierTypeDef
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,17 @@ class Speicher(Protocol):
         """Der Inhalt der Fassung in Stücken, zum Weiterreichen ohne Zwischenablage."""
         ...
 
+    def loesche_alte_fassungen(self, vorsatz: str, vor: datetime) -> int:
+        """Löscht alte Fassungen unter dem Vorsatz, nur wo das erlaubt ist (NUR_JUENGSTE)."""
+        ...
+
+    def entferne_loeschvermerk(self, schluessel: str) -> bool:
+        """Nimmt den Löschvermerk zurück, der obenauf liegt. False, wenn keiner da war.
+
+        Die Fassungen darunter sind dann wieder die gültigen.
+        """
+        ...
+
 
 def _aelteste_zuerst(wie_gelistet: list[Objektfassung]) -> list[Objektfassung]:
     """Der Speicher listet die neueste Fassung zuerst.
@@ -72,6 +86,11 @@ def _aelteste_zuerst(wie_gelistet: list[Objektfassung]) -> list[Objektfassung]:
     fassungen = wie_gelistet[::-1]
     fassungen.sort(key=lambda f: f.geaendert)
     return fassungen
+
+
+# Wo nur die jüngste Fassung zählt: Jeder Durchlauf eines Übergabedienstes überschreibt sein
+# Lebenszeichen, und RustFS wird mit jeder alten Fassung eines Objekts langsamer.
+NUR_JUENGSTE = (f"{LEBENSZEICHEN}/",)
 
 
 class S3Speicher:
@@ -148,3 +167,37 @@ class S3Speicher:
     def stuecke(self, schluessel: str, kennung: str) -> Iterator[bytes]:
         inhalt = self.s3.get_object(Bucket=self.bucket, Key=schluessel, VersionId=kennung)["Body"]
         yield from inhalt.iter_chunks(1024 * 1024)
+
+    def loesche_alte_fassungen(self, vorsatz: str, vor: datetime) -> int:
+        """Löscht Fassungen unter dem Vorsatz, die nicht die jüngste sind und älter als vor.
+
+        Nur für Lebenszeichen: Messdateien und alles andere behalten jede Fassung.
+        """
+        if vorsatz not in NUR_JUENGSTE:
+            raise ValueError(f"Unter {vorsatz} bleiben alle Fassungen")
+        alte: list[ObjectIdentifierTypeDef] = [
+            {"Key": eintrag["Key"], "VersionId": eintrag["VersionId"]}
+            for seite in self.s3.get_paginator("list_object_versions").paginate(
+                Bucket=self.bucket, Prefix=vorsatz
+            )
+            for eintrag in seite.get("Versions", [])
+            if not eintrag["IsLatest"] and eintrag["LastModified"] < vor
+        ]
+        for anfang in range(0, len(alte), 1000):
+            self.s3.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": alte[anfang : anfang + 1000], "Quiet": True}
+            )
+        return len(alte)
+
+    def entferne_loeschvermerk(self, schluessel: str) -> bool:
+        seiten = self.s3.get_paginator("list_object_versions").paginate(
+            Bucket=self.bucket, Prefix=schluessel
+        )
+        for seite in seiten:
+            for vermerk in seite.get("DeleteMarkers", []):
+                if vermerk["Key"] == schluessel and vermerk["IsLatest"]:
+                    self.s3.delete_object(
+                        Bucket=self.bucket, Key=schluessel, VersionId=vermerk["VersionId"]
+                    )
+                    return True
+        return False

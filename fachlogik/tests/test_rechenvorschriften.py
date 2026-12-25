@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from feder import Feder
+from feder import KREISE, Feder, alle_regelkreise
 from pruefdaten_fachlogik.auswertung import auswerten, steifigkeit
 from pruefdaten_fachlogik.grundkennwerte import grundkennwerte
 from pruefdaten_fachlogik.leistung import arbeit, leistung
@@ -169,3 +169,21 @@ def test_auswerten_weist_unbrauchbare_eingaben_zurueck() -> None:
         auswerten({"zeit": FEDER.zeit}, FEDER.abtastrate_hz)
     with pytest.raises(ValueError, match="verschieden viele"):
         auswerten({"kraft_ist": np.zeros(10), "weg": np.zeros(11)}, 100.0)
+
+
+@pytest.mark.parametrize("name", sorted(KREISE))
+def test_regelguete_jedes_regelkreises_von_hand(name: str) -> None:
+    k = KREISE[name]
+    r = auswerten(alle_regelkreise(), 200.0).regelguete[name]
+
+    assert r.rmse == pytest.approx(k.abweichung / np.sqrt(2))
+    assert r.groesste_abweichung == pytest.approx(k.abweichung)
+    assert r.r2 == pytest.approx(1 - (k.abweichung / k.amplitude) ** 2)
+
+
+def test_auch_drehmoment_und_druck_haben_ein_kollektiv() -> None:
+    e = auswerten(alle_regelkreise(perioden=10), 200.0)
+
+    assert sorted(e.kollektiv) == ["drehmoment_ist", "drehmoment_soll", "druck_ist", "druck_soll"]
+    assert {k.summe for k in e.kollektiv.values()} == {10}  # eines je Periode
+    assert all(k.ausserhalb == 0 for k in e.kollektiv.values())

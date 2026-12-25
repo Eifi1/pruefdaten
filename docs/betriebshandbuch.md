@@ -28,8 +28,9 @@ Messungen laufen weiter und bleiben auf dem Messrechner liegen.
 1. Auf dem Messrechner prüfen, ob der Dienst läuft: `uebergabe <Einstellung> --einmal`
    zeigt in einer Zeile, was er tut, und nennt Fehler mit Datei.
 2. Verbindung zum Speicher prüfen (Netz, Zugangsdaten in der Umgebung des Dienstes).
-3. Freien Platz auf dem Messrechner prüfen. Der Dienst löscht bei Platzmangel nur
-   quittierte Dateien. Was nicht quittiert ist, bleibt, auch wenn die Platte voll läuft.
+3. Freien Platz auf dem Messrechner prüfen. Die Tabelle «Messrechner» zeigt ihn aus dem
+   letzten Lebenszeichen. Der Dienst löscht bei Platzmangel nur quittierte Dateien. Was
+   nicht quittiert ist, bleibt, auch wenn die Platte voll läuft.
 
 Nach der Behebung lädt der Dienst alles nach. Es braucht keinen Eingriff in der Plattform.
 
@@ -42,7 +43,8 @@ Der Grund liegt an der Datei, nicht an der Technik.
 
 | Grund | Ursache | Was zu tun ist |
 |---|---|---|
-| Keine Regel passt | neues oder geändertes Messprogramm | Regel ergänzen (siehe [Erweitern](erweitern.md)), ausrollen, «Erneut verarbeiten» |
+| Keine Regel passt | neues oder geändertes Messprogramm | Seite «Regeln», «Was keine Regel kennt»: vorschlagen, Vorschau ansehen, freigeben lassen (siehe [Erweitern](erweitern.md)). Die Freigabe stösst die Datei von selbst neu an |
+| Mehrere Regeln passen | zwei Regeln erkennen dieselbe Datei | eine der beiden ändern, sodass sie sich unterscheiden |
 | Prüfstand im Schlüssel und im Dateikopf verschieden | Datei im falschen Ordner, falsche Einstellung am Messrechner | Einstellung berichtigen, Datei vom richtigen Messrechner neu übergeben |
 | Im Dateikopf fehlt der Versuch | Messung ohne Stammdaten gestartet | am Prüfstand klären, Messung mit Stammdaten wiederholen oder Datei so belassen |
 | Einheit nicht bekannt | Kanal in einer Einheit, die das Verzeichnis nicht kennt | Umrechnung ergänzen, ausrollen, «Erneut verarbeiten» |
@@ -50,6 +52,10 @@ Der Grund liegt an der Datei, nicht an der Technik.
 
 Eine neu übergebene Datei mit gleichem Namen wird zur neuen Fassung. Die alte bleibt im
 Speicher, und der Verlauf der Datei zeigt beides.
+
+Nach einer neuen Umrechnung: auf «Quarantäne» mit «Alle neu verarbeiten» jede Datei noch
+einmal untersuchen lassen (Rolle Prüfen). Nach einer neuen Regel geschieht das mit der
+Freigabe von selbst. Was weiterhin nicht passt, kommt wieder in die Quarantäne.
 
 ## 3. Ein Lauf ist fehlgeschlagen
 
@@ -59,6 +65,11 @@ Speicher, und der Verlauf der Datei zeigt beides.
 **Was es bedeutet.** Speicher oder Datenbank waren nicht erreichbar. Die Steuerung hat
 dreimal wiederholt (nach 30, 60 und 120 Sekunden) und dann aufgehört. Die Datei steht
 weiter auf «eingegangen», der Fehler mit Zeit und Zahl der Versuche steht an der Datei.
+
+Ein Sonderfall ist «AndererQuelltext: Die Fachlogik hat sich geändert, ihre Version nicht».
+Dann wurde Fachlogik ausgerollt, die an der Pipeline vorbei kam. Die Plattform rechnet mit
+ihr nicht, weil die Kennwerte sonst eine Version trügen, deren Quelltext ein anderer ist.
+Abhilfe: Version erhöhen, Prüfdateien bestätigen, neu ausrollen, dann erneut verarbeiten.
 
 **Was zu tun ist.**
 
@@ -94,9 +105,9 @@ hält fest, dass es sie gab und seit wann sie fehlt. Die Kennwerte bleiben.
 
 **Was zu tun ist.**
 
-1. Im Speicher nachsehen, ob nur ein Löschvermerk des Speichers obenauf liegt. Dann sind
-   die Fassungen noch da: Vermerk im Speicher entfernen, der nächste Abgleich nimmt den
-   Löschvermerk in der Buchführung zurück.
+1. Die Seite der Datei sagt, ob nur ein Löschvermerk des Speichers obenauf liegt. Dann
+   sind die Fassungen noch da: «Zurückholen» (Rolle Verwaltung) entfernt den Vermerk und
+   nimmt den Löschvermerk in der Buchführung sofort zurück.
 2. Sind die Fassungen weg: aus dem Spiegel am zweiten Ort zurückholen (IT).
 3. Liegt die Datei noch auf dem Messrechner, lädt der Übergabedienst sie nicht von selbst
    neu, weil er sie als übergeben kennt. Datei dort kurz umbenennen und zurück: Sie gilt
@@ -120,21 +131,60 @@ geändert. Der Lauf ist vermutlich abgebrochen.
 Der Messrechner führt den Entscheid bei seinem nächsten Durchlauf aus. Schreibt das
 Messprogramm in der Zwischenzeit doch weiter, gilt der Entscheid nicht.
 
-## 7. Eine neue Rechenvorschrift ausrollen
+## 7. Ein Profil stockt oder hält die Regelgüte nicht
+
+**Woran man es sieht.** Stand, Karte «Laufende Profile»: Zustand «stockt». Oder eine
+Meldung an Prüfen: «stockt» mit Verweis auf den Versuch, «Lastzyklus …: kraft: R² … unter …»
+mit Verweis auf die Datei, oder schon während der Messung «… läuft noch: kraft: R² …». Die Seite des Versuchs zeigt den Profillauf mit allen Lastzyklen
+ausserhalb der Grenzen.
+
+**Was es bedeutet.** Stockt: Der Messrechner hat drei Takte lang, mindestens zehn Minuten,
+keinen Lastzyklus begonnen und nichts in den laufenden geschrieben, obwohl der Lauf nicht zu
+Ende ist. Grenze verletzt: Der Prüfstand folgte dem Soll schlechter als erlaubt (R² unter
+0.995 oder grösste Abweichung über 10 % der Soll-Amplitude, je Regelkreis im Verzeichnis
+der Fachlogik).
+
+**Was zu tun ist.**
+
+1. Am Prüfstand nachsehen, ob der Lauf steht: Not-Aus, Störung der Regelung, Probe
+   gebrochen. Ein Lauf, der sich abgebrochen hat, erscheint nach einem Tag als liegen
+   gebliebene Messung (Fall 6).
+2. Bei verletzter Grenze den Lastzyklus öffnen: Kennwerte und Zeitreihe zeigen Soll und Ist.
+   Ob der Lauf weitergehen darf, entscheidet die Fachverantwortung. Sie kann die Grenzen
+   für diesen Versuch auf der Seite des Versuchs anders setzen; jede Änderung steht unter
+   «Berichtigungen».
+
+Meldet sich der Messrechner gar nicht mehr, ist es Fall 1, nicht dieser.
+
+## 8. Stammdaten eines Versuchs sind falsch
+
+Auftrag, Projekt, Prüfling und die geplante Zahl der Lastzyklen kommen aus dem Dateikopf.
+Stimmen sie nicht, auf der Seite des Versuchs «Stammdaten berichtigen» (Rolle Prüfen). Die
+Sichten des Labors zeigen die neuen Angaben sofort, ohne neue Rechnung. Wer was wann
+geändert hat, steht unter «Berichtigungen». Spätere Dateien überschreiben die Berichtigung
+nicht.
+
+## 9. Eine neue Rechenvorschrift ausrollen
 
 1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
-   (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl.
+   (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl,
+   auch wenn sich nur der Code ändert und kein Ergebnis. Kommentare zählen nicht.
 2. Ausrollen. Ab jetzt rechnet die Plattform neue Dateien mit der neuen Version. **Das
    Labor sieht diese Werte noch nicht.**
 3. Prüfen: An einer Datei unter «Vergleichen mit» die neue Version neben die alte stellen.
+   Wie die neue rechnet, steht unter «Rechenvorschriften», «Quelltext ansehen».
 4. Freigeben (Rolle Fachverantwortung), Seite «Rechenvorschriften».
 5. Die Steuerung rechnet die älteren Dateien nach. Bis eine Datei nachgerechnet ist, zeigt
    sie die Werte der vorigen Version. Die Seite nennt, wie viele noch ausstehen.
+6. Prüfberichte: Ist ein fertiger Dauerlauf ganz nachgerechnet, erstellt die Steuerung eine
+   neue Fassung als Entwurf, auch wenn alle Werte gleich geblieben sind. Die
+   Fachverantwortung gibt jede wieder frei. Die Seite «Änderungen» darin sagt, ob sich
+   seit der letzten freigegebenen Fassung Werte geändert haben. Die bisherige bleibt unverändert erhalten.
 
 Zwischen Schritt 2 und 4 erscheinen neu eingegangene Dateien nicht in den Sichten des
 Labors. Die Freigabe sollte deshalb bald auf das Ausrollen folgen.
 
-## 8. Sicherung und Wiederherstellung
+## 10. Sicherung und Wiederherstellung
 
 | Was | Schutz | Wiederherstellen |
 |---|---|---|
@@ -157,7 +207,7 @@ Reihenfolge der Fassungen. Verloren sind der Verlauf der Ereignisse, in der Date
 gepflegte Korrekturen an Auftrag und Projekt und die Zeitpunkte der Freigaben. Ein Test
 prüft diesen Weg bei jedem Lauf der Pipeline.
 
-## 9. Überwachung durch die IT
+## 11. Überwachung durch die IT
 
 `GET /api/ueberwachung` liefert die Grössen des Stands als einzelne Zahlen:
 
@@ -173,8 +223,52 @@ prüft diesen Weg bei jedem Lauf der Pipeline.
 Fachliche Meldungen (Quarantäne, liegen gebliebene Messungen) gehören nicht in die
 Überwachung der IT. Sie stehen in der Oberfläche bei der Rolle Prüfen.
 
+## 12. Ein Prüfbericht fehlt oder lässt sich nicht freigeben
+
+**Es entsteht keiner.** Von selbst nur, wenn die geplante Zahl der Lastzyklen bekannt ist, alle
+freigegebene Kennwerte derselben Version haben und keine Datei mehr wartet. Die Karte
+«Prüfbericht» am Versuch nennt, welche Lastzyklen fehlen. Kommen sie nicht mehr, dort
+«Prüfbericht erstellen» (Rolle Prüfen): Der Bericht nennt die Lücken.
+
+**Das Erstellen scheitert.** In Dagster steht der Lauf `pruefberichte` mit der Meldung von
+LuaLaTeX. «LuaLaTeX ist hier nicht installiert»: Die Pakete fehlen (README, «Befehle»), im
+Abbild sind sie enthalten. Nach dem Beheben von Hand erstellen, denn der Sensor versucht
+denselben Stand nicht noch einmal.
+
+«Die Daten der freigegebenen Fassung fehlen»: Im Speicher fehlt `daten.json` der genannten
+Fassung, und ohne sie gibt es keinen Vergleich. Die IT holt sie dort aus der früheren Version
+des Objekts oder aus dem Spiegel zurück.
+
+**Die Freigabe wird abgelehnt.** Seit dem Entwurf haben sich Daten geändert, etwa durch eine
+Nachlieferung oder berichtigte Stammdaten. Neue Fassung erstellen, ansehen, freigeben.
+
+## Anmeldung
+
+**Jemand kommt hinein, sieht aber nur «Mein Zugang».** Keine Gruppe des Kontos gibt die Rolle
+«lesen». Die Seite nennt alle Gruppen, die der Anmeldedienst mitschickt, und ihre Rolle. Fehlt
+die richtige, gehört das Konto beim Anmeldedienst in die Gruppe. Steht sie da, aber ohne Rolle,
+fehlt sie in `SCHNITTSTELLE_OIDC_ZUORDNUNG`. Danach ab- und wieder anmelden.
+
+**Niemand kommt hinein.** Meldet die Oberfläche «Der Anmeldedienst antwortet nicht», ist er oder
+der Weg dorthin gestört. Wer schon angemeldet ist, arbeitet weiter, bis der Zugang abläuft. Kommt
+man vom Dienst zurück und ist trotzdem nicht angemeldet, stimmt das Token nicht mit der
+Einstellung überein, meist `EMPFAENGER` oder `TOKENAUSSTELLER`. Auch eine falsch gehende Uhr
+führt dazu: Mehr als 30 Sekunden Abweichung lehnt die Schnittstelle ab.
+
+**Ein Konto wird gesperrt.** Laufende Zugänge gelten noch, bis sie ablaufen. Erneuern lässt sich
+ein gesperrtes Konto nicht.
+
 ## Was hier nicht gebaut ist
 
-Das Projekt ist ein Übungsprojekt. Für einen Betrieb fehlen: die Anmeldung über ein
-Firmenkonto, die Zustellung von Meldungen per E-Mail, der Übergabedienst als
-Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
+Das Projekt ist ein Übungsprojekt. Die Anmeldung ist nur mit Keycloak und erfundenen Konten
+erprobt, nicht mit Entra ID oder AD FS. Für einen Betrieb fehlen ausserdem: verschlüsselte
+Verbindungen (https), ohne die sich die Oberfläche ausserhalb von localhost nicht anmelden kann,
+die Zustellung von Meldungen per E-Mail, der Übergabedienst als Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
+
+**Lebenszeichen und Sperrfrist.** Der Bucket führt Fassungen, und jeder Durchlauf eines
+Übergabedienstes überschreibt sein Lebenszeichen. Alte Fassungen darunter löscht eine Regel
+des Speichers nach einem Tag (`infra/einrichten.py`). Ohne sie wüchse der Speicher still, und
+RustFS würde mit jeder Fassung langsamer (gemessen: Schreiben 17 ms bei 100 Fassungen eines
+Objekts, 80 ms bei 10'000). Bekommen die Messdateien einmal eine Sperrfrist für den ganzen
+Bucket, gilt sie auch für die Lebenszeichen, und die Regel kann nicht mehr aufräumen. Vorher
+gehören Lebenszeichen, Meldungen und Vorgaben in einen eigenen Bucket ohne Fassungen.

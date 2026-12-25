@@ -1,53 +1,66 @@
-import {
-  Button,
-  Card,
-  CardContent,
-  SearchField,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-} from "@eifi1/ui-kit";
+import { Button, Card, CardContent, DataTable, type DataTableColumn, MultiSelect, SearchField } from "@eifi1/ui-kit";
 import { useSearchParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
-import { ganz, groesse, zeit } from "../format";
+import { ganz, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
 import { Status } from "../teile/Status";
 import { Verweis } from "../teile/Verweis";
+import { WegPunkte } from "../teile/Weg";
 
 const JE_SEITE = 50;
+
+type Zeile = Schemas["Dateizeile"];
+
+const SPALTEN: DataTableColumn<Zeile>[] = [
+  { key: "datei", header: "Datei", mobile: "primary", cell: (d) => <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis> },
+  // Auf dem Telefon nicht: Prüfstand und Lastzyklus stehen schon im Namen der Datei
+  { key: "pruefstand", header: "Prüfstand", mobile: "hidden", cell: (d) => d.pruefstand },
+  {
+    key: "versuch",
+    header: "Versuch",
+    cell: (d) => (d.versuch_id ? <Verweis zu={`/versuche/${d.versuch_id}`}>{d.versuch}</Verweis> : "–"),
+  },
+  {
+    key: "lastzyklus",
+    header: "Lastzyklus",
+    mobile: "hidden",
+    className: "text-right tabular-nums",
+    headClassName: "text-right",
+    cell: (d) => ganz(d.lastzyklus),
+  },
+  { key: "weg", header: "Weg", cell: (d) => <WegPunkte z={d} /> },
+  { key: "status", header: "Status", role: "status", cell: (d) => <Status status={d.status} fehler={d.fehler} geloescht={d.geloescht} /> },
+  { key: "eingegangen", header: "Eingegangen", cell: (d) => zeit(d.eingegangen_am) },
+];
 const STATUSWAHL = [
-  ["", "alle"],
-  ["eingegangen", "eingegangen"],
-  ["geprueft", "geprüft"],
-  ["quarantaene", "Quarantäne"],
-  ["abgebrochen", "abgebrochen"],
-  ["fehlgeschlagen", "mit Fehler"],
-  ["geloescht", "fehlt im Speicher"],
-] as const;
+  { value: "eingegangen", label: "eingegangen" },
+  { value: "geprueft", label: "geprüft" },
+  { value: "quarantaene", label: "Quarantäne" },
+  { value: "abgebrochen", label: "abgebrochen" },
+  { value: "fehlgeschlagen", label: "mit Fehler" },
+  { value: "geloescht", label: "fehlt im Speicher" },
+];
 
 export function Dateien() {
   // Die Filter stehen in der Adresse: Eine gefilterte Liste lässt sich weitergeben
   const [suche, setSuche] = useSearchParams();
   const filter = {
-    status: suche.get("status") ?? "",
-    pruefstand: suche.get("pruefstand") ?? "",
+    status: suche.getAll("status"),
+    pruefstand: suche.getAll("pruefstand"),
     versuch_id: suche.get("versuch_id") ?? "",
     suche: suche.get("suche") ?? "",
   };
   const seite = Number(suche.get("seite") ?? "1");
-  const setze = (name: string, wert: string) =>
+  /** Setzt einen Filter. Eine Liste steht als wiederholter Parameter in der Adresse. */
+  const setze = (name: string, wert: string | string[]) =>
     setSuche(
       (vorher) => {
         const neu = new URLSearchParams(vorher);
-        if (wert) neu.set(name, wert);
-        else neu.delete(name);
+        neu.delete(name);
+        for (const einer of Array.isArray(wert) ? wert : [wert]) if (einer) neu.append(name, einer);
         if (name !== "seite") neu.delete("seite");
         return neu;
       },
@@ -66,21 +79,22 @@ export function Dateien() {
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Select label="Status" value={filter.status} onChange={(e) => setze("status", e.target.value)}>
-              {STATUSWAHL.map(([wert, wort]) => (
-                <option key={wert} value={wert}>
-                  {wort}
-                </option>
-              ))}
-            </Select>
-            <Select label="Prüfstand" value={filter.pruefstand} onChange={(e) => setze("pruefstand", e.target.value)}>
-              <option value="">alle</option>
-              {(pruefstaende.data ?? []).map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+            <MultiSelect
+              label="Status"
+              placeholder="alle"
+              itemLabel={(anzahl) => `${anzahl} gewählt`}
+              options={STATUSWAHL}
+              value={filter.status}
+              onChange={(werte) => setze("status", werte)}
+            />
+            <MultiSelect
+              label="Prüfstand"
+              placeholder="alle"
+              itemLabel={(anzahl) => `${anzahl} gewählt`}
+              options={(pruefstaende.data ?? []).map((p) => ({ value: p.name, label: p.name }))}
+              value={filter.pruefstand}
+              onChange={(werte) => setze("pruefstand", werte)}
+            />
             <div className="sm:col-span-2 sm:self-end">
               <SearchField
                 aria-label="Im Schlüssel suchen"
@@ -101,62 +115,25 @@ export function Dateien() {
           <Geladen abfrage={liste}>
             {(daten) => (
               <>
-                <Table density="compact" hover aria-label="Messdateien">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>Datei</TableHeaderCell>
-                      <TableHeaderCell>Prüfstand</TableHeaderCell>
-                      <TableHeaderCell>Versuch</TableHeaderCell>
-                      <TableHeaderCell numeric>Lastzyklus</TableHeaderCell>
-                      <TableHeaderCell>Start der Messung</TableHeaderCell>
-                      <TableHeaderCell>Status</TableHeaderCell>
-                      <TableHeaderCell numeric>Fassungen</TableHeaderCell>
-                      <TableHeaderCell numeric>Grösse</TableHeaderCell>
-                      <TableHeaderCell>Eingegangen</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody empty="Keine Datei passt zu dieser Auswahl.">
-                    {daten.zeilen.map((d) => (
-                      <TableRow key={d.id}>
-                        <TableCell>
-                          <Verweis zu={`/dateien/${d.id}`}>{d.name}</Verweis>
-                        </TableCell>
-                        <TableCell>{d.pruefstand}</TableCell>
-                        <TableCell>
-                          {d.versuch_id ? <Verweis zu={`/versuche/${d.versuch_id}`}>{d.versuch}</Verweis> : "–"}
-                        </TableCell>
-                        <TableCell numeric>{ganz(d.lastzyklus)}</TableCell>
-                        <TableCell>{zeit(d.startzeit)}</TableCell>
-                        <TableCell>
-                          <Status status={d.status} fehler={d.fehler} geloescht={d.geloescht} />
-                        </TableCell>
-                        <TableCell numeric>{d.fassungen}</TableCell>
-                        <TableCell numeric>{groesse(d.groesse_byte)}</TableCell>
-                        <TableCell>{zeit(d.eingegangen_am)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                <div className="flex items-center justify-between gap-3 text-sm text-muted">
-                  <span>
-                    {daten.gesamt === 0
-                      ? "0 Dateien"
-                      : `${ganz((seite - 1) * JE_SEITE + 1)} bis ${ganz((seite - 1) * JE_SEITE + daten.zeilen.length)} von ${ganz(daten.gesamt)}`}
-                  </span>
-                  <span className="flex gap-2">
-                    <Button variant="secondary" size="sm" disabled={seite <= 1} onClick={() => setze("seite", String(seite - 1))}>
-                      Zurück
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={seite * JE_SEITE >= daten.gesamt}
-                      onClick={() => setze("seite", String(seite + 1))}
-                    >
-                      Weiter
-                    </Button>
-                  </span>
-                </div>
+                {/* Auf dem Telefon zeigt das Kit jede Datei als Karte: Name, Status, darunter
+                    die übrigen Spalten. Blättern tut die Schnittstelle, 50 je Seite. */}
+                <DataTable<Zeile>
+                  caption="Messdateien"
+                  hideCaption
+                  density="compact"
+                  rows={daten.zeilen}
+                  rowKey={(d) => d.id}
+                  columns={SPALTEN}
+                  empty="Keine Datei passt zu dieser Auswahl."
+                  columnSettings={false}
+                  serverPagination={{
+                    page: seite - 1,
+                    pageSize: JE_SEITE,
+                    total: daten.gesamt,
+                    onPageChange: (neue) => setze("seite", String(neue + 1)),
+                    isLoading: liste.isFetching,
+                  }}
+                />
               </>
             )}
           </Geladen>

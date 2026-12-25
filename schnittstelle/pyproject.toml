@@ -4,10 +4,11 @@ version = "0.1.0"
 description = "Schnittstelle für die Oberfläche: liest Buchführung und Kennwerte, setzt die Rollen durch"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.120",
+    "fastapi>=0.168",
     "pruefdaten-datenbank",
     "pruefdaten-fachlogik",
     "pruefdaten-plattform",
+    "pyjwt[crypto]>=2.15",
     "sqlalchemy>=2.0.40",
     "uvicorn>=0.38",
 ]

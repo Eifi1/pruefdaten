@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "hilfen"))
-from feder import Feder
+from feder import Feder, alle_regelkreise
 
 ORDNER = Path(__file__).parent
 
@@ -43,6 +43,9 @@ def main() -> None:
         s[name] = np.where(gestuft.zeit >= 5.0, zusatz, s[name])
     s["kraft_ist"] = s["kraft_ist"] + rng.normal(0, 40.0, len(gestuft.zeit))
     speichere("zwei_laststufen.npz", gestuft.abtastrate_hz, s)
+
+    # Weg, Drehmoment, Druck, Temperatur und Feuchte mit Soll und Ist, 2 Hz
+    speichere("alle_regelkreise.npz", 200.0, alle_regelkreise())
 
 
 if __name__ == "__main__":

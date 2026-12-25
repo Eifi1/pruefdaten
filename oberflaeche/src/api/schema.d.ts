@@ -25,6 +25,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aenderungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aenderungen Live
+         * @description Meldet jede Änderung der Buchführung als Server-Sent Event, solange der Strom offen ist.
+         *
+         *     Zuerst kommt «bereit», sobald die Schnittstelle auf die Datenbank hört, danach je
+         *     Änderung «aenderung» mit der Tabelle. Nach «bereit» liest die Oberfläche alles neu:
+         *     Was davor geschah, hat sie nicht gehört. Bricht die Verbindung zur Datenbank ab, kommt
+         *     nach dem Neuverbinden wieder «bereit».
+         *
+         *     Der Strom endet mit dem Zugang der Person: Ein entzogenes Recht wirkt auch hier. Die
+         *     Oberfläche verbindet dann mit dem erneuerten Zugang neu.
+         */
+        get: operations["aenderungen_live_api_aenderungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/anmeldung": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wie Anmelden
+         * @description Wie sich die Oberfläche anmeldet. Der einzige Weg ohne Anmeldung.
+         */
+        get: operations["wie_anmelden_api_anmeldung_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dateien": {
         parameters: {
             query?: never;
@@ -34,7 +82,9 @@ export interface paths {
         };
         /**
          * Dateien
-         * @description status: ein Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».
+         * @description status: Status der Buchführung, dazu «fehlgeschlagen» und «geloescht».
+         *
+         *     status und pruefstand dürfen mehrfach stehen: Dann gilt jeder der Werte.
          */
         get: operations["dateien_api_dateien_get"];
         put?: never;
@@ -161,6 +211,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dateien/{datei_id}/zurueckholen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zurueckholen
+         * @description Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat. Rolle: verwaltung.
+         */
+        post: operations["zurueckholen_api_dateien__datei_id__zurueckholen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ich": {
         parameters: {
             query?: never;
@@ -168,8 +238,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ich */
+        /**
+         * Ich
+         * @description Wer angemeldet ist, und warum die Person darf, was sie darf.
+         */
         get: operations["ich_api_ich_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ich/handlungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Eigene Handlungen
+         * @description Was unter der eigenen Kennung festgehalten ist, das Jüngste zuerst.
+         */
+        get: operations["eigene_handlungen_api_ich_handlungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kunden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kunden
+         * @description Wer schon einmal einen Bericht bekommen hat, als Vorschlag beim Eintragen.
+         */
+        get: operations["kunden_api_kunden_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -201,6 +314,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profillaeufe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profillaeufe
+         * @description Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte.
+         */
+        get: operations["profillaeufe_api_profillaeufe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pruefberichte/{bericht_id}/freigabe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pruefbericht Freigeben
+         * @description Gibt die jüngste Fassung frei. Rolle: fachverantwortung.
+         *
+         *     Der Name der Person und die Zeit stehen danach im PDF.
+         */
+        post: operations["pruefbericht_freigeben_api_pruefberichte__bericht_id__freigabe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pruefberichte/{bericht_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pruefbericht Pdf
+         * @description Der freigegebene Bericht, sonst der Entwurf. Zu einem Lauf oder zu einem Vergleich.
+         */
+        get: operations["pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pruefberichte/{bericht_id}/weitergaben": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Weitergabe Festhalten
+         * @description Hält fest, dass ein Kunde diese Fassung bekommen hat oder nicht braucht.
+         *
+         *     Rolle: pruefen oder fachverantwortung. Verschickt wird hier nichts.
+         */
+        post: operations["weitergabe_festhalten_api_pruefberichte__bericht_id__weitergaben_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pruefstaende": {
         parameters: {
             query?: never;
@@ -212,6 +409,26 @@ export interface paths {
         get: operations["pruefstaende_api_pruefstaende_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quarantaene/anstoss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quarantaene Anstoss
+         * @description Lässt jede Datei in der Quarantäne noch einmal verarbeiten. Rolle: pruefen.
+         */
+        post: operations["quarantaene_anstoss_api_quarantaene_anstoss_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -257,6 +474,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rechenvorschriften/{version}/quelltext": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quelltext
+         * @description Wie eine Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht.
+         */
+        get: operations["quelltext_api_rechenvorschriften__version__quelltext_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/regeln": {
         parameters: {
             query?: never;
@@ -264,8 +501,116 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Regeln */
+        /**
+         * Regeln
+         * @description Die Regeln, wie sie gelten, offene Vorschläge und was keiner Regel bekannt ist.
+         */
         get: operations["regeln_api_regeln_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/fassungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Regel Fassungen
+         * @description Alle Fassungen einer Regel oder Ausnahme, die jüngste zuerst.
+         */
+        get: operations["regel_fassungen_api_regeln_fassungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Vorschlagen
+         * @description Eine neue Fassung als Vorschlag. Rolle: pruefen oder fachverantwortung.
+         *
+         *     Ohne Prüfstand eine Grundregel (grundregel), mit Prüfstand eine Ausnahme (ausnahme).
+         *     Was so nicht gelten kann, lehnt die Schnittstelle mit allen Gründen ab.
+         */
+        post: operations["regel_vorschlagen_api_regeln_vorschlaege_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/freigabe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Freigeben
+         * @description Der Vorschlag gilt ab jetzt, die betroffenen Dateien werden neu untersucht.
+         *
+         *     Rolle: fachverantwortung.
+         */
+        post: operations["regel_freigeben_api_regeln_vorschlaege__regel_id__freigabe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/verwerfen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regel Verwerfen
+         * @description Ein offener Vorschlag gilt nie. Rolle: pruefen oder fachverantwortung.
+         */
+        post: operations["regel_verwerfen_api_regeln_vorschlaege__regel_id__verwerfen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regeln/vorschlaege/{regel_id}/vorschau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Regel Vorschau
+         * @description Die jüngsten betroffenen Dateien, gelesen mit der geltenden und der neuen Regel.
+         */
+        get: operations["regel_vorschau_api_regeln_vorschlaege__regel_id__vorschau_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -311,6 +656,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vergleich/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleich Pdf
+         * @description Mehrere Dauerläufe nebeneinander, der zuerst genannte ist der Bezug.
+         *
+         *     Entsteht bei jedem Abruf neu und wird nicht abgelegt. Eine Freigabe gibt es nicht.
+         */
+        get: operations["vergleich_pdf_api_vergleich_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vergleiche": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleiche
+         * @description Die als Bericht abgelegten Vergleiche, der jüngste zuerst.
+         */
+        get: operations["vergleiche_api_vergleiche_get"];
+        put?: never;
+        /**
+         * Vergleich Ablegen
+         * @description Legt einen Vergleich als Bericht ab, als Entwurf. Rolle: pruefen.
+         *
+         *     Zu jedem Lauf muss der heutige Prüfbericht freigegeben sein. Gibt es den Vergleich
+         *     schon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.
+         */
+        post: operations["vergleich_ablegen_api_vergleiche_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vergleiche/{vergleich_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vergleich */
+        get: operations["vergleich_api_vergleiche__vergleich_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vergleiche/{vergleich_id}/pruefberichte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vergleichsberichte
+         * @description Alle Fassungen des Vergleichsberichts, die jüngste zuerst.
+         */
+        get: operations["vergleichsberichte_api_vergleiche__vergleich_id__pruefberichte_get"];
+        put?: never;
+        /**
+         * Vergleichsbericht Erstellen
+         * @description Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie.
+         */
+        post: operations["vergleichsbericht_erstellen_api_vergleiche__vergleich_id__pruefberichte_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/versuche": {
         parameters: {
             query?: never;
@@ -323,6 +758,69 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Versuch Pflegen
+         * @description Berichtigt Auftrag, Projekt, Prüfling oder geplante Länge. Rolle: pruefen.
+         *
+         *     Nur genannte Felder ändern sich. Jede Änderung steht in /aenderungen.
+         */
+        patch: operations["versuch_pflegen_api_versuche__versuch_id__patch"];
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/aenderungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Versuch Aenderungen */
+        get: operations["versuch_aenderungen_api_versuche__versuch_id__aenderungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/grenzen/{regelkreis}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grenze Setzen
+         * @description Eigene Grenze der Regelgüte für diesen Versuch. Rolle: fachverantwortung.
+         */
+        put: operations["grenze_setzen_api_versuche__versuch_id__grenzen__regelkreis__put"];
+        post?: never;
+        /**
+         * Grenze Zuruecksetzen
+         * @description Wieder die übliche Grenze aus dem Verzeichnis. Rolle: fachverantwortung.
+         */
+        delete: operations["grenze_zuruecksetzen_api_versuche__versuch_id__grenzen__regelkreis__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -342,6 +840,33 @@ export interface paths {
         get: operations["kollektiv_des_versuchs_api_versuche__versuch_id__kollektiv_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/versuche/{versuch_id}/pruefberichte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pruefberichte
+         * @description Alle Fassungen des Prüfberichts zu einem Dauerlauf, die jüngste zuerst.
+         */
+        get: operations["pruefberichte_api_versuche__versuch_id__pruefberichte_get"];
+        put?: never;
+        /**
+         * Pruefbericht Erstellen
+         * @description Erstellt eine neue Fassung als Entwurf. Rolle: pruefen.
+         *
+         *     Zu fertigen Dauerläufen geschieht das von selbst. Von Hand braucht es das für einen
+         *     abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
+         */
+        post: operations["pruefbericht_erstellen_api_versuche__versuch_id__pruefberichte_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -391,6 +916,8 @@ export interface components {
     schemas: {
         /** AbgleichAus */
         AbgleichAus: {
+            /** Alte Lebenszeichen */
+            alte_lebenszeichen: number;
             /** Fehlt Im Speicher */
             fehlt_im_speicher: number;
             /** Id */
@@ -412,6 +939,103 @@ export interface components {
              * Format: date-time
              */
             zeit: string;
+        };
+        /** AenderungAus */
+        AenderungAus: {
+            /** Alt */
+            alt: string | null;
+            /** Feld */
+            feld: string;
+            /** Neu */
+            neu: string | null;
+            /** Wer */
+            wer: string;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
+        };
+        /** Angestossen */
+        Angestossen: {
+            /** Dateien */
+            dateien: number[];
+        };
+        /**
+         * Anmeldung
+         * @description Wie sich die Oberfläche anmeldet: über einen Anmeldedienst (oidc) oder in der lokalen
+         *     Entwicklung als eine der erfundenen Personen (lokal).
+         */
+        Anmeldung: {
+            /**
+             * Art
+             * @enum {string}
+             */
+            art: "oidc" | "lokal";
+            /** Aussteller */
+            aussteller: string | null;
+            /** Client */
+            client: string | null;
+            /** Personen */
+            personen: components["schemas"]["LokalePerson"][];
+            /** Umfang */
+            umfang: string | null;
+        };
+        /**
+         * AusnahmeAus
+         * @description Was an einem Prüfstand anders ist als in der Regel seines Programms.
+         */
+        AusnahmeAus: {
+            /** Feste Einheiten */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            herkunft: components["schemas"]["Fassungsangaben"];
+            /** Kanaele */
+            kanaele: {
+                [key: string]: string;
+            };
+            /** Ohne */
+            ohne: string[];
+            /** Pruefstand */
+            pruefstand: string;
+        };
+        /**
+         * AusnahmeInhalt
+         * @description Was an einem Prüfstand anders ist.
+         */
+        AusnahmeInhalt: {
+            /**
+             * Feste Einheiten
+             * @default {}
+             */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            /**
+             * Kanaele
+             * @default {}
+             */
+            kanaele: {
+                [key: string]: string;
+            };
+            /**
+             * Ohne
+             * @default []
+             */
+            ohne: string[];
+        };
+        /**
+         * AusstehendAus
+         * @description Ein Kunde, der noch mit einer älteren Fassung arbeitet.
+         */
+        AusstehendAus: {
+            /** Empfaenger */
+            empfaenger: string;
+            /** Gilt */
+            gilt: number;
+            /** Hat */
+            hat: number | null;
         };
         /** Dateidetail */
         Dateidetail: {
@@ -456,11 +1080,16 @@ export interface components {
             startzeit: string | null;
             /** Status */
             status: string;
+            /** Untersuchungen */
+            untersuchungen: components["schemas"]["UntersuchungAus"][];
             /** Versuch */
             versuch: string | null;
             versuch_daten: components["schemas"]["VersuchKurz"] | null;
             /** Versuch Id */
             versuch_id: number | null;
+            weg: components["schemas"]["Weg"];
+            /** Zurueckholbar */
+            zurueckholbar: boolean;
         };
         /** Dateikennwerte */
         Dateikennwerte: {
@@ -517,6 +1146,7 @@ export interface components {
             versuch: string | null;
             /** Versuch Id */
             versuch_id: number | null;
+            weg: components["schemas"]["Weg"];
         };
         /** Entscheid */
         Entscheid: {
@@ -548,15 +1178,23 @@ export interface components {
         };
         /** FassungAus */
         FassungAus: {
+            /** Abgeholt Am */
+            abgeholt_am: string | null;
             /**
              * Eingegangen Am
              * Format: date-time
              */
             eingegangen_am: string;
+            /** Fertig Am */
+            fertig_am: string | null;
             /** Groesse Byte */
             groesse_byte: number;
             /** Gueltig */
             gueltig: boolean;
+            /** Hochgeladen Am */
+            hochgeladen_am: string | null;
+            /** Lokal Geloescht Am */
+            lokal_geloescht_am: string | null;
             /** Nummer */
             nummer: number;
             /** Quittiert */
@@ -569,6 +1207,22 @@ export interface components {
             versionen: string[];
             /** Vorschau */
             vorschau: boolean;
+        };
+        /**
+         * Fassungsangaben
+         * @description Woher eine Regel kommt: ihre Fassung und wer sie freigegeben hat.
+         */
+        Fassungsangaben: {
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Id */
+            id: number;
         };
         /** Fehlgeschlagen */
         Fehlgeschlagen: {
@@ -588,6 +1242,19 @@ export interface components {
             /** Bemerkung */
             bemerkung?: string | null;
         };
+        /** Gelesen */
+        Gelesen: {
+            /** Aendert */
+            aendert: boolean;
+            /** Datei Id */
+            datei_id: number;
+            nachher: components["schemas"]["Lesart"];
+            /** Pruefstand */
+            pruefstand: string;
+            /** Schluessel */
+            schluessel: string;
+            vorher: components["schemas"]["Lesart"];
+        };
         /** Gerechnet */
         Gerechnet: {
             /** Fassung */
@@ -596,6 +1263,27 @@ export interface components {
             freigegeben: boolean;
             /** Version */
             version: string;
+        };
+        /** Grenze */
+        Grenze: {
+            /** Abweichung Hoechstens */
+            abweichung_hoechstens: number;
+            /**
+             * Eigen
+             * @default false
+             */
+            eigen: boolean;
+            /** R2 Mindestens */
+            r2_mindestens: number;
+            /** Regelkreis */
+            regelkreis: string;
+        };
+        /** GrenzeEin */
+        GrenzeEin: {
+            /** Abweichung Hoechstens */
+            abweichung_hoechstens: number;
+            /** R2 Mindestens */
+            r2_mindestens: number;
         };
         /** Groesse */
         Groesse: {
@@ -608,10 +1296,65 @@ export interface components {
             /** Schluessel */
             schluessel: string;
         };
+        /**
+         * GrundregelInhalt
+         * @description Woran ein Messprogramm erkannt wird und was seine Kanäle bedeuten.
+         */
+        GrundregelInhalt: {
+            /** Einheit */
+            einheit?: string | null;
+            /**
+             * Feste Einheiten
+             * @default {}
+             */
+            feste_einheiten: {
+                [key: string]: string;
+            };
+            /** Gruppe */
+            gruppe: string;
+            /** Kanaele */
+            kanaele: {
+                [key: string]: string;
+            };
+            /**
+             * Ohne
+             * @default []
+             */
+            ohne: string[];
+            /** Pflicht */
+            pflicht: string[];
+            /** Stammdaten */
+            stammdaten: {
+                [key: string]: string;
+            };
+        };
+        /** Gruppe */
+        Gruppe: {
+            /** Name */
+            name: string;
+            /** Rolle */
+            rolle: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Handlung */
+        Handlung: {
+            /** Name */
+            name: string;
+            /** Rolle */
+            rolle: string | null;
+            /** Verweis */
+            verweis: string;
+            /** Was */
+            was: string;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
         };
         /**
          * Herkunft
@@ -640,6 +1383,14 @@ export interface components {
         };
         /** Ich */
         Ich: {
+            /** Aussteller */
+            aussteller: string | null;
+            /** Gilt Bis */
+            gilt_bis: string | null;
+            /** Gruppen */
+            gruppen: components["schemas"]["Gruppe"][];
+            /** Kennung */
+            kennung: string;
             /** Name */
             name: string;
             /** Rollen */
@@ -720,6 +1471,83 @@ export interface components {
             /** Zellen */
             zellen: components["schemas"]["Zelle"][];
         };
+        /**
+         * Laufend
+         * @description Eine vorläufige Datei, die das Messprogramm gerade schreibt.
+         */
+        Laufend: {
+            /** Datei */
+            datei: string;
+            /**
+             * Geaendert
+             * Format: date-time
+             */
+            geaendert: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+            /**
+             * Regelguete
+             * @default []
+             */
+            regelguete: components["schemas"]["LaufendeRegelguete"][];
+        };
+        /**
+         * LaufendeRegelguete
+         * @description Die Regelgüte über alles bisher Geschriebene, vom Übergabedienst mitgelesen.
+         */
+        LaufendeRegelguete: {
+            /** Abweichung Anteil */
+            abweichung_anteil: number | null;
+            /** R2 */
+            r2: number | null;
+            /** Regelkreis */
+            regelkreis: string;
+            /** Werte */
+            werte: number;
+        };
+        /** LaufenderLastzyklus */
+        LaufenderLastzyklus: {
+            /** Anteil */
+            anteil: number | null;
+            /** Datei */
+            datei: string;
+            /**
+             * Geaendert
+             * Format: date-time
+             */
+            geaendert: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+            /**
+             * Regelguete
+             * @default []
+             */
+            regelguete: components["schemas"]["LaufendeRegelguete"][];
+            /** Verletzt */
+            verletzt: string | null;
+        };
+        /**
+         * Lesart
+         * @description Wie eine Regel den Aufbau einer Datei liest.
+         */
+        Lesart: {
+            /** Einheiten */
+            einheiten: {
+                [key: string]: string;
+            };
+            /** Fehler */
+            fehler: string | null;
+            /** Ohne Zuordnung */
+            ohne_zuordnung: string[];
+            /** Programm */
+            programm: string | null;
+            /** Signale */
+            signale: string[];
+            /** Stammdaten */
+            stammdaten: {
+                [key: string]: string | number | null;
+            };
+        };
         /** LiegenGeblieben */
         LiegenGeblieben: {
             /** Datei */
@@ -745,6 +1573,15 @@ export interface components {
             /** Pruefstand */
             pruefstand: string;
         };
+        /** LokalePerson */
+        LokalePerson: {
+            /** Name */
+            name: string;
+            /** Rollen */
+            rollen: string[];
+            /** Zugang */
+            zugang: string;
+        };
         /**
          * Meldung
          * @description Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.
@@ -763,14 +1600,19 @@ export interface components {
         };
         /** Messprogramm */
         Messprogramm: {
+            /** Ausnahmen */
+            ausnahmen: components["schemas"]["AusnahmeAus"][];
             /** Einheit Steht In */
             einheit_steht_in: string | null;
             /** Gruppe */
             gruppe: string;
+            herkunft: components["schemas"]["Fassungsangaben"];
             /** Kanaele */
             kanaele: components["schemas"]["Zuordnung"][];
             /** Name */
             name: string;
+            /** Ohne */
+            ohne: string[];
             /** Stammdaten */
             stammdaten: {
                 [key: string]: string;
@@ -778,12 +1620,154 @@ export interface components {
         };
         /** Messrechner */
         Messrechner: {
+            /** Aufbewahrung Tage */
+            aufbewahrung_tage: number | null;
+            /** Freier Platz Byte */
+            freier_platz_byte: number | null;
+            /** Laufend */
+            laufend: components["schemas"]["Laufend"][];
             /** Letzter Kontakt */
             letzter_kontakt: string | null;
+            /** Lokal Geloescht */
+            lokal_geloescht: number;
+            /** Lokal Vorhanden */
+            lokal_vorhanden: number | null;
             /** Pruefstand */
             pruefstand: string;
+            /** Wartend */
+            wartend: components["schemas"]["Wartend"][];
+            /** Wartet Auf Hochladen */
+            wartet_auf_hochladen: number | null;
             /** Wartet Auf Quittung */
             wartet_auf_quittung: number | null;
+        };
+        /**
+         * OhneZuordnung
+         * @description Ein Kanal, den keine Regel kennt, oder eine Gruppe ohne Regel (messprogramm leer).
+         */
+        OhneZuordnung: {
+            /** Dateien */
+            dateien: number;
+            /** Gruppe */
+            gruppe: string;
+            /** Kanaele */
+            kanaele: string[];
+            /** Kanal */
+            kanal: string | null;
+            /** Messprogramm */
+            messprogramm: string | null;
+            /** Pruefstaende */
+            pruefstaende: string[];
+        };
+        /** Profillaeufe */
+        Profillaeufe: {
+            /** Grenzen */
+            grenzen: components["schemas"]["Grenze"][];
+            /** Laeufe */
+            laeufe: components["schemas"]["Profillauf"][];
+        };
+        /**
+         * Profillauf
+         * @description Wie ein Dauerlauf steht: läuft, stockt, beendet oder ruht.
+         */
+        Profillauf: {
+            /** Erster Start */
+            erster_start: string | null;
+            /** Grenzen */
+            grenzen: components["schemas"]["Grenze"][];
+            /** Juengste Ueberschreitungen */
+            juengste_ueberschreitungen: components["schemas"]["Ueberschreitung"][];
+            /** Lastzyklen */
+            lastzyklen: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
+            laufend: components["schemas"]["LaufenderLastzyklus"] | null;
+            /** Letzter Lastzyklus */
+            letzter_lastzyklus: number | null;
+            /** Letzter Start */
+            letzter_start: string | null;
+            /** Pruefstand */
+            pruefstand: string;
+            /** Seit */
+            seit: string | null;
+            /** Takt S */
+            takt_s: number | null;
+            /** Ueberschreitungen */
+            ueberschreitungen: number;
+            /** Versuch */
+            versuch: string;
+            /** Versuch Id */
+            versuch_id: number;
+            /** Voraussichtliches Ende */
+            voraussichtliches_ende: string | null;
+            /**
+             * Zustand
+             * @enum {string}
+             */
+            zustand: "laeuft" | "stockt" | "beendet" | "ruht";
+        };
+        /**
+         * PruefberichtAus
+         * @description Eine Fassung des Berichts zu einem Dauerlauf oder zu einem Vergleich.
+         *
+         *     stand: entwurf (jüngste Fassung, zeigt den heutigen Stand, wartet auf Freigabe),
+         *     freigegeben, oder ueberholt (Entwurf, den es nicht mehr freizugeben gibt).
+         */
+        PruefberichtAus: {
+            /** Aktuell */
+            aktuell: boolean;
+            /** Bemerkung */
+            bemerkung: string | null;
+            /**
+             * Erstellt Am
+             * Format: date-time
+             */
+            erstellt_am: string;
+            /** Erstellt Von */
+            erstellt_von: string;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Kennung */
+            freigegeben_kennung: string | null;
+            /** Freigegeben Rolle */
+            freigegeben_rolle: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Id */
+            id: number;
+            /** Nummer */
+            nummer: number;
+            /** Sha256 */
+            sha256: string | null;
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "entwurf" | "freigegeben" | "ueberholt";
+            /** Vorlage */
+            vorlage: string;
+            /** Weitergaben */
+            weitergaben: components["schemas"]["WeitergabeAus"][];
+        };
+        /** PruefberichtFreigabe */
+        PruefberichtFreigabe: {
+            /** Bemerkung */
+            bemerkung?: string | null;
+        };
+        /** Pruefberichte */
+        Pruefberichte: {
+            /** Ausstehend */
+            ausstehend: components["schemas"]["AusstehendAus"][];
+            /** Berichte */
+            berichte: components["schemas"]["PruefberichtAus"][];
+            /** Fehlend */
+            fehlend: string;
+            /** Fertig */
+            fertig: boolean;
+            /** Hindernis */
+            hindernis: string | null;
+            /** Neu Sinnvoll */
+            neu_sinnvoll: boolean;
         };
         /** PruefstandAus */
         PruefstandAus: {
@@ -795,6 +1779,31 @@ export interface components {
             messprogramm: string | null;
             /** Name */
             name: string;
+        };
+        /** Quelldatei */
+        Quelldatei: {
+            /** Inhalt */
+            inhalt: string;
+            /** Name */
+            name: string;
+        };
+        /** Quelltext */
+        Quelltext: {
+            /** Abgelegt Am */
+            abgelegt_am: string | null;
+            /** Dateien */
+            dateien: components["schemas"]["Quelldatei"][];
+            /**
+             * Herkunft
+             * @enum {string}
+             */
+            herkunft: "abgelegt" | "installiert";
+            /** Stellen */
+            stellen: components["schemas"]["Stelle"][];
+            /** Version */
+            version: string;
+            /** Weicht Ab */
+            weicht_ab: boolean;
         };
         /** Rechenvorschrift */
         Rechenvorschrift: {
@@ -808,6 +1817,8 @@ export interface components {
             freigegeben_von: string | null;
             /** Installiert */
             installiert: boolean;
+            /** Quelltext */
+            quelltext: boolean;
             /** Version */
             version: string;
         };
@@ -821,6 +1832,48 @@ export interface components {
             nicht_nachgerechnet: number;
             /** Versionen */
             versionen: components["schemas"]["Rechenvorschrift"][];
+        };
+        /** RegelFassung */
+        RegelFassung: {
+            ausnahme: components["schemas"]["AusnahmeInhalt"] | null;
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Freigegeben Am */
+            freigegeben_am: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            grundregel: components["schemas"]["GrundregelInhalt"] | null;
+            /** Id */
+            id: number;
+            /** Messprogramm */
+            messprogramm: string;
+            /** Pruefstand */
+            pruefstand: string | null;
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "vorschlag" | "freigegeben" | "abgeloest" | "verworfen";
+            /**
+             * Vorgeschlagen Am
+             * Format: date-time
+             */
+            vorgeschlagen_am: string;
+            /** Vorgeschlagen Von */
+            vorgeschlagen_von: string;
+        };
+        /** RegelFreigabe */
+        RegelFreigabe: {
+            /** Bemerkung */
+            bemerkung?: string | null;
+        };
+        /** RegelFreigegeben */
+        RegelFreigegeben: {
+            /** Angestossen */
+            angestossen: number;
+            regel: components["schemas"]["RegelFassung"];
         };
         /** RegelgueteAus */
         RegelgueteAus: {
@@ -845,10 +1898,18 @@ export interface components {
             klassierungen: components["schemas"]["Klassierung"][];
             /** Messprogramme */
             messprogramme: components["schemas"]["Messprogramm"][];
+            /** Ohne Zuordnung */
+            ohne_zuordnung: components["schemas"]["OhneZuordnung"][];
             /** Signale */
             signale: components["schemas"]["SignalAus"][];
+            /** Stammdaten */
+            stammdaten: string[];
             /** Umrechnungen */
             umrechnungen: components["schemas"]["Umrechnung"][];
+            /** Vorschlaege */
+            vorschlaege: components["schemas"]["RegelFassung"][];
+            /** Zuordenbar */
+            zuordenbar: string[];
         };
         /** SignalAus */
         SignalAus: {
@@ -862,6 +1923,20 @@ export interface components {
             rolle: string | null;
             /** Signal */
             signal: string;
+        };
+        /**
+         * Stammdaten
+         * @description Was sich an einem Versuch berichtigen lässt. Nur genannte Felder ändern sich.
+         */
+        Stammdaten: {
+            /** Auftrag */
+            auftrag?: string | null;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant?: number | null;
+            /** Projekt */
+            projekt?: string | null;
+            /** Pruefling */
+            pruefling?: string | null;
         };
         /** Stand */
         Stand: {
@@ -886,15 +1961,83 @@ export interface components {
             mit_loeschvermerk: number;
             /** Nicht Nachgerechnet */
             nicht_nachgerechnet: number;
+            /** Profillaeufe */
+            profillaeufe: components["schemas"]["Profillauf"][];
             /** Rueckstau */
             rueckstau: number;
             /** Version Freigegeben */
             version_freigegeben: boolean;
+            weg: components["schemas"]["StandWeg"];
             /**
              * Zeit
              * Format: date-time
              */
             zeit: string;
+        };
+        /**
+         * StandWeg
+         * @description Wie viele Messdateien an jeder Station des Wegs angekommen sind. Ohne Löschvermerk,
+         *     soweit nicht anders gesagt; je Datei zählt die gültige Fassung.
+         */
+        StandWeg: {
+            /** Abgeholt */
+            abgeholt: number;
+            /** Erkannt */
+            erkannt: number;
+            /** Freigegeben Seit */
+            freigegeben_seit: string | null;
+            /** Gerechnet */
+            gerechnet: number;
+            /** Im Speicher */
+            im_speicher: number;
+            /** In Untersuchung */
+            in_untersuchung: number;
+            /** Lokal Geloescht */
+            lokal_geloescht: number;
+            /** Mehrere Fassungen */
+            mehrere_fassungen: number;
+            /** Messprogramme */
+            messprogramme: number;
+            /** Quittiert */
+            quittiert: number;
+            /** Sichtbar */
+            sichtbar: number;
+        };
+        /**
+         * Stelle
+         * @description Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1.
+         */
+        Stelle: {
+            /** Bezeichnung */
+            bezeichnung: string;
+            /** Bis */
+            bis: number;
+            /** Datei */
+            datei: string;
+            /** Kennwert */
+            kennwert: string;
+            /** Name */
+            name: string;
+            /** Von */
+            von: number;
+        };
+        /**
+         * Ueberschreitung
+         * @description Ein Lastzyklus, dessen Regelgüte eine Grenze verletzt.
+         */
+        Ueberschreitung: {
+            /** Abweichung Anteil */
+            abweichung_anteil: number | null;
+            /** Datei Id */
+            datei_id: number;
+            /** Lastzyklus */
+            lastzyklus: number | null;
+            /** R2 */
+            r2: number | null;
+            /** Regelkreis */
+            regelkreis: string;
+            /** Text */
+            text: string;
         };
         /**
          * Ueberwachung
@@ -940,6 +2083,37 @@ export interface components {
             /** Versatz */
             versatz: number;
         };
+        /**
+         * UntersuchungAus
+         * @description Ein Lauf der Untersuchung. Ohne Ende läuft er noch.
+         */
+        UntersuchungAus: {
+            /** Beendet Am */
+            beendet_am: string | null;
+            /**
+             * Begonnen Am
+             * Format: date-time
+             */
+            begonnen_am: string;
+            /** Ergebnis */
+            ergebnis: string | null;
+            /** Erkannt Am */
+            erkannt_am: string | null;
+            /** Fassung */
+            fassung: number;
+            /** Geladen Am */
+            geladen_am: string | null;
+            /** Gerechnet Am */
+            gerechnet_am: string | null;
+            /** Grund */
+            grund: string | null;
+            /** Schritt */
+            schritt: string | null;
+            /** Vereinheitlicht Am */
+            vereinheitlicht_am: string | null;
+            /** Version */
+            version: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -952,6 +2126,59 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VergleichAbgelegt */
+        VergleichAbgelegt: {
+            /** Id */
+            id: number;
+            /** Neu */
+            neu: boolean;
+        };
+        /**
+         * VergleichAus
+         * @description Ein abgelegter Vergleich mit seiner jüngsten Fassung.
+         */
+        VergleichAus: {
+            /** Aktuell */
+            aktuell: boolean;
+            /**
+             * Angelegt Am
+             * Format: date-time
+             */
+            angelegt_am: string;
+            /** Angelegt Von */
+            angelegt_von: string;
+            /** Fassung */
+            fassung: number;
+            /** Id */
+            id: number;
+            /** Kennung */
+            kennung: string;
+            /** Laeufe */
+            laeufe: components["schemas"]["VergleichslaufAus"][];
+            /**
+             * Stand
+             * @enum {string}
+             */
+            stand: "entwurf" | "freigegeben" | "ueberholt";
+        };
+        /** VergleichEin */
+        VergleichEin: {
+            /** Versuch Ids */
+            versuch_ids: number[];
+        };
+        /** VergleichslaufAus */
+        VergleichslaufAus: {
+            /** Freigegeben */
+            freigegeben: boolean;
+            /** Name */
+            name: string;
+            /** Pruefbericht */
+            pruefbericht: string;
+            /** Pruefstand */
+            pruefstand: string;
+            /** Versuch Id */
+            versuch_id: number;
         };
         /** Verlauf */
         Verlauf: {
@@ -984,6 +2211,8 @@ export interface components {
             auftrag: string | null;
             /** Id */
             id: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
             /** Name */
             name: string;
             /** Projekt */
@@ -1003,6 +2232,8 @@ export interface components {
             geprueft: number;
             /** Id */
             id: number;
+            /** Lastzyklen Geplant */
+            lastzyklen_geplant: number | null;
             /** Letzter Start */
             letzter_start: string | null;
             /** Messprogramm */
@@ -1017,6 +2248,122 @@ export interface components {
             pruefstand: string;
             /** Quarantaene */
             quarantaene: number;
+            /** Vergleichbar */
+            vergleichbar: boolean;
+        };
+        /** Vorschau */
+        Vorschau: {
+            /** Dateien */
+            dateien: components["schemas"]["Gelesen"][];
+            /** Ohne Aufbau */
+            ohne_aufbau: number;
+            regel: components["schemas"]["RegelFassung"];
+        };
+        /**
+         * VorschlagEin
+         * @description Ohne Prüfstand eine Grundregel, mit Prüfstand eine Ausnahme.
+         */
+        VorschlagEin: {
+            ausnahme?: components["schemas"]["AusnahmeInhalt"] | null;
+            /** Bemerkung */
+            bemerkung?: string | null;
+            grundregel?: components["schemas"]["GrundregelInhalt"] | null;
+            /** Messprogramm */
+            messprogramm: string;
+            /** Pruefstand */
+            pruefstand?: string | null;
+        };
+        /**
+         * Wartend
+         * @description Eine fertige Datei, die der Übergabedienst nicht hochladen konnte.
+         */
+        Wartend: {
+            /** Datei */
+            datei: string;
+            /** Fehler */
+            fehler: string;
+            /**
+             * Fertig Seit
+             * Format: date-time
+             */
+            fertig_seit: string;
+            /** Groesse Byte */
+            groesse_byte: number;
+        };
+        /**
+         * Weg
+         * @description Woraus die Oberfläche den Weg der gültigen Fassung zeichnet. Leer, was noch nicht war.
+         */
+        Weg: {
+            /** Abgeholt Am */
+            abgeholt_am: string | null;
+            /** Aufbewahrung Tage */
+            aufbewahrung_tage: number | null;
+            /** Fertig Am */
+            fertig_am: string | null;
+            /** Freigegeben Mit */
+            freigegeben_mit: string | null;
+            /** Freigegeben Von */
+            freigegeben_von: string | null;
+            /** Gerechnet Am */
+            gerechnet_am: string | null;
+            /** Gerechnet Mit */
+            gerechnet_mit: string | null;
+            /** Letzter Kontakt */
+            letzter_kontakt: string | null;
+            /** Lokal Geloescht Am */
+            lokal_geloescht_am: string | null;
+            /** Lokal Geloescht Grund */
+            lokal_geloescht_grund: string | null;
+            /** Quittiert Am */
+            quittiert_am: string | null;
+            /** Sichtbar Seit */
+            sichtbar_seit: string | null;
+            untersuchung: components["schemas"]["UntersuchungAus"] | null;
+        };
+        /**
+         * WeitergabeAus
+         * @description Eine Fassung ging an einen Kunden, oder er braucht sie nicht (dann sagt bemerkung warum).
+         */
+        WeitergabeAus: {
+            /**
+             * Am
+             * Format: date
+             */
+            am: string;
+            /**
+             * Art
+             * @enum {string}
+             */
+            art: "weitergegeben" | "nicht_noetig";
+            /** Bemerkung */
+            bemerkung: string | null;
+            /** Empfaenger */
+            empfaenger: string;
+            /**
+             * Erfasst Am
+             * Format: date-time
+             */
+            erfasst_am: string;
+            /** Erfasst Von */
+            erfasst_von: string;
+            /** Id */
+            id: number;
+        };
+        /** WeitergabeEin */
+        WeitergabeEin: {
+            /** Am */
+            am?: string | null;
+            /**
+             * Art
+             * @default weitergegeben
+             * @enum {string}
+             */
+            art: "weitergegeben" | "nicht_noetig";
+            /** Bemerkung */
+            bemerkung?: string | null;
+            /** Empfaenger */
+            empfaenger: string;
         };
         /** Zelle */
         Zelle: {
@@ -1029,6 +2376,8 @@ export interface components {
         };
         /** Zuordnung */
         Zuordnung: {
+            /** Feste Einheit */
+            feste_einheit?: string | null;
             /** Kanal */
             kanal: string;
             /** Pflicht */
@@ -1103,11 +2452,51 @@ export interface operations {
             };
         };
     };
+    aenderungen_live_api_aenderungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+        };
+    };
+    wie_anmelden_api_anmeldung_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Anmeldung"];
+                };
+            };
+        };
+    };
     dateien_api_dateien_get: {
         parameters: {
             query?: {
-                status?: string | null;
-                pruefstand?: string | null;
+                status?: string[] | null;
+                pruefstand?: string[] | null;
                 versuch_id?: number | null;
                 suche?: string | null;
                 seite?: number;
@@ -1336,6 +2725,37 @@ export interface operations {
             };
         };
     };
+    zurueckholen_api_dateien__datei_id__zurueckholen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                datei_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dateidetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ich_api_ich_get: {
         parameters: {
             query?: never;
@@ -1352,6 +2772,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ich"];
+                };
+            };
+        };
+    };
+    eigene_handlungen_api_ich_handlungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handlung"][];
+                };
+            };
+        };
+    };
+    kunden_api_kunden_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };
@@ -1389,6 +2849,127 @@ export interface operations {
             };
         };
     };
+    profillaeufe_api_profillaeufe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profillaeufe"];
+                };
+            };
+        };
+    };
+    pruefbericht_freigeben_api_pruefberichte__bericht_id__freigabe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PruefberichtFreigabe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefbericht_pdf_api_pruefberichte__bericht_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    weitergabe_festhalten_api_pruefberichte__bericht_id__weitergaben_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bericht_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeitergabeEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pruefstaende_api_pruefstaende_get: {
         parameters: {
             query?: never;
@@ -1405,6 +2986,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PruefstandAus"][];
+                };
+            };
+        };
+    };
+    quarantaene_anstoss_api_quarantaene_anstoss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Angestossen"];
                 };
             };
         };
@@ -1464,6 +3065,37 @@ export interface operations {
             };
         };
     };
+    quelltext_api_rechenvorschriften__version__quelltext_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quelltext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     regeln_api_regeln_get: {
         parameters: {
             query?: never;
@@ -1480,6 +3112,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Regeln"];
+                };
+            };
+        };
+    };
+    regel_fassungen_api_regeln_fassungen_get: {
+        parameters: {
+            query: {
+                messprogramm: string;
+                pruefstand?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_vorschlagen_api_regeln_vorschlaege_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VorschlagEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_freigeben_api_regeln_vorschlaege__regel_id__freigabe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegelFreigabe"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFreigegeben"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_verwerfen_api_regeln_vorschlaege__regel_id__verwerfen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegelFassung"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regel_vorschau_api_regeln_vorschlaege__regel_id__vorschau_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regel_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vorschau"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1524,6 +3318,183 @@ export interface operations {
             };
         };
     };
+    vergleich_pdf_api_vergleich_pdf_get: {
+        parameters: {
+            query: {
+                versuch_id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleiche_api_vergleiche_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAus"][];
+                };
+            };
+        };
+    };
+    vergleich_ablegen_api_vergleiche_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VergleichEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAbgelegt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleich_api_vergleiche__vergleich_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VergleichAus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleichsberichte_api_vergleiche__vergleich_id__pruefberichte_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vergleichsbericht_erstellen_api_vergleiche__vergleich_id__pruefberichte_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vergleich_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     versuche_api_versuche_get: {
         parameters: {
             query?: never;
@@ -1540,6 +3511,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersuchZeile"][];
+                };
+            };
+        };
+    };
+    versuch_pflegen_api_versuche__versuch_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stammdaten"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersuchZeile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    versuch_aenderungen_api_versuche__versuch_id__aenderungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grenze_setzen_api_versuche__versuch_id__grenzen__regelkreis__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+                regelkreis: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrenzeEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grenze_zuruecksetzen_api_versuche__versuch_id__grenzen__regelkreis__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+                regelkreis: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AenderungAus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1564,6 +3669,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KollektivAus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefberichte_api_versuche__versuch_id__pruefberichte_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pruefbericht_erstellen_api_versuche__versuch_id__pruefberichte_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                versuch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pruefberichte"];
                 };
             };
             /** @description Validation Error */
