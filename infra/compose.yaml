@@ -31,7 +31,7 @@ services:
 
   # Objektspeicher mit S3-Schnittstelle. Was er können muss, prüft infra/speicherpruefung.
   speicher:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     command: ["/data"]
     environment:
       RUSTFS_ACCESS_KEY: pruefdaten
