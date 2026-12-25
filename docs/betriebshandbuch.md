@@ -166,18 +166,23 @@ nicht.
 
 ## 9. Eine neue Rechenvorschrift ausrollen
 
-1. In `fachlogik/` ändern, Version erhöhen, Prüfdateien neu bestätigen
+1. In `fachlogik/` ändern, Version und Nummer des Moduls erhöhen, Prüfdateien neu bestätigen
    (`pruefdateien … --bestaetigen "Wer"`). Ohne neue Bestätigung schlägt die Pipeline fehl,
    auch wenn sich nur der Code ändert und kein Ergebnis. Kommentare zählen nicht.
 2. Ausrollen. Ab jetzt rechnet die Plattform neue Dateien mit der neuen Version. **Das
    Labor sieht diese Werte noch nicht.**
-3. Prüfen: An einer Datei unter «Vergleichen mit» die neue Version neben die alte stellen.
+3. Prüfen: `plattform neuberechnen` rechnet die betroffenen Dateien schon vor der Freigabe,
+   sichtbar werden die Werte erst mit ihr. An einer davon unter «Vergleichen mit» die neue
+   Version neben die alte stellen.
+   Was eine Änderung auslösen würde, zeigt schon vorher «Eine Änderung durchspielen» auf der
+   Seite «Rechenvorschriften».
    Wie die neue rechnet, steht unter «Rechenvorschriften», «Quelltext ansehen».
 4. Freigeben (Rolle Fachverantwortung), Seite «Rechenvorschriften».
-5. Die Steuerung rechnet die älteren Dateien nach. Bis eine Datei nachgerechnet ist, zeigt
-   sie die Werte der vorigen Version. Die Seite nennt, wie viele noch ausstehen.
-6. Prüfberichte: Ist ein fertiger Dauerlauf ganz nachgerechnet, erstellt die Steuerung eine
-   neue Fassung als Entwurf, auch wenn alle Werte gleich geblieben sind. Die
+5. Die Steuerung rechnet die betroffenen älteren Dateien nach. Welche Rechnungen sich ändern
+   und wie viele Dateien das betrifft, zeigt die Seite schon vor der Freigabe. Bis eine Datei
+   nachgerechnet ist, zeigt sie die Werte der vorigen Version.
+6. Prüfberichte: Ist ein betroffener, fertiger Dauerlauf ganz nachgerechnet, erstellt die
+   Steuerung eine neue Fassung als Entwurf, auch wenn alle Werte gleich geblieben sind. Die
    Fachverantwortung gibt jede wieder frei. Die Seite «Änderungen» darin sagt, ob sich
    seit der letzten freigegebenen Fassung Werte geändert haben. Die bisherige bleibt unverändert erhalten.
 
@@ -226,7 +231,7 @@ Fachliche Meldungen (Quarantäne, liegen gebliebene Messungen) gehören nicht in
 ## 12. Ein Prüfbericht fehlt oder lässt sich nicht freigeben
 
 **Es entsteht keiner.** Von selbst nur, wenn die geplante Zahl der Lastzyklen bekannt ist, alle
-freigegebene Kennwerte derselben Version haben und keine Datei mehr wartet. Die Karte
+freigegebene Kennwerte haben und keine Datei mehr wartet, auch nicht auf das Nachrechnen. Die Karte
 «Prüfbericht» am Versuch nennt, welche Lastzyklen fehlen. Kommen sie nicht mehr, dort
 «Prüfbericht erstellen» (Rolle Prüfen): Der Bericht nennt die Lücken.
 

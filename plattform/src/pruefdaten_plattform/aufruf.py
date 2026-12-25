@@ -17,7 +17,8 @@ from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import ROHDATEN, einstellung
 from pruefdaten_plattform.eingang import anwendung
 from pruefdaten_plattform.freigabe import gib_frei, versionen
-from pruefdaten_plattform.verarbeiten import Lauf, offene, veraltete, verarbeite_alle
+from pruefdaten_plattform.nachrechnen import veraltete
+from pruefdaten_plattform.verarbeiten import Lauf, offene, verarbeite_alle
 from pruefdaten_plattform.verbuchen import abgleich, stand, verbuche
 
 

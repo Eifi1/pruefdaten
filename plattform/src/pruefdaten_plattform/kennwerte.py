@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,7 @@ from pruefdaten_datenbank.modelle import (
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_fachlogik.auswertung import Ergebnis
 from pruefdaten_fachlogik.herkunft import fingerabdruck, quelltext, stellen
+from pruefdaten_fachlogik.rechnungen import rechnungen
 from pruefdaten_fachlogik.verzeichnis import (
     KANAELE,
     KENNWERTARTEN,
@@ -91,6 +92,12 @@ def _schreibe_ueber(
 def trage_version_ein(sitzung: Session, version: str) -> None:
     """Eine neue Version ist bekannt, aber nicht freigegeben."""
     sitzung.execute(insert(Rechenvorschrift).values(version=version).on_conflict_do_nothing())
+    if version == VERSION:
+        sitzung.execute(
+            update(Rechenvorschrift)
+            .where(Rechenvorschrift.version == version, Rechenvorschrift.rechnungen.is_(None))
+            .values(rechnungen=[asdict(r) for r in rechnungen()])
+        )
 
 
 class AndererQuelltext(RuntimeError):

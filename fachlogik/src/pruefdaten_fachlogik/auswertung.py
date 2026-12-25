@@ -7,14 +7,13 @@ anderen Signalen abgeleitet.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-import numpy as np
-
 from pruefdaten_fachlogik import Feld
 from pruefdaten_fachlogik.grundkennwerte import Grundkennwerte, grundkennwerte
 from pruefdaten_fachlogik.leistung import arbeit, leistung
 from pruefdaten_fachlogik.rainflow import Kollektiv, kollektiv, schwingspiele
 from pruefdaten_fachlogik.regelguete import Regelguete, regelguete
 from pruefdaten_fachlogik.spektrum import hauptfrequenz
+from pruefdaten_fachlogik.steifigkeit import steifigkeit
 from pruefdaten_fachlogik.verzeichnis import (
     KANAELE,
     KLASSIERUNG_NACH_MESSGROESSE,
@@ -39,13 +38,6 @@ class Ergebnis:
     regelguete: dict[str, Regelguete]  # je Regelkreis
     kollektiv: dict[str, Kollektiv]  # je Signal
     datei: Dateikennwerte
-
-
-def steifigkeit(kraft_n: Feld, weg_mm: Feld) -> float | None:
-    """Steigung der Ausgleichsgeraden von Kraft über Weg in N/mm."""
-    if float(np.ptp(weg_mm)) == 0.0:
-        return None
-    return float(np.polyfit(np.asarray(weg_mm, np.float64), np.asarray(kraft_n, np.float64), 1)[0])
 
 
 def auswerten(signale: Mapping[str, Feld], abtastrate_hz: float) -> Ergebnis:

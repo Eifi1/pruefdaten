@@ -291,6 +291,76 @@
     "title": "AusstehendAus",
     "type": "object"
    },
+   "Auswirkung": {
+    "description": "Was nachzurechnen wäre, wenn sich diese Rechnung änderte.",
+    "properties": {
+     "beispiel": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Beispiel"
+     },
+     "bezeichnung": {
+      "title": "Bezeichnung",
+      "type": "string"
+     },
+     "braucht": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Braucht",
+      "type": "array"
+     },
+     "dateien": {
+      "title": "Dateien",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "versuche": {
+      "items": {
+       "$ref": "#/components/schemas/BetroffenerVersuch"
+      },
+      "title": "Versuche",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "bezeichnung",
+     "braucht",
+     "dateien",
+     "beispiel",
+     "versuche"
+    ],
+    "title": "Auswirkung",
+    "type": "object"
+   },
+   "BetroffenerVersuch": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "BetroffenerVersuch",
+    "type": "object"
+   },
    "Dateidetail": {
     "properties": {
      "eingegangen_am": {
@@ -1014,6 +1084,29 @@
      }
     },
     "title": "Freigabe",
+    "type": "object"
+   },
+   "GeaenderteRechnung": {
+    "properties": {
+     "art": {
+      "enum": [
+       "neu",
+       "geaendert",
+       "entfallen"
+      ],
+      "title": "Art",
+      "type": "string"
+     },
+     "bezeichnung": {
+      "title": "Bezeichnung",
+      "type": "string"
+     }
+    },
+    "required": [
+     "bezeichnung",
+     "art"
+    ],
+    "title": "GeaenderteRechnung",
     "type": "object"
    },
    "Gelesen": {
@@ -2698,6 +2791,20 @@
    },
    "Rechenvorschrift": {
     "properties": {
+     "aenderungen": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GeaenderteRechnung"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aenderungen"
+     },
      "bemerkung": {
       "anyOf": [
        {
@@ -2747,6 +2854,17 @@
      "version": {
       "title": "Version",
       "type": "string"
+     },
+     "vorige": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vorige"
      }
     },
     "required": [
@@ -2756,13 +2874,33 @@
      "freigegeben_von",
      "bemerkung",
      "dateien",
-     "quelltext"
+     "quelltext",
+     "vorige",
+     "aenderungen"
     ],
     "title": "Rechenvorschrift",
     "type": "object"
    },
    "Rechenvorschriften": {
     "properties": {
+     "aenderungen": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GeaenderteRechnung"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Aenderungen"
+     },
+     "betroffen": {
+      "title": "Betroffen",
+      "type": "integer"
+     },
      "geprueft": {
       "title": "Geprueft",
       "type": "integer"
@@ -2786,7 +2924,9 @@
     "required": [
      "installiert",
      "geprueft",
+     "betroffen",
      "nicht_nachgerechnet",
+     "aenderungen",
      "versionen"
     ],
     "title": "Rechenvorschriften",
@@ -5728,9 +5868,40 @@
     ]
    }
   },
+  "/api/rechenvorschriften/auswirkungen": {
+   "get": {
+    "description": "Zum Durchspielen: was je Rechnung nachzurechnen wäre, wenn sie sich änderte.",
+    "operationId": "auswirkungen_api_rechenvorschriften_auswirkungen_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Auswirkung"
+         },
+         "title": "Response Auswirkungen Api Rechenvorschriften Auswirkungen Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Auswirkungen",
+    "tags": [
+     "Rechenvorschriften"
+    ]
+   }
+  },
   "/api/rechenvorschriften/{version}/freigabe": {
    "post": {
-    "description": "Gibt eine Version frei. Rolle: fachverantwortung.\n\nFreigeben lässt sich nur eine Version, mit der schon gerechnet wurde.",
+    "description": "Gibt eine Version frei. Rolle: fachverantwortung.\n\nFreigeben lässt sich die installierte Version und jede, mit der schon gerechnet wurde.",
     "operationId": "freigabe_api_rechenvorschriften__version__freigabe_post",
     "parameters": [
      {

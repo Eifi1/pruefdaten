@@ -11,7 +11,8 @@ import pytest
 
 from pruefdaten_fachlogik import VERSION, pruefdateien
 from pruefdaten_fachlogik.herkunft import quelltext
-from pruefdaten_fachlogik.pruefdateien import ERWARTET, bestaetige, main, pruefe
+from pruefdaten_fachlogik.pruefdateien import ERWARTET, NichtBestaetigt, bestaetige, main, pruefe
+from pruefdaten_fachlogik.rechnungen import MODULE
 
 ORDNER = Path(__file__).parent / "pruefdateien"
 
@@ -77,11 +78,38 @@ def test_ein_geaenderter_quelltext_braucht_eine_neue_version(
     geaendert = {**quelltext(), "spektrum.py": quelltext()["spektrum.py"] + "\nGRENZE = 1\n"}
     monkeypatch.setattr(pruefdateien, "quelltext", lambda: geaendert)
 
-    (meldung,) = pruefe(ordner)
+    assert pruefe(ordner) == [
+        f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht",
+        "spektrum.py hat sich geändert, seine Nummer in rechnungen.py nicht",
+    ]
+    with pytest.raises(NichtBestaetigt, match=r"spektrum\.py"):
+        bestaetige(ordner, "Test")
 
-    assert (
-        meldung == f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
-    )
+    monkeypatch.setitem(MODULE, "spektrum.py", MODULE["spektrum.py"] + 1)
+    bestaetige(ordner, "Test")
+    assert pruefe(ordner) == []
+
+
+def test_andere_werte_bei_gleicher_kennung_lassen_sich_nicht_bestaetigen(tmp_path: Path) -> None:
+    """Etwa wenn die Auswertung ein anderes Signal übergibt: Kein Modul hat sich geändert."""
+    ordner = kopie(tmp_path)
+    erwartet = json.loads((ordner / ERWARTET).read_text(encoding="utf-8"))
+    datei = erwartet["dateien"]["alle_regelkreise"]
+    datei["regelguete"]["druck"]["rmse"] += 0.1
+    datei["datei"]["steifigkeit_n_je_mm"] = 1.0  # sie misst keine Kraft
+    (ordner / ERWARTET).write_text(json.dumps(erwartet), encoding="utf-8")
+
+    with pytest.raises(NichtBestaetigt) as fehler:
+        bestaetige(ordner, "Test")
+    assert "die Kennung von regelguete/druck ist gleich" in str(fehler.value)
+    assert "die Kennung von steifigkeit ist gleich" in str(fehler.value)
+
+    # Mit neuen Kennungen ist die Änderung gewollt
+    for name in ("regelguete/druck", "steifigkeit"):
+        erwartet["rechnungen"][name] = "vorher"
+    (ordner / ERWARTET).write_text(json.dumps(erwartet), encoding="utf-8")
+    bestaetige(ordner, "Test")
+    assert pruefe(ordner) == []
 
 
 def test_kommentare_brauchen_keine_neue_version(

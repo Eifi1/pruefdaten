@@ -28,9 +28,7 @@ from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
     Datei,
-    DimMessdatei,
     Ereignis,
-    FaktKennwertDatei,
     Fassung,
     Pruefstand,
     Versuch,
@@ -391,28 +389,6 @@ def offene(sitzungen: Sitzungen, *, auch_quarantaene: bool = False) -> list[int]
                 select(Datei.id)
                 .where(Datei.status.in_(status), ~Datei.deleted)
                 .order_by(Datei.eingegangen_am, Datei.id)
-            )
-        )
-
-
-def veraltete(sitzungen: Sitzungen, version: str = VERSION) -> list[int]:
-    """Geprüfte Dateien, deren gültige Fassung noch keine Kennwerte dieser Version hat."""
-    gerechnet = (
-        select(FaktKennwertDatei.messdatei_key)
-        .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
-        .where(
-            DimMessdatei.buch_id == Datei.id,
-            FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung,
-            FaktKennwertDatei.version == version,
-        )
-        .exists()
-    )
-    with sitzungen() as sitzung:
-        return list(
-            sitzung.scalars(
-                select(Datei.id)
-                .where(Datei.status == "geprueft", ~Datei.deleted, ~gerechnet)
-                .order_by(Datei.id)
             )
         )
 

@@ -42,7 +42,7 @@ function oeffne(weg: string, quelle: Schemas["Quelltext"] = QUELLE) {
   schnittstelle({
     "GET /api/rechenvorschriften/1.0.0/quelltext": quelle,
     "GET /api/rechenvorschriften/0.9.0/quelltext": AELTER,
-    "GET /api/rechenvorschriften": { installiert: "1.0.0", geprueft: 3, nicht_nachgerechnet: 0, versionen },
+    "GET /api/rechenvorschriften": { installiert: "1.0.0", geprueft: 3, betroffen: 0, nicht_nachgerechnet: 0, aenderungen: [], versionen },
   });
   stelleAuf(
     <Routes>

@@ -25,7 +25,8 @@ from pruefdaten_datenbank.modelle import Pruefbericht, Vergleich, Vergleichslauf
 from pruefdaten_plattform import schluessel_pruefbericht, schluessel_vergleichsbericht
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.pruefbericht.anhang import als_csv
-from pruefdaten_plattform.pruefbericht.daten import grundlagen, sammle
+from pruefdaten_plattform.pruefbericht.daten import sammle
+from pruefdaten_plattform.pruefbericht.grundlage import grundlagen
 from pruefdaten_plattform.pruefbericht.laufvergleich import (
     VORLAGE as VORLAGE_VERGLEICH,
 )
@@ -524,9 +525,8 @@ def faellige(sitzungen: Sitzungen) -> list[Faellig]:
             )
         }
         offen = []
-        for versuch_id, grundlage in sorted(grundlagen(sitzung).items()):
-            if not grundlage.fertig:
-                continue
+        fertige = {v: g for v, g in grundlagen(sitzung).items() if g.fertig}
+        for versuch_id, grundlage in sorted(fertige.items()):
             bisher = juengste.get(versuch_id)
             summe = grundlage.pruefsumme
             if bisher is None or bisher.grundlage != summe:

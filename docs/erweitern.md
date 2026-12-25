@@ -63,13 +63,14 @@ Dann:
 1. In `fachlogik/` die Rechnung als reine Funktion schreiben, mit Test an einem Signal,
    dessen Ergebnis sich von Hand nachrechnen lässt.
 2. In `fachlogik/…/auswertung.py` aufrufen und, für die schmale Tabelle, in
-   `verzeichnis.py` eintragen.
+   `verzeichnis.py` eintragen. In `rechnungen.py` kommt die Rechnung dazu, mit Kennung und
+   nötigen Signalen, ein neues Modul mit seiner Nummer.
 3. **Version der Fachlogik erhöhen** (`fachlogik/pyproject.toml`) und die Prüfdateien neu
    bestätigen: `uv run pruefdateien fachlogik/tests/pruefdateien --bestaetigen "Wer"`.
 4. Für eine breite Tabelle: Modell und Migration in `datenbank/` ergänzen, in
    `plattform/…/kennwerte.py` schreiben.
-5. Ausrollen, an einer Datei alt und neu vergleichen, freigeben. Die älteren Dateien
-   rechnet die Steuerung nach.
+5. Ausrollen, an einer Datei alt und neu vergleichen, freigeben. Die Steuerung rechnet die
+   älteren Dateien nach, die diese Signale enthalten.
 
 ## Eine Rechnung ändern
 
@@ -81,6 +82,11 @@ Oberfläche zeigt je Version den Code, mit dem sie gerechnet hat. Kommentare, Do
 Formatierung zählen nicht: Der Fingerabdruck entsteht aus dem Syntaxbaum. Die Codeansicht
 zeigt dann den Text vom ersten Rechnen, neue Kommentare erscheinen mit der nächsten Version. Alte Werte bleiben in der
 Datenbank und lassen sich an jeder Datei neben die neuen stellen.
+
+Dazu steigt in `rechnungen.py` die Nummer des geänderten Moduls, bei anderen Klassen die
+Fassung der Klassierung. Daran erkennt die Plattform, welche Dateien nachzurechnen sind.
+Vergisst man es, lassen sich die Prüfdateien nicht bestätigen. Eine Lücke bleibt: Ändert sich
+nur `auswertung.py` und keine Prüfdatei zeigt den Unterschied, fällt es nicht auf.
 
 Eine neue Funktion, auf die die Oberfläche verweisen soll («So wird gerechnet»), kommt in
 `_STELLEN` in `herkunft.py`.

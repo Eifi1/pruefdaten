@@ -96,7 +96,9 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
   darin welcher Kennwert entsteht. Die Oberfläche zeigt ihn je Version, und jeder Kennwert
   einer Datei verweist auf seine Stelle. Je Version gibt es genau einen Code: Die
   Prüfdateien halten seinen Fingerabdruck fest (ohne Kommentare), und die Plattform rechnet
-  nicht, wenn der installierte vom festgehaltenen abweicht.
+  nicht, wenn der installierte vom festgehaltenen abweicht. Dazu hält sie je Rechnung eine
+  Kennung und die nötigen Signale fest. Nach einer Freigabe rechnet sie damit nur die
+  Dateien nach, die eine geänderte Rechnung betrifft.
 - Der **Übergabedienst** lässt sich auf einem Messrechner installieren, ohne den Rest
   mitzubringen. Was er mit der Plattform teilt, ist die Ablage im Speicher. Ein Test
   prüft, dass beide Seiten dieselbe meinen.

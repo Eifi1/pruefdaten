@@ -1,6 +1,50 @@
 {
- "version": "1.1.0",
- "quelltext_sha256": "94759dfe6e7350ce8db6c7b22e0ce4d0f77cb86f05a40cc34d5d9e31c1aabbbb",
+ "version": "1.2.0",
+ "quelltext_sha256": "71c18592a24a47bf81f82c38770f5fac0b1ccd91179b8b2828e15a2e9ac3aa7d",
+ "module": {
+  "grundkennwerte.py": {
+   "nummer": 1,
+   "sha256": "04ef33cc2567321365e8256c8066a5beffada4a0ebf8f774be0395f9ea822874"
+  },
+  "rainflow.py": {
+   "nummer": 1,
+   "sha256": "b2e3715729e536a64da0335c756bff806589f47dd82b8332e9c073228186d9c5"
+  },
+  "regelguete.py": {
+   "nummer": 1,
+   "sha256": "d01f36060c56d460cfc73c0f11a1a44cb3c29ac4d41a3d9a9f428888d33ea485"
+  },
+  "leistung.py": {
+   "nummer": 1,
+   "sha256": "186ab8a5ad762cb23cd2f932ec58f8370c09890a7bdf033eb5032493166cae61"
+  },
+  "spektrum.py": {
+   "nummer": 1,
+   "sha256": "4bfe884b7a375c887d375d5a459157204ca9052237d7f9e368f0b40716fde17a"
+  },
+  "steifigkeit.py": {
+   "nummer": 1,
+   "sha256": "2332d6b538ece153e5f9e76517d0921beda6891f380f4a997ad04efe91b32ffa"
+  }
+ },
+ "rechnungen": {
+  "grundkennwerte": "grundkennwerte 1",
+  "leistung": "leistung 1",
+  "hauptfrequenz": "spektrum 1",
+  "steifigkeit": "steifigkeit 1",
+  "regelguete/kraft": "regelguete 1, N",
+  "regelguete/weg": "regelguete 1, mm",
+  "regelguete/drehmoment": "regelguete 1, Nm",
+  "regelguete/druck": "regelguete 1, bar",
+  "regelguete/temperatur": "regelguete 1, °C",
+  "regelguete/feuchte": "regelguete 1, %",
+  "kollektiv/kraft_soll": "rainflow 1, Klassen 1",
+  "kollektiv/kraft_ist": "rainflow 1, Klassen 1",
+  "kollektiv/drehmoment_soll": "rainflow 1, Klassen 1",
+  "kollektiv/drehmoment_ist": "rainflow 1, Klassen 1",
+  "kollektiv/druck_soll": "rainflow 1, Klassen 1",
+  "kollektiv/druck_ist": "rainflow 1, Klassen 1"
+ },
  "bestaetigt_durch": "Nachrechnen von Hand, siehe fachlogik/tests",
  "dateien": {
   "alle_regelkreise": {

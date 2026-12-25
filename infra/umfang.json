@@ -15,9 +15,6 @@
   "plattform/src/pruefdaten_plattform/pruefbericht/ablage.py": {
     "zeilen": 534
   },
-  "plattform/src/pruefdaten_plattform/pruefbericht/daten.py": {
-    "zeilen": 497
-  },
   "plattform/src/pruefdaten_plattform/pruefbericht/laufvergleich.py": {
     "zeilen": 729,
     "funktionen": 39
@@ -26,10 +23,10 @@
     "funktionen": 27
   },
   "plattform/src/pruefdaten_plattform/verarbeiten.py": {
-    "zeilen": 439
+    "zeilen": 415
   },
   "schnittstelle/src/pruefdaten_schnittstelle/modelle.py": {
-    "zeilen": 827
+    "zeilen": 781
   },
   "umgebungstests/test_schnittstelle.py": {
     "zeilen": 678

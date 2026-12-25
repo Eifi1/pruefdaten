@@ -15,6 +15,7 @@ from pruefdaten_datenbank.modelle import (
     DimMessdatei,
     DimPruefstand,
     DimVersuch,
+    FaktKennwertDatei,
     FaktKennwertKanal,
     FaktKennwertZusatz,
     FaktKollektiv,
@@ -84,6 +85,13 @@ class Stand:
                 wert=wert,
             )
         )
+        self.sitzung.flush()
+
+    def gerechnet(self, fassung: int, version: str) -> None:
+        """Der Satz je Messdatei. Mit ihm gilt die Datei als mit dieser Version gerechnet."""
+        schluessel = self.schluessel(fassung, version)
+        del schluessel["kanal_key"]
+        self.sitzung.add(FaktKennwertDatei(**schluessel, dauer_s=20.0, abtastrate_hz=1000.0))
         self.sitzung.flush()
 
     def sicht(self) -> dict[str, tuple[float, str, int, str]]:
@@ -184,9 +192,13 @@ def test_kollektiv_zeigt_von_und_nach_mit_schwingbreite_mittelwert_und_richtung(
         sitzung.flush()
         zeilen = [
             ("1.0.0", unten, oben, 39),
+            ("1.0.0", unten, unten, 3),  # diese Zelle hat die neue Version nicht mehr
             ("1.1.0", unten, oben, 25),
             ("1.1.0", oben, unten, 15),
+            ("2.0.0", oben, oben, 7),  # nicht freigegeben
         ]
+        for version in ("1.0.0", "1.1.0", "2.0.0"):
+            stand.gerechnet(1, version)
         for version, von, nach, anzahl in zeilen:
             sitzung.add(
                 FaktKollektiv(

@@ -8,7 +8,6 @@ import pytest
 from pruefdaten_plattform.pruefbericht.anhang import Tabelle
 from pruefdaten_plattform.pruefbericht.daten import (
     Berichtsdaten,
-    Grenzpaar,
     Kollektiv,
     Punkt,
     Regelguete,
@@ -18,6 +17,7 @@ from pruefdaten_plattform.pruefbericht.daten import (
     Vorschrift,
     summenlinie,
 )
+from pruefdaten_plattform.pruefbericht.grundlage import Grenzpaar
 from pruefdaten_plattform.pruefbericht.laufvergleich import (
     Lauf,
     Zeile,

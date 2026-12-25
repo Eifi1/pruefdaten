@@ -13,7 +13,8 @@ from pruefdaten_plattform.pruefbericht.ablage import (
     lage_des_vergleichs,
     reihe_von,
 )
-from pruefdaten_plattform.pruefbericht.daten import bereiche, grundlagen
+from pruefdaten_plattform.pruefbericht.daten import bereiche
+from pruefdaten_plattform.pruefbericht.grundlage import grundlagen
 from pruefdaten_plattform.pruefbericht.laufvergleich import VORLAGE as VORLAGE_VERGLEICH
 from pruefdaten_plattform.pruefbericht.laufvergleich import kennung as kennung_des_vergleichs
 from pruefdaten_plattform.pruefbericht.laufvergleich import stand_des_pruefberichts

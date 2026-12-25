@@ -4,11 +4,12 @@ import numpy as np
 import pytest
 
 from feder import KREISE, Feder, alle_regelkreise
-from pruefdaten_fachlogik.auswertung import auswerten, steifigkeit
+from pruefdaten_fachlogik.auswertung import auswerten
 from pruefdaten_fachlogik.grundkennwerte import grundkennwerte
 from pruefdaten_fachlogik.leistung import arbeit, leistung
 from pruefdaten_fachlogik.regelguete import regelguete
 from pruefdaten_fachlogik.spektrum import hauptfrequenz
+from pruefdaten_fachlogik.steifigkeit import steifigkeit
 
 FEDER = Feder()
 S = FEDER.signale()

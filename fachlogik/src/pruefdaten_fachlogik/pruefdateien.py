@@ -24,6 +24,7 @@ import numpy as np
 from pruefdaten_fachlogik import VERSION, Feld
 from pruefdaten_fachlogik.auswertung import Ergebnis, auswerten
 from pruefdaten_fachlogik.herkunft import fingerabdruck, quelltext
+from pruefdaten_fachlogik.rechnungen import MODULE, rechnungen
 
 ERWARTET = "erwartet.json"
 GENAUIGKEIT = 1e-9
@@ -84,17 +85,81 @@ def pruefe(ordner: Path) -> list[str]:
         meldungen.append(
             f"Der Code der Rechenvorschrift hat sich geändert, die Version {VERSION} nicht"
         )
+    meldungen += _module_ohne_neue_nummer(erwartet)
     # Über JSON, damit beide Seiten dieselben Typen haben
     berechnet = json.loads(json.dumps(berechne(ordner)))
     return meldungen + _abweichungen(erwartet["dateien"], berechnet, "")
 
 
+def _module() -> dict[str, dict[str, int | str]]:
+    dateien = quelltext()
+    return {
+        name: {"nummer": nummer, "sha256": fingerabdruck({name: dateien[name]})}
+        for name, nummer in MODULE.items()
+    }
+
+
+def _module_ohne_neue_nummer(erwartet: dict[str, Any]) -> list[str]:
+    vorher = erwartet.get("module", {})
+    return [
+        f"{name} hat sich geändert, seine Nummer in rechnungen.py nicht"
+        for name, jetzt in _module().items()
+        if name in vorher
+        and vorher[name]["sha256"] != jetzt["sha256"]
+        and vorher[name]["nummer"] == jetzt["nummer"]
+    ]
+
+
+def _rechnung_zu(teil: str, name: str) -> str:
+    """Welche Rechnung einen Eintrag der Tabelle bestimmt."""
+    if teil in {"regelguete", "kollektiv"}:
+        return f"{teil}/{name}"
+    if name in {"leistung", "arbeit_j"}:
+        return "leistung"
+    if name == "anzahl_schwingspiele":
+        return "kollektiv/kraft_ist"
+    if name == "steifigkeit_n_je_mm":
+        return "steifigkeit"
+    return "hauptfrequenz" if teil == "zusatz" else "grundkennwerte"
+
+
+def _werte_ohne_neue_kennung(erwartet: dict[str, Any], berechnet: dict[str, Any]) -> list[str]:
+    """Andere Werte bei gleicher Kennung: Die Plattform rechnete ältere Dateien nicht nach."""
+    vorher = erwartet.get("rechnungen", {})
+    gleich = {r.name for r in rechnungen() if vorher.get(r.name) == r.kennung}
+    meldungen = []
+    for datei in sorted(erwartet["dateien"].keys() & berechnet.keys()):
+        alt, neu = erwartet["dateien"][datei], berechnet[datei]
+        for teil in alt.keys() & neu.keys():
+            for name in sorted(alt[teil].keys() | neu[teil].keys()):
+                wo = f"/{datei}/{teil}/{name}"
+                rechnung = _rechnung_zu(teil, name)
+                if rechnung in gleich and _abweichungen(
+                    alt[teil].get(name), neu[teil].get(name), wo
+                ):
+                    meldungen.append(f"{wo}: anderer Wert, die Kennung von {rechnung} ist gleich")
+    return meldungen
+
+
+class NichtBestaetigt(ValueError):
+    """Etwas rechnet anders, ohne dass es in rechnungen.py steht."""
+
+
 def bestaetige(ordner: Path, durch: str) -> None:
+    berechnet = json.loads(json.dumps(berechne(ordner)))
+    if (ordner / ERWARTET).exists():
+        erwartet = json.loads((ordner / ERWARTET).read_text(encoding="utf-8"))
+        meldungen = _module_ohne_neue_nummer(erwartet)
+        meldungen += _werte_ohne_neue_kennung(erwartet, berechnet)
+        if meldungen:
+            raise NichtBestaetigt("\n".join(meldungen))
     inhalt = {
         "version": VERSION,
         "quelltext_sha256": fingerabdruck(quelltext()),
+        "module": _module(),
+        "rechnungen": {r.name: r.kennung for r in rechnungen()},
         "bestaetigt_durch": durch,
-        "dateien": berechne(ordner),
+        "dateien": berechnet,
     }
     text = json.dumps(inhalt, indent=1, ensure_ascii=False)
     (ordner / ERWARTET).write_text(text + "\n", encoding="utf-8")
@@ -106,7 +171,12 @@ def main() -> None:
     ap.add_argument("--bestaetigen", metavar="WER", help="Kennwerte als bestätigt festschreiben")
     a = ap.parse_args()
     if a.bestaetigen:
-        bestaetige(a.ordner, a.bestaetigen)
+        try:
+            bestaetige(a.ordner, a.bestaetigen)
+        except NichtBestaetigt as fehler:
+            print(fehler)
+            print("Die Nummer des Moduls oder die Fassung der Klassen erhöhen (rechnungen.py).")
+            sys.exit(1)
         print(f"{a.ordner / ERWARTET} für Version {VERSION} geschrieben")
         return
     meldungen = pruefe(a.ordner)

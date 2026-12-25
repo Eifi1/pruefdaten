@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { schnittstelle, stelleAuf } from "../test/hilfen";
+import { AENDERUNG, auswahlZu, FAELLE } from "./aendern";
 import { ARCHITEKTUR, WEGSCHRITTE } from "./architektur";
 import { DATENBANK, ZUSTAENDE } from "./datenbank";
 import { FOLIEN } from "./folien";
@@ -45,6 +46,7 @@ describe("Schaubilder", () => {
     ["Datenbank", DATENBANK],
     ["Zustände", ZUSTAENDE],
     ["Server", SERVER],
+    ["Änderung", AENDERUNG],
   ];
   it.each(graphen)("%s: jede Kante verbindet zwei Knoten, jede kommt einmal vor", (_, g) => {
     const ids = g.knoten.map((k) => k.id);
@@ -75,6 +77,12 @@ describe("Schaubilder", () => {
       expect(knoten).toEqual(expect.arrayContaining(s.knoten));
       expect(kanten).toEqual(expect.arrayContaining(s.kanten));
     }
+  });
+
+  it.each(FAELLE.map((f) => [f.name, f] as const))("%s: der Weg der Änderung folgt den Kanten", (_, f) => {
+    const { knoten, kanten } = auswahlZu(f);
+    expect(AENDERUNG.knoten.map((k) => k.id)).toEqual(expect.arrayContaining([...knoten]));
+    expect(AENDERUNG.kanten.map(kantenName)).toEqual(expect.arrayContaining([...kanten]));
   });
 
   it("findet, woraus ein Kennwert entsteht, ohne die Nachbarzweige", () => {
@@ -176,6 +184,16 @@ describe("Präsentation", () => {
     fireEvent.click(screen.getByRole("button", { name: /10\. Aufräumen/ }));
     fireEvent.click(screen.getByRole("button", { name: "Von vorn" }));
     expect(screen.getByText(/schreibt unter .tmp/)).toBeTruthy();
+  });
+
+  it("zeigt je Anlass, was eine Änderung durchläuft", () => {
+    oeffne("/architektur/aendern");
+    expect(screen.getByText("Freigeben, nachrechnen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Falsche Rechnung/ }));
+    expect(screen.getByText(/Zuerst ein Test, der den Fehler zeigt/)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Ein erfundener Fehler" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Übrige Anwendung/ }));
+    expect(screen.queryByText("Freigeben, nachrechnen")).toBeNull();
   });
 
   it("zeigt, wann ein Regelkreis die Grenzen reisst", () => {

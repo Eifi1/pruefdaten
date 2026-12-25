@@ -117,7 +117,7 @@ export function Freigabe({ stand }: FolienDaten) {
           <p>Die Fachverantwortung gibt frei. Name und Zeit bleiben in der Datenbank stehen.</p>
         </Kachel>
         <Kachel titel="3. Nachrechnen">
-          <p>Ältere Dateien werden nachgerechnet. Bis sie dran sind, gelten ihre bisherigen Werte.</p>
+          <p>Nachgerechnet werden nur Dateien, die eine geänderte Rechnung betrifft. Alle anderen behalten ihre Werte.</p>
         </Kachel>
       </div>
       <p className="text-muted">

@@ -132,7 +132,8 @@ neue Zeile in `dim_kennwertart`, keine Migration.
 die Version der Rechenvorschrift. Neu gerechnete Werte kommen dazu, alte bleiben. So lässt
 sich jede frühere Rechnung nachsehen und mit der neuen vergleichen. `rechenvorschrift` hält
 je Version auch ihren Quelltext fest (`quelltext`, `stellen`, `quelltext_am`), beim ersten
-Rechnen und danach unverändert (Migration 0014).
+Rechnen und danach unverändert (Migration 0014), und in `rechnungen` je Rechnung Kennung und
+nötige Signale (Migration 0022).
 
 **Regeln mit Fassungen.** `buch.regel` hält je Messprogramm die Grundregel und je Prüfstand
 die Ausnahmen, jede als Fassung mit Stand (vorschlag, freigegeben, abgeloest, verworfen),
@@ -169,7 +170,9 @@ Alle vier wenden dieselbe Regel an:
 Daraus folgt, was in den Tests steht: Nach einer Nachlieferung zeigt die Sicht für diese
 Datei nichts, bis die neue Fassung ausgewertet ist. Eine nicht freigegebene Version ist
 unsichtbar. Nach einer Freigabe zeigt eine noch nicht nachgerechnete Datei weiter die
-Werte der vorigen Version.
+Werte der vorigen Version, und eine nicht betroffene behält sie. `sicht_gueltig` nennt je
+Messdatei Fassung und Version, die gelten. Das Kollektiv richtet sich ganz danach, die
+Kennwerte einzeln: Einen, den die neue Version nicht mehr hat, zeigen sie weiter.
 
 Jede Sicht trägt am Ende `datei_id` und `versuch_id`. Damit findet man zu jedem Kennwert
 die Datei, aus der er stammt, mit Fassung, Prüfsumme und Version.

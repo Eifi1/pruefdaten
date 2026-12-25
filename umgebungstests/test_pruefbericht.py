@@ -19,6 +19,7 @@ from pruefdaten_datenbank.modelle import Pruefbericht
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import schluessel_pruefbericht
 from pruefdaten_plattform.freigabe import gib_frei as gib_vorschrift_frei
+from pruefdaten_plattform.nachrechnen import veraltete
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
 from pruefdaten_plattform.pruefbericht.ablage import (
     DatenFehlen,
@@ -30,7 +31,7 @@ from pruefdaten_plattform.pruefbericht.ablage import (
 from pruefdaten_plattform.pruefbericht.daten import NichtsZuBerichten, sammle
 from pruefdaten_plattform.pruefbericht.setzen import Angaben, SatzFehler
 from pruefdaten_plattform.speicher import S3Speicher
-from pruefdaten_plattform.verarbeiten import veraltete, verarbeite, verarbeite_alle
+from pruefdaten_plattform.verarbeiten import verarbeite, verarbeite_alle
 from pruefdaten_plattform.verbuchen import verbuche
 from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
