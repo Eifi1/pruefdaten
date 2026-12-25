@@ -1,5 +1,6 @@
 # Umgebung in Containern, so wie sie ausgeliefert wird. Die Pipeline prüft damit. Die
-# Zugangsdaten gelten nur hier. Zum Entwickeln gibt es make entwicklung, ohne Container.
+# Zugangsdaten gelten nur hier und stehen offen im Repository, darum sind die Ports nur von
+# diesem Rechner aus erreichbar. Zum Entwickeln gibt es make entwicklung, ohne Container.
 #   docker compose -f infra/compose.yaml up -d --wait   (oder make umgebung)
 name: pruefdaten
 
@@ -19,7 +20,7 @@ services:
       POSTGRES_PASSWORD: nur-lokal
       POSTGRES_DB: pruefdaten
     ports:
-      - "5433:5432" # 5432 ist oft von einem lokalen PostgreSQL belegt
+      - "127.0.0.1:5433:5432" # 5432 ist oft von einem lokalen PostgreSQL belegt
     volumes:
       - datenbank:/var/lib/postgresql/data
     healthcheck:
@@ -51,8 +52,8 @@ services:
       RUSTFS_NOTIFY_WEBHOOK_QUEUE_DIR_PRIMARY: "/data/.meldungen"
       RUSTFS_OUTBOUND_ALLOW_ORIGINS: "http://ereignisse:9010,http://schnittstelle:9020"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - speicher:/data
     depends_on:
@@ -89,7 +90,7 @@ services:
       # Der Browser erreicht den Dienst unter localhost, dieser Container nur unter seinem Namen
       SCHNITTSTELLE_OIDC_SCHLUESSEL: "http://anmeldedienst:8080/realms/pruefdaten/protocol/openid-connect/certs"
     ports:
-      - "9020:9020"
+      - "127.0.0.1:9020:9020"
     depends_on:
       datenbank:
         condition: service_healthy
@@ -113,7 +114,7 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     healthcheck:
@@ -132,7 +133,7 @@ services:
       dockerfile: ../infra/oberflaeche.Dockerfile
     image: pruefdaten-oberflaeche
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       schnittstelle:
         condition: service_healthy
@@ -155,7 +156,7 @@ services:
       <<: *plattform
       STEUERUNG_DB: "postgresql://pruefdaten:nur-lokal@datenbank:5432/steuerung"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       datenbank:
         condition: service_healthy
@@ -174,7 +175,7 @@ services:
     volumes:
       - ./speicherpruefung/empfaenger.py:/app/empfaenger.py:ro
     ports:
-      - "9010:9010"
+      - "127.0.0.1:9010:9010"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9010/')"]
       interval: 2s

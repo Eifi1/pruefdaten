@@ -84,7 +84,7 @@ Was an jedem Schritt schiefgehen kann, und was dann gilt:
 | `steuerung/` | Stösst die Plattform an, zeichnet Läufe auf | Plattform |
 | `schnittstelle/` | Liest für die Oberfläche, setzt die Rollen durch | Plattform, Datenbank, Fachlogik |
 | `agent/` | Übergabedienst auf dem Messrechner | kein anderes Paket |
-| `simulation/` | Simulierter Prüfstand | kein anderes Paket |
+| `simulation/` | Simulierter Prüfstand | nur den Übergabedienst |
 | `oberflaeche/` | Oberfläche im Browser | nur die Schnittstelle |
 
 Die Grenzen sind keine Absicht, sondern eine Prüfung: `import-linter` bricht die Pipeline

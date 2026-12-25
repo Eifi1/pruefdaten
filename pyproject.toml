@@ -5,6 +5,7 @@ name = "pruefdaten"
 version = "0.0.0"
 description = "Übungsprojekt: Ablage und Auswertung von Prüfstandsdaten, alle Daten synthetisch"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.14"
 dependencies = []
 
@@ -139,6 +140,12 @@ name = "Nichts hängt am simulierten Prüfstand"
 type = "forbidden"
 source_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_steuerung", "pruefdaten_schnittstelle", "pruefdaten_agent", "pruefdaten_datenbank"]
 forbidden_modules = ["pruefdaten_simulation"]
+
+[[tool.importlinter.contracts]]
+name = "Der simulierte Prüfstand kennt nur den Übergabedienst"
+type = "forbidden"
+source_modules = ["pruefdaten_simulation"]
+forbidden_modules = ["pruefdaten_fachlogik", "pruefdaten_plattform", "pruefdaten_datenbank"]
 
 [tool.coverage.run]
 source = [

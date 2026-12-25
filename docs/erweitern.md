@@ -129,7 +129,7 @@ Fassungen und Freigabe beider Berichte stehen in `ablage.py`, die Weitergabe an 
 4. Anmelden und auf «Mein Zugang» nachsehen, ob Kennung, Gruppen und Rollen stimmen.
 
 Ein neues Feld, das festhält, wer etwas getan hat, bekommt immer eine zweite Spalte für die
-Kennung (`handelnd.py`) und einen Eintrag in `handlungen()` in `abfragen.py`.
+Kennung (`handelnd.py`) und einen Eintrag in `handlungen()` in `abfragen/handlungen.py`.
 
 ## Das Schema ändern
 

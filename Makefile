@@ -9,7 +9,7 @@ export PRUEFDATEN_DB = $(CONTAINER_DB)
 export DATENBANK_CONTAINER = datenbank
 endif
 
-.PHONY: einrichten pruefen abhaengigkeiten format entwicklung entwicklung-aus umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen sicherung wiederherstellung-probe
+.PHONY: einrichten pruefen umfang-nachfuehren abhaengigkeiten format entwicklung entwicklung-aus umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen sicherung wiederherstellung-probe
 
 einrichten:
 	uv sync --all-packages
@@ -20,7 +20,12 @@ pruefen: einrichten
 	uv run mypy
 	uv run vulture fachlogik/src plattform/src steuerung/src schnittstelle/src agent/src datenbank/src simulation/src --min-confidence 80
 	uv run lint-imports
+	uv run python -m infra.umfang
 	uv run pytest --cov --cov-report=term-missing:skip-covered --junitxml=junit.xml
+
+# Ist eine grosse Datei kleiner geworden, gilt ab jetzt der kleinere Stand (infra/umfang.json)
+umfang-nachfuehren: einrichten
+	uv run python -m infra.umfang --nachfuehren
 
 abhaengigkeiten:
 	uv run --with pip-audit pip-audit --skip-editable

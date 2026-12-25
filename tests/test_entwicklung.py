@@ -49,7 +49,7 @@ def test_der_speicher_startet_nach_den_zielen_seiner_meldungen(alle: list[Dienst
 
 def test_die_dienste_belegen_dieselben_ports_wie_in_den_containern(alle: list[Dienst]) -> None:
     ports = [p for d in alle for p in d.ports]
-    in_containern = {int(p) for p in re.findall(r'- "(\d+):\d+"', COMPOSE)}
+    in_containern = {int(p) for p in re.findall(r'- "127\.0\.0\.1:(\d+):\d+"', COMPOSE)}
 
     assert len(ports) == len(set(ports))
     # Die Datenbank weicht ab: lokal der PostgreSQL auf 5432, im Container 5433. Und der
@@ -145,3 +145,11 @@ def test_ein_anderer_fehler_des_speichers_bricht_sofort_ab() -> None:
 
     with pytest.raises(ClientError):
         richte_speicher_ein(threading.Event(), frist=10, einrichten=einrichten)
+
+
+def test_die_container_sind_nur_von_diesem_rechner_aus_erreichbar() -> None:
+    # Ihre Kennwörter stehen im Repository
+    ports = re.findall(r'^\s+- "([\d.:]+:\d+)"', COMPOSE, re.M)
+
+    assert ports
+    assert [p for p in ports if not p.startswith("127.0.0.1:")] == []
