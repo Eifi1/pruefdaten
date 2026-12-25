@@ -9,15 +9,19 @@
   7. Lebenszeichen hinterlassen
 
 Gelöscht wird nur, was quittiert ist und noch denselben Inhalt hat wie beim Hochladen.
+
+Eine Datei, die sich nicht lesen oder löschen lässt, etwa weil ein anderes Programm sie
+gesperrt hält, hält die anderen nicht auf. Scheitert ein ganzer Schritt, laufen die übrigen
+trotzdem, vor allem das Lebenszeichen. Der nächste Durchlauf versucht alles wieder.
 """
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,24 +40,13 @@ from pruefdaten_agent import (
     schluessel_quittung,
     schluessel_vorgabe,
 )
+from pruefdaten_agent.bericht import Bericht, fertig_seit, text_zu
 from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import FRIST, PLATZMANGEL, Eintrag, Journal
 from pruefdaten_agent.mitlesen import Mitlesen
 from pruefdaten_agent.speicher import Speicher
 
-
-@dataclass
-class Bericht:
-    hochgeladen: list[str] = field(default_factory=list)
-    uebergangen: list[str] = field(default_factory=list)  # gleicher Inhalt war schon übergeben
-    bestaetigt: list[str] = field(default_factory=list)
-    geloescht: list[str] = field(default_factory=list)
-    gemeldet: list[str] = field(default_factory=list)
-    entschieden: dict[str, str] = field(default_factory=dict)  # Datei -> ausgeführter Entscheid
-    berichtet: int = 0  # so viele Ereignisse gingen an die Buchführung
-    fehler: dict[str, str] = field(default_factory=dict)
-    # Fertige Dateien, die nicht hochgingen, mit Grund. Das Lebenszeichen nennt sie.
-    wartend: list[dict[str, object]] = field(default_factory=list)
+log = logging.getLogger(__name__)
 
 
 def sha256(pfad: Path) -> str:
@@ -66,10 +59,6 @@ def sha256(pfad: Path) -> str:
 
 def _als_json(**werte: object) -> bytes:
     return json.dumps(werte, ensure_ascii=False, indent=1).encode()
-
-
-def _fertig_seit(geaendert: float) -> str:
-    return datetime.fromtimestamp(geaendert, UTC).isoformat()
 
 
 # So viele wartende Dateien nennt das Lebenszeichen mit Namen, die ältesten zuerst
@@ -93,35 +82,47 @@ class Uebergabe:
     def durchlauf(self, jetzt: datetime | None = None) -> Bericht:
         jetzt = jetzt or datetime.now(UTC)
         bericht = Bericht()
-        self._hochladen(jetzt, bericht)
-        self._quittungen(jetzt, bericht)
-        self._loeschen(jetzt, bericht)
-        self._vorlaeufige_melden(jetzt, bericht)
-        self._entscheide(jetzt, bericht)
-        self._berichten(jetzt, bericht)
-        self._lebenszeichen(jetzt, bericht)
+        schritte = {
+            "Hochladen": self._hochladen,
+            "Quittungen": self._quittungen,
+            "Löschen": self._loeschen,
+            "Liegen gebliebene melden": self._vorlaeufige_melden,
+            "Entscheide": self._entscheide,
+            "Bericht": self._berichten,
+            "Lebenszeichen": self._lebenszeichen,
+        }
+        for name, schritt in schritte.items():
+            try:
+                schritt(jetzt, bericht)
+            except Exception as fehler:
+                log.exception("Schritt «%s» gescheitert", name)
+                bericht.fehler[f"Schritt {name}"] = text_zu(fehler)
         return bericht
 
     # --- 1. Hochladen --------------------------------------------------------------------
 
-    def _fertige_dateien(self, jetzt: datetime) -> list[Path]:
-        dateien = [p for p in sorted(self.e.ordner.rglob(self.e.muster)) if p.is_file()]
-        if self.e.wartefrist is None:
-            return dateien
-        grenze = (jetzt - self.e.wartefrist).timestamp()
-        return [p for p in dateien if p.stat().st_mtime <= grenze]
-
-    def _vorlaeufige(self) -> list[tuple[Path, os.stat_result]]:
-        """Dateien mit vorläufigem Namen und ihr Stand.
+    def _dateien(self, muster: str) -> list[tuple[Path, os.stat_result]]:
+        """Die Dateien zum Muster und ihr Stand.
 
         Das Messprogramm kann eine zwischen dem Auflisten und dem Ansehen fertig umbenennen.
         Dann fehlt sie hier, und der nächste Durchlauf findet sie unter ihrem Namen.
         """
         dateien = []
-        for pfad in sorted(self.e.ordner.rglob(self.e.muster + VORLAEUFIG)):
+        for pfad in sorted(self.e.ordner.rglob(muster)):
             with suppress(FileNotFoundError):
-                dateien.append((pfad, pfad.stat()))
+                if pfad.is_file():
+                    dateien.append((pfad, pfad.stat()))
         return dateien
+
+    def _fertige_dateien(self, jetzt: datetime) -> list[tuple[Path, os.stat_result]]:
+        dateien = self._dateien(self.e.muster)
+        if self.e.wartefrist is None:
+            return dateien
+        grenze = (jetzt - self.e.wartefrist).timestamp()
+        return [(pfad, stand) for pfad, stand in dateien if stand.st_mtime <= grenze]
+
+    def _vorlaeufige(self) -> list[tuple[Path, os.stat_result]]:
+        return self._dateien(self.e.muster + VORLAEUFIG)
 
     def _name(self, pfad: Path) -> str:
         return pfad.relative_to(self.e.ordner).as_posix()
@@ -131,9 +132,8 @@ class Uebergabe:
         return f"{ROHDATEN}/{self.e.pruefstand}/{tag:%Y/%m/%d}/{name}"
 
     def _hochladen(self, jetzt: datetime, bericht: Bericht) -> None:
-        for pfad in self._fertige_dateien(jetzt):
+        for pfad, stand in self._fertige_dateien(jetzt):
             name = self._name(pfad)
-            stand = pfad.stat()
             bekannt = self.journal.letzter(name)
             unveraendert = (
                 bekannt is not None
@@ -142,7 +142,11 @@ class Uebergabe:
             )
             if unveraendert:
                 continue
-            summe = sha256(pfad)
+            try:
+                summe = sha256(pfad)
+            except OSError as fehler:
+                bericht.wartet(name, stand, fehler)
+                continue
             if bekannt is not None and bekannt.sha256 == summe:
                 self.journal.wieder_da(bekannt, stand.st_mtime_ns, jetzt)
                 bericht.uebergangen.append(name)
@@ -153,19 +157,10 @@ class Uebergabe:
             )
             try:
                 fassung = self.speicher.lege_ab(
-                    schluessel, pfad, summe, {FERTIG_SEIT: _fertig_seit(stand.st_mtime)}
+                    schluessel, pfad, summe, {FERTIG_SEIT: fertig_seit(stand.st_mtime)}
                 )
             except Exception as fehler:
-                # Nichts eintragen: Der nächste Durchlauf versucht es wieder
-                bericht.fehler[name] = f"{type(fehler).__name__}: {fehler}"
-                bericht.wartend.append(
-                    {
-                        "datei": name,
-                        "fertig_seit": _fertig_seit(stand.st_mtime),
-                        "groesse_byte": stand.st_size,
-                        "fehler": bericht.fehler[name],
-                    }
-                )
+                bericht.wartet(name, stand, fehler)
                 continue
             self.journal.trage_ein(
                 name, schluessel, summe, stand.st_size, stand.st_mtime_ns, fassung, jetzt
@@ -178,13 +173,11 @@ class Uebergabe:
         for eintrag in self.journal.unbestaetigt():
             try:
                 roh = self.speicher.lies(schluessel_quittung(eintrag.schluessel, eintrag.sha256))
+                passt = roh is not None and json.loads(roh).get("sha256") == eintrag.sha256
             except Exception as fehler:
-                bericht.fehler[eintrag.datei] = f"{type(fehler).__name__}: {fehler}"
+                bericht.fehler[eintrag.datei] = text_zu(fehler)
                 continue
-            if roh is None:
-                continue
-            quittung = json.loads(roh)
-            if quittung.get("sha256") == eintrag.sha256:
+            if passt:
                 self.journal.bestaetige(eintrag, jetzt)
                 bericht.bestaetigt.append(eintrag.datei)
 
@@ -201,13 +194,19 @@ class Uebergabe:
 
     def _loeschen(self, jetzt: datetime, bericht: Bericht) -> None:
         for eintrag in self.journal.juengste():  # die älteste Quittung zuerst
-            pfad = self._loeschbar(eintrag)
-            if pfad is None or eintrag.bestaetigt_am is None:
+            try:
+                pfad = self._loeschbar(eintrag)
+                if pfad is None or eintrag.bestaetigt_am is None:
+                    continue
+                frist_um = jetzt - eintrag.bestaetigt_am >= self.e.aufbewahrung
+                platzmangel = self.freier_platz() < self.e.mindestens_frei_byte
+                loeschen = frist_um or platzmangel
+                if loeschen:
+                    pfad.unlink()
+            except OSError as fehler:
+                bericht.fehler[eintrag.datei] = text_zu(fehler)
                 continue
-            frist_um = jetzt - eintrag.bestaetigt_am >= self.e.aufbewahrung
-            platzmangel = self.freier_platz() < self.e.mindestens_frei_byte
-            if frist_um or platzmangel:
-                pfad.unlink()
+            if loeschen:
                 self.journal.geloescht(eintrag, jetzt, FRIST if frist_um else PLATZMANGEL)
                 bericht.geloescht.append(eintrag.datei)
 
@@ -230,7 +229,7 @@ class Uebergabe:
             try:
                 self.speicher.schreibe(schluessel_meldung(self.e.pruefstand, name), meldung)
             except Exception as fehler:
-                bericht.fehler[name] = f"{type(fehler).__name__}: {fehler}"
+                bericht.fehler[name] = text_zu(fehler)
                 continue
             self.journal.gemeldet(name, stand.st_mtime_ns, jetzt)
             bericht.gemeldet.append(name)
@@ -265,7 +264,7 @@ class Uebergabe:
                         schluessel,
                         pfad,
                         summe,
-                        {ABGEBROCHEN: "ja", FERTIG_SEIT: _fertig_seit(stand.st_mtime)},
+                        {ABGEBROCHEN: "ja", FERTIG_SEIT: fertig_seit(stand.st_mtime)},
                     )
                     self.journal.trage_ein(
                         name, schluessel, summe, stand.st_size, stand.st_mtime_ns, fassung, jetzt
@@ -285,7 +284,7 @@ class Uebergabe:
                 )
                 self.speicher.schreibe(schluessel_meldung(self.e.pruefstand, name), erledigt)
             except Exception as fehler:
-                bericht.fehler[name] = f"{type(fehler).__name__}: {fehler}"
+                bericht.fehler[name] = text_zu(fehler)
                 continue
             bericht.entschieden[name] = art
 
@@ -316,7 +315,7 @@ class Uebergabe:
         try:
             self.speicher.schreibe(schluessel_bericht(self.e.pruefstand, jetzt), inhalt)
         except Exception as fehler:
-            bericht.fehler["bericht"] = f"{type(fehler).__name__}: {fehler}"
+            bericht.fehler["bericht"] = text_zu(fehler)
             return
         self.journal.berichtet(offen[-1].id)
         bericht.berichtet = len(offen)
@@ -338,7 +337,7 @@ class Uebergabe:
             eintrag: dict[str, object] = {
                 "datei": self._name(pfad),
                 "groesse_byte": stand.st_size,
-                "geaendert": _fertig_seit(stand.st_mtime),
+                "geaendert": fertig_seit(stand.st_mtime),
             }
             if vorgabe is not None:
                 eintrag["regelguete"] = self.mitlesen.lies(pfad, vorgabe)
@@ -350,7 +349,8 @@ class Uebergabe:
         try:
             roh = self.speicher.lies(schluessel_vorgabe(self.e.pruefstand))
             return json.loads(roh) if roh else None
-        except Exception:
+        except Exception as fehler:
+            log.warning("Vorgabe zum Mitlesen nicht lesbar: %s", text_zu(fehler))
             return None
 
     def _lebenszeichen(self, jetzt: datetime, bericht: Bericht) -> None:
@@ -368,6 +368,6 @@ class Uebergabe:
         )
         try:
             self.speicher.schreibe(f"{LEBENSZEICHEN}/{self.e.pruefstand}.json", zeichen)
-        except Exception:
+        except Exception as fehler:
             # Ohne Verbindung fehlt das Lebenszeichen. Genau das soll die Statusseite zeigen.
-            return
+            log.warning("Lebenszeichen nicht hinterlassen: %s", text_zu(fehler))

@@ -10,6 +10,7 @@ Soll und Ist müssen in derselben Einheit stehen. R² und die Abweichung im Verh
 Amplitude hängen dann nicht von der Einheit ab.
 """
 
+import logging
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,8 @@ from typing import Any
 
 import numpy as np
 from nptdms import TdmsFile
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -84,10 +87,10 @@ class Mitlesen:
                     bis = min(len(soll), len(ist))
                     if bis > s.n:
                         s.nimm(soll.read_data(s.n, bis - s.n), ist.read_data(s.n, bis - s.n))
-        except Exception:
+        except Exception as fehler:
             # Mitten in einem Stück gelesen, oder der Kanal fehlt: Was schon gelesen ist,
             # bleibt, der nächste Durchlauf liest weiter
-            pass
+            log.info("Mitlesen von %s: %s: %s", pfad.name, type(fehler).__name__, fehler)
         return [r for name, s in summen.items() if (r := s.ergebnis(name)) is not None]
 
     def vergiss_ausser(self, pfade: set[Path]) -> None:
