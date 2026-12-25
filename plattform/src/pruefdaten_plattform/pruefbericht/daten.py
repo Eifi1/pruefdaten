@@ -5,7 +5,6 @@ freigegebenen Rechenvorschrift. Das Ergebnis lässt sich als JSON ablegen, und a
 JSON allein entsteht das PDF.
 """
 
-import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -17,7 +16,7 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from pruefdaten_datenbank.modelle import Datei, Grenze, Pruefstand, Rechenvorschrift, Versuch
+from pruefdaten_datenbank.modelle import Datei, Rechenvorschrift
 from pruefdaten_fachlogik.verzeichnis import (
     KLASSIERUNG_NACH_MESSGROESSE,
     NACH_SIGNAL,
@@ -25,6 +24,7 @@ from pruefdaten_fachlogik.verzeichnis import (
 )
 from pruefdaten_plattform.grenzen import verletzt
 from pruefdaten_plattform.pruefbericht.anhang import Tabelle, tabellen
+from pruefdaten_plattform.pruefbericht.grundlage import Grenzpaar, grundlagen
 from pruefdaten_plattform.pruefbericht.mittelwerte import mittelwerte
 from pruefdaten_plattform.verbuchen import Sitzungen
 
@@ -35,121 +35,6 @@ class NichtsZuBerichten(Exception):
 
 class Unpassend(ValueError):
     """Was jemand angegeben hat, geht so nicht. Der Text sagt der Person, warum."""
-
-
-# --- Grundlage: worauf ein Bericht beruht ------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Gerechnet:
-    datei_id: int
-    lastzyklus: int | None
-    fassung: int
-    version: str
-
-
-@dataclass(frozen=True)
-class Grenzpaar:
-    r2_mindestens: float
-    abweichung_hoechstens: float
-    eigen: bool = False
-
-
-@dataclass(frozen=True)
-class Grundlage:
-    """Alles, wovon der Inhalt eines Berichts abhängt, ohne die Kennwerte selbst: Die sind
-    durch Datei, Fassung und Version bestimmt."""
-
-    stammdaten: dict[str, str | int | None]
-    gerechnet: tuple[Gerechnet, ...]
-    ohne_kennwerte: tuple[tuple[int, str], ...]  # Dateien und ihr Status
-    grenzen: dict[str, Grenzpaar]
-
-    @property
-    def geplant(self) -> int | None:
-        wert = self.stammdaten["lastzyklen_geplant"]
-        return wert if isinstance(wert, int) else None
-
-    @property
-    def nummern(self) -> set[int]:
-        return {g.lastzyklus for g in self.gerechnet if g.lastzyklus is not None}
-
-    @property
-    def fehlend(self) -> list[int]:
-        """Lastzyklen ohne Kennwerte, bis zum geplanten Ende oder bis zum letzten bekannten."""
-        nummern = self.nummern
-        ende = max(self.geplant or 0, max(nummern, default=0))
-        return [n for n in range(1, ende + 1) if n not in nummern]
-
-    @property
-    def fertig(self) -> bool:
-        """Alle geplanten Lastzyklen sind ausgewertet, mit einer Version, und nichts wartet.
-
-        Während die Steuerung nach einer Freigabe nachrechnet, tragen die Dateien zwei
-        Versionen. Ein Bericht je nachgerechneter Datei wäre sinnlos.
-        """
-        return (
-            self.geplant is not None
-            and not self.fehlend
-            and len({g.version for g in self.gerechnet}) == 1
-            and all(status != "eingegangen" for _, status in self.ohne_kennwerte)
-        )
-
-    @property
-    def pruefsumme(self) -> str:
-        inhalt = json.dumps(asdict(self), sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(inhalt.encode()).hexdigest()
-
-
-def grundlagen(sitzung: Session, versuch_id: int | None = None) -> dict[int, Grundlage]:
-    """Je Versuch die Grundlage, auf der sein Bericht heute beruhte."""
-    versuche = select(Versuch, Pruefstand).join(Pruefstand, Pruefstand.id == Versuch.pruefstand_id)
-    dateien = (
-        select(Datei.versuch_id, Datei.id, Datei.status)
-        .where(Datei.versuch_id.is_not(None))
-        .order_by(Datei.id)
-    )
-    eigene = select(Grenze)
-    sicht = (
-        "SELECT versuch_id, datei_id, lastzyklus, fassung, version FROM kennwerte.sicht_messdatei"
-    )
-    if versuch_id is not None:
-        versuche = versuche.where(Versuch.id == versuch_id)
-        dateien = dateien.where(Datei.versuch_id == versuch_id)
-        eigene = eigene.where(Grenze.versuch_id == versuch_id)
-        sicht += " WHERE versuch_id = :versuch"
-
-    gerechnet: dict[int, list[Gerechnet]] = defaultdict(list)
-    for z in sitzung.execute(text(sicht), {"versuch": versuch_id} if versuch_id else {}):
-        gerechnet[z.versuch_id].append(Gerechnet(z.datei_id, z.lastzyklus, z.fassung, z.version))
-    mit_kennwerten = {g.datei_id for liste in gerechnet.values() for g in liste}
-    ohne: dict[int, list[tuple[int, str]]] = defaultdict(list)
-    for versuch, datei_id, status in sitzung.execute(dateien):
-        if versuch is not None and (datei_id not in mit_kennwerten or status != "geprueft"):
-            ohne[versuch].append((datei_id, status))
-    grenzen: dict[int, dict[str, Grenzpaar]] = defaultdict(dict)
-    for g in sitzung.scalars(eigene):
-        grenzen[g.versuch_id][g.regelkreis] = Grenzpaar(
-            g.r2_mindestens, g.abweichung_hoechstens, eigen=True
-        )
-    ueblich = {r.name: Grenzpaar(r.r2_mindestens, r.abweichung_hoechstens) for r in REGELKREISE}
-    return {
-        v.id: Grundlage(
-            stammdaten={
-                "versuch": v.name,
-                "pruefstand": stand.name,
-                "messprogramm": stand.messprogramm,
-                "auftrag": v.auftrag,
-                "projekt": v.projekt,
-                "pruefling": v.pruefling,
-                "lastzyklen_geplant": v.lastzyklen_geplant,
-            },
-            gerechnet=tuple(sorted(gerechnet[v.id], key=lambda g: g.datei_id)),
-            ohne_kennwerte=tuple(ohne[v.id]),
-            grenzen=ueblich | grenzen[v.id],
-        )
-        for v, stand in sitzung.execute(versuche)
-    }
 
 
 # --- Daten: was im Bericht steht ---------------------------------------------------------

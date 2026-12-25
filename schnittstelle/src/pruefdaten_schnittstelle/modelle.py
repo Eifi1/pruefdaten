@@ -298,53 +298,7 @@ class Verlauf(BaseModel):
     punkte: list[Verlaufspunkt]
 
 
-# --- Rechenvorschriften ------------------------------------------------------------------
-
-
-class Rechenvorschrift(BaseModel):
-    version: str
-    installiert: bool
-    freigegeben_am: datetime | None
-    freigegeben_von: str | None
-    bemerkung: str | None
-    dateien: int  # Messdateien, deren gültige Fassung mit dieser Version gerechnet ist
-    quelltext: bool  # Ihr Quelltext lässt sich ansehen
-
-
-class Quelldatei(BaseModel):
-    name: str
-    inhalt: str
-
-
-class Stelle(BaseModel):
-    """Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1."""
-
-    kennwert: str
-    bezeichnung: str
-    datei: str
-    name: str
-    von: int
-    bis: int
-
-
-class Quelltext(BaseModel):
-    version: str
-    # abgelegt: beim ersten Rechnen festgehalten. installiert: noch nicht festgehalten, der
-    # Text ist der installierte. Das nächste Rechnen mit der Version hält ihn fest.
-    herkunft: Literal["abgelegt", "installiert"]
-    abgelegt_am: datetime | None
-    # Die installierte Fachlogik trägt dieselbe Version, aber einen anderen Quelltext. Die
-    # Plattform rechnet dann nicht, bis die Version erhöht ist.
-    weicht_ab: bool
-    dateien: list[Quelldatei]
-    stellen: list[Stelle]
-
-
-class Rechenvorschriften(BaseModel):
-    installiert: str
-    geprueft: int  # Messdateien mit Status «geprüft»
-    nicht_nachgerechnet: int  # davon ohne Kennwerte der installierten Version
-    versionen: list[Rechenvorschrift]
+# --- Anstossen und Freigeben --------------------------------------------------------------
 
 
 class Angestossen(BaseModel):

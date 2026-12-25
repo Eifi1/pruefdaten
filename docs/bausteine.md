@@ -139,8 +139,10 @@ Trifft während der Auswertung eine Nachlieferung ein, wird das Ergebnis verworf
 Abschnitte, als JSON im Speicher unter `vorschau/…`. Spitzen gehen dabei nicht verloren.
 
 **Freigabe.** Die Plattform rechnet mit der installierten Version der Fachlogik. Das Labor
-sieht deren Kennwerte erst nach der Freigabe. Die Neuberechnung rechnet danach die älteren
-Dateien nach, deren Werte der alten Version bleiben in der Tabelle. Eine Datei, die
+sieht deren Kennwerte erst nach der Freigabe. Die Neuberechnung rechnet danach die
+betroffenen älteren Dateien nach (`nachrechnen.py`): jene mit den Signalen einer Rechnung,
+die sich gegenüber den sichtbaren Werten geändert hat. Für die anderen gelten die bisherigen
+Werte weiter. Werte der alten Version bleiben in der Tabelle. Eine Datei, die
 zwischen dem Ausrollen einer neuen Version und ihrer Freigabe eingeht, erscheint erst mit
 der Freigabe.
 
@@ -235,7 +237,7 @@ warten als «eingegangen».
 |-----|------|-----|
 | Sensor `eingegangene_dateien` | alle 10 Sekunden | startet je eingegangener Datei einen Lauf `verarbeiten` |
 | Zeitplan `abgleich_alle_15_minuten` | alle 15 Minuten | Lauf `abgleichen`, das Ergebnis steht in `buch.abgleich` |
-| Sensor `nachzurechnende_dateien` | alle 30 Sekunden | rechnet nach der Freigabe der installierten Version die älteren Dateien nach, je Datei ein Lauf |
+| Sensor `nachzurechnende_dateien` | alle 30 Sekunden | rechnet nach der Freigabe der installierten Version die betroffenen älteren Dateien nach, je Datei ein Lauf |
 | Sensor `faellige_pruefberichte` | jede Minute | erstellt zu fertigen Dauerläufen den Prüfbericht als Entwurf, neu auch, wenn sich seine Daten geändert haben |
 | Auftrag `neuberechnung` | von Hand | dasselbe in einem Lauf, falls der Sensor nicht genügt |
 
@@ -336,9 +338,9 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Vergleiche | abgelegte Vergleiche mit Fassungen, Freigabe, und ob jeder Lauf einen freigegebenen Prüfbericht hat | Vergleichsbericht |
 | Versuch und Vergleich, Weitergabe an Kunden | wer welche Fassung bekommen hat und wem die neue fehlt | Weitergabe |
 | Mein Zugang (oben auf den Namen) | Kennung, Gruppen mit ihrer Rolle, eigene Handlungen mit Name und Rolle von damals | Anmeldung, Zuordnung der Rollen, Kennung neben jedem Namen |
-| Rechenvorschriften | Versionen, Freigabe, noch nicht nachgerechnete Dateien | Freigabe, Neuberechnung |
+| Rechenvorschriften | Versionen, Freigabe, betroffene Dateien, was sich je Version geändert hat. «Eine Änderung durchspielen» zeigt am Bestand, was nachzurechnen wäre, ohne etwas zu ändern | Freigabe, Neuberechnung |
 | Regeln | Zuordnung der Kanäle je Messprogramm mit Fassung und Ausnahmen je Prüfstand, was keine Regel kennt, Vorschläge mit Vorschau und Freigabe, Einheiten, Klassen | Klassifizieren, Regeln pflegen |
-| Architektur | Präsentation in 18 Folien: Herkunft der Daten, Knoten, Weg einer Datei, Objektspeicher, Untersuchung, Rechnung, Regelgüte, Datenbank, Freigabe, Server und Hardware, Störungen. Blättern mit Pfeiltasten, Vollbild, Zahlen aus der laufenden Anlage | |
+| Architektur | Präsentation in 19 Folien: Herkunft der Daten, Knoten, Weg einer Datei, Objektspeicher, Untersuchung, Rechnung, Regelgüte, Datenbank, Freigabe, Änderung einer Rechenvorschrift, Server und Hardware, Störungen. Blättern mit Pfeiltasten, Vollbild, Zahlen aus der laufenden Anlage | |
 
 Gebaut mit React, Vite und [`@eifi1/ui-kit`](https://github.com/Eifi1/ui-kit). Die Typen der
 Antworten entstehen aus der Beschreibung der Schnittstelle (`make typen`). Die Pipeline
@@ -366,7 +368,9 @@ cd oberflaeche && npm install && npm run dev   # Entwicklung gegen die lokale Um
 
 Das Paket `fachlogik` rechnet nur. Es bekommt Zahlenreihen und gibt Kennwerte zurück, es
 liest keine Dateien und kennt keine Datenbank. Seine Versionsnummer ist die Version der
-Rechenvorschrift und wird mit jedem Kennwert gespeichert.
+Rechenvorschrift und wird mit jedem Kennwert gespeichert. Was sich zwischen zwei Versionen
+geändert hat, steht in `rechnungen.py`: je Rechnung eine Kennung und die Signale, die sie
+braucht.
 
 | Rechenvorschrift | Ergebnis |
 |------------------|----------|
@@ -403,6 +407,8 @@ Einige Festlegungen:
 **Prüfdateien.** In `fachlogik/tests/pruefdateien` liegen gespeicherte Signale und
 `erwartet.json` mit den Kennwerten, die für eine Version bestätigt wurden. Weicht ein
 Ergebnis ab oder ändert sich die Version, schlägt die Prüfung fehl, bis neu bestätigt ist.
+Bestätigen lässt sich ein geändertes Rechenmodul oder ein anderer Wert nur, wenn auch die
+Kennung der Rechnung neu ist.
 In einem Labor wären es Ausschnitte echter Messungen, bestätigt von der Fachverantwortung.
 Hier sind es Signale, deren Kennwerte sich von Hand nachrechnen lassen: eine Feder mit
 Dämpfer, sinusförmig bewegt.

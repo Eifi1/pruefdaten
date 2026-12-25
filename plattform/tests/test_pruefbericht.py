@@ -9,13 +9,11 @@ import pytest
 
 from pruefdaten_plattform.pruefbericht.anhang import Tabelle, als_csv
 from pruefdaten_plattform.pruefbericht.daten import (
-    Gerechnet,
-    Grenzpaar,
-    Grundlage,
     Stufe,
     bereiche,
     summenlinie,
 )
+from pruefdaten_plattform.pruefbericht.grundlage import Gerechnet, Grenzpaar, Grundlage
 from pruefdaten_plattform.pruefbericht.setzen import (
     Angaben,
     SatzFehler,
@@ -43,15 +41,17 @@ def grundlage(**anders: Any) -> Grundlage:
     return Grundlage(**(werte | anders))
 
 
-def test_fertig_ist_ein_lauf_erst_mit_allen_lastzyklen_in_einer_version() -> None:
+def test_fertig_ist_ein_lauf_erst_mit_allen_lastzyklen_und_wenn_nichts_wartet() -> None:
     alle = grundlage().gerechnet
 
     assert grundlage().fertig
     assert not grundlage(gerechnet=alle[:2]).fertig
     assert not grundlage(stammdaten={"lastzyklen_geplant": None}).fertig
     # Während nachgerechnet wird, und solange eine Nachlieferung wartet
-    assert not grundlage(gerechnet=(*alle[:2], Gerechnet(13, 3, 1, "1.1.0"))).fertig
+    assert not grundlage(steht_aus=True).fertig
     assert not grundlage(ohne_kennwerte=((13, "eingegangen"),)).fertig
+    # Zwei Versionen, die für diesen Dauerlauf dasselbe rechnen
+    assert grundlage(gerechnet=(*alle[:2], Gerechnet(13, 3, 1, "1.1.0"))).fertig
     # Eine zusätzliche Datei in der Quarantäne hält den Bericht nicht auf, sie steht darin
     assert grundlage(ohne_kennwerte=((99, "quarantaene"),)).fertig
 
@@ -68,7 +68,7 @@ def test_jede_aenderung_der_grundlage_aendert_ihre_pruefsumme() -> None:
     ]
 
     assert len({v.pruefsumme for v in varianten}) == len(varianten)
-    assert grundlage().pruefsumme == grundlage().pruefsumme
+    assert grundlage().pruefsumme == grundlage(steht_aus=True).pruefsumme
 
 
 def test_fehlende_lastzyklen() -> None:

@@ -452,6 +452,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rechenvorschriften/auswirkungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auswirkungen
+         * @description Zum Durchspielen: was je Rechnung nachzurechnen wäre, wenn sie sich änderte.
+         */
+        get: operations["auswirkungen_api_rechenvorschriften_auswirkungen_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rechenvorschriften/{version}/freigabe": {
         parameters: {
             query?: never;
@@ -465,7 +485,7 @@ export interface paths {
          * Freigabe
          * @description Gibt eine Version frei. Rolle: fachverantwortung.
          *
-         *     Freigeben lässt sich nur eine Version, mit der schon gerechnet wurde.
+         *     Freigeben lässt sich die installierte Version und jede, mit der schon gerechnet wurde.
          */
         post: operations["freigabe_api_rechenvorschriften__version__freigabe_post"];
         delete?: never;
@@ -1037,6 +1057,31 @@ export interface components {
             /** Hat */
             hat: number | null;
         };
+        /**
+         * Auswirkung
+         * @description Was nachzurechnen wäre, wenn sich diese Rechnung änderte.
+         */
+        Auswirkung: {
+            /** Beispiel */
+            beispiel: number | null;
+            /** Bezeichnung */
+            bezeichnung: string;
+            /** Braucht */
+            braucht: string[];
+            /** Dateien */
+            dateien: number;
+            /** Name */
+            name: string;
+            /** Versuche */
+            versuche: components["schemas"]["BetroffenerVersuch"][];
+        };
+        /** BetroffenerVersuch */
+        BetroffenerVersuch: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** Dateidetail */
         Dateidetail: {
             /**
@@ -1241,6 +1286,16 @@ export interface components {
         Freigabe: {
             /** Bemerkung */
             bemerkung?: string | null;
+        };
+        /** GeaenderteRechnung */
+        GeaenderteRechnung: {
+            /**
+             * Art
+             * @enum {string}
+             */
+            art: "neu" | "geaendert" | "entfallen";
+            /** Bezeichnung */
+            bezeichnung: string;
         };
         /** Gelesen */
         Gelesen: {
@@ -1807,6 +1862,8 @@ export interface components {
         };
         /** Rechenvorschrift */
         Rechenvorschrift: {
+            /** Aenderungen */
+            aenderungen: components["schemas"]["GeaenderteRechnung"][] | null;
             /** Bemerkung */
             bemerkung: string | null;
             /** Dateien */
@@ -1821,9 +1878,15 @@ export interface components {
             quelltext: boolean;
             /** Version */
             version: string;
+            /** Vorige */
+            vorige: string | null;
         };
         /** Rechenvorschriften */
         Rechenvorschriften: {
+            /** Aenderungen */
+            aenderungen: components["schemas"]["GeaenderteRechnung"][] | null;
+            /** Betroffen */
+            betroffen: number;
             /** Geprueft */
             geprueft: number;
             /** Installiert */
@@ -3026,6 +3089,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rechenvorschriften"];
+                };
+            };
+        };
+    };
+    auswirkungen_api_rechenvorschriften_auswirkungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Auswirkung"][];
                 };
             };
         };

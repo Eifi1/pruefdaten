@@ -1,5 +1,6 @@
 """Versionen der Rechenvorschrift und ihr Quelltext."""
 
+import re
 from dataclasses import asdict
 from typing import Literal
 
@@ -11,25 +12,42 @@ from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_fachlogik.herkunft import fingerabdruck, stellen
 from pruefdaten_fachlogik.herkunft import quelltext as herkunft_quelltext
-from pruefdaten_schnittstelle import modelle as m
+from pruefdaten_plattform.nachrechnen import (
+    auswirkungen,
+    freigegebene,
+    nachzurechnen,
+    unterschiede_zu,
+)
+from pruefdaten_schnittstelle import modelle_rechnung as m
 
 
 def nicht_nachgerechnet(sitzung: Session) -> int:
-    gerechnet = (
-        select(FaktKennwertDatei.messdatei_key)
-        .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
-        .where(
-            DimMessdatei.buch_id == Datei.id,
-            FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung,
-            FaktKennwertDatei.version == VERSION,
+    return len(nachzurechnen(sitzung))
+
+
+def _reihenfolge(version: str) -> list[int]:
+    return [int(teil) for teil in re.findall(r"\d+", version)]
+
+
+def _aenderungen(sitzung: Session, alt: str | None, neu: str) -> list[m.GeaenderteRechnung] | None:
+    anders = unterschiede_zu(sitzung, alt, neu) if alt else None
+    if anders is None:
+        return None
+    return [m.GeaenderteRechnung(bezeichnung=u.bezeichnung, art=u.art) for u in anders]
+
+
+def folgen(sitzung: Session) -> list[m.Auswirkung]:
+    return [
+        m.Auswirkung(
+            name=a.rechnung.name,
+            bezeichnung=a.rechnung.bezeichnung,
+            braucht=list(a.rechnung.braucht),
+            dateien=len(a.dateien),
+            beispiel=a.dateien[-1] if a.dateien else None,
+            versuche=[m.BetroffenerVersuch(id=i, name=n) for i, n in sorted(a.versuche.items())],
         )
-        .exists()
-    )
-    return sitzung.scalars(
-        select(func.count())
-        .select_from(Datei)
-        .where(Datei.status == "geprueft", ~Datei.deleted, ~gerechnet)
-    ).one()
+        for a in auswirkungen(sitzung)
+    ]
 
 
 def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
@@ -43,6 +61,7 @@ def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
         )
     }
     bekannt = {v.version: v for v in sitzung.scalars(select(Vorschrift))}
+    nummern = sorted(bekannt.keys() | {VERSION}, key=_reihenfolge, reverse=True)
     versionen = [
         m.Rechenvorschrift(
             version=version,
@@ -52,8 +71,10 @@ def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
             bemerkung=v.bemerkung if v else None,
             dateien=je_version.get(version, 0),
             quelltext=version == VERSION or bool(v and v.quelltext),
+            vorige=vorige,
+            aenderungen=_aenderungen(sitzung, vorige, version),
         )
-        for version in sorted(bekannt.keys() | {VERSION}, reverse=True)
+        for version, vorige in zip(nummern, [*nummern[1:], None], strict=True)
         for v in [bekannt.get(version)]
     ]
     return m.Rechenvorschriften(
@@ -63,7 +84,9 @@ def rechenvorschriften(sitzung: Session) -> m.Rechenvorschriften:
             .select_from(Datei)
             .where(Datei.status == "geprueft", ~Datei.deleted)
         ).one(),
+        betroffen=len(nachzurechnen(sitzung, auch_gerechnete=True)),
         nicht_nachgerechnet=nicht_nachgerechnet(sitzung),
+        aenderungen=_aenderungen(sitzung, freigegebene(sitzung), VERSION),
         versionen=versionen,
     )
 

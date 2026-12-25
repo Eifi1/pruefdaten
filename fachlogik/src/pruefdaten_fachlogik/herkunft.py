@@ -22,7 +22,9 @@ DATEIEN = (
     "regelguete.py",
     "leistung.py",
     "spektrum.py",
+    "steifigkeit.py",
     "verzeichnis.py",
+    "rechnungen.py",
 )
 
 
@@ -44,7 +46,7 @@ _STELLEN = {
     "schwingspiele": ("Schwingspiele (Rainflow)", "rainflow.py", "schwingspiele"),
     "kollektiv": ("Kollektiv: Schwingspiele je Klasse", "rainflow.py", "kollektiv"),
     "regelguete": ("Regelgüte: Abweichung und R²", "regelguete.py", "regelguete"),
-    "steifigkeit": ("Steifigkeit", "auswertung.py", "steifigkeit"),
+    "steifigkeit": ("Steifigkeit", "steifigkeit.py", "steifigkeit"),
     "leistung": ("Leistung", "leistung.py", "leistung"),
     "arbeit": ("Arbeit", "leistung.py", "arbeit"),
     "hauptfrequenz": ("Hauptfrequenz", "spektrum.py", "hauptfrequenz"),

@@ -11,11 +11,11 @@ from pruefdaten_datenbank.verbindung import motor
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import einstellung
 from pruefdaten_plattform.freigabe import ist_freigegeben
+from pruefdaten_plattform.nachrechnen import veraltete
 from pruefdaten_plattform.pruefbericht.ablage import erstelle, faellige
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import (
     Wartend,
-    veraltete,
     verarbeite,
     verarbeite_alle,
     wartende,
@@ -123,7 +123,7 @@ def eingegangene_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipR
     job=verarbeiten,
     minimum_interval_seconds=30,
     default_status=dg.DefaultSensorStatus.RUNNING,
-    description="Rechnet nach der Freigabe der installierten Version die älteren Dateien nach",
+    description="Rechnet nach der Freigabe der installierten Version die betroffenen Dateien nach",
 )
 def nachzurechnende_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.SkipReason:
     sitzungen = plattform.sitzungen()
@@ -131,7 +131,7 @@ def nachzurechnende_dateien(plattform: Plattform) -> list[dg.RunRequest] | dg.Sk
         return dg.SkipReason(f"Version {VERSION} ist nicht freigegeben")
     dateien = veraltete(sitzungen)
     if not dateien:
-        return dg.SkipReason(f"Alle geprüften Dateien haben Kennwerte der Version {VERSION}")
+        return dg.SkipReason(f"Keine Datei ist mit Version {VERSION} nachzurechnen")
     # Je Datei und Version ein Lauf. Scheitert er endgültig, steht der Fehler an der Datei.
     return [
         dg.RunRequest(
@@ -183,7 +183,7 @@ abgleich_alle_15_minuten = dg.ScheduleDefinition(
 
 @dg.op
 def rechne_nach(context: dg.OpExecutionContext, plattform: Plattform) -> None:
-    """Rechnet alle geprüften Dateien nach, denen Kennwerte der installierten Version fehlen."""
+    """Rechnet alle geprüften Dateien nach, die die installierte Version betrifft."""
     sitzungen = plattform.sitzungen()
     lauf = verarbeite_alle(sitzungen, plattform.speicher(), veraltete(sitzungen))
     context.add_output_metadata(

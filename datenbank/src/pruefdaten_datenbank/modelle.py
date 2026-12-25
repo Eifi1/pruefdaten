@@ -525,11 +525,11 @@ class Rechenvorschrift(Basis):
     freigegeben_kennung: Mapped[str | None] = mapped_column(String(KENNUNG))
     freigegeben_rolle: Mapped[str | None] = mapped_column(String(30))
     bemerkung: Mapped[str | None]
-    # Wie die Version rechnet: ihre Dateien und wo darin welcher Kennwert entsteht. Abgelegt,
-    # wenn die Plattform zum ersten Mal mit ihr rechnet, danach nie mehr geändert.
+    # Wie die Version rechnet, abgelegt beim ersten Rechnen und danach nie mehr geändert
     quelltext: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     stellen: Mapped[list[dict[str, str | int]] | None] = mapped_column(JSONB)
     quelltext_am: Mapped[datetime | None] = _zeit()
+    rechnungen: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)  # Name, Kennung, Signale
 
 
 # --- Kennwerte: Fakten -------------------------------------------------------------------
