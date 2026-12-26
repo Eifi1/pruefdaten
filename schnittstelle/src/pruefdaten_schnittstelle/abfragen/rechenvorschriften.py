@@ -18,7 +18,7 @@ from pruefdaten_plattform.nachrechnen import (
     nachzurechnen,
     unterschiede_zu,
 )
-from pruefdaten_schnittstelle import modelle_rechnung as m
+from pruefdaten_schnittstelle import modelle as m
 
 
 def nicht_nachgerechnet(sitzung: Session) -> int:

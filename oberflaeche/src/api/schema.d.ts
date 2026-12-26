@@ -305,7 +305,8 @@ export interface paths {
          * @description Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.
          *
          *     Der Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten
-         *     Durchlauf aus: als abgebrochen übergeben oder lokal löschen.
+         *     Durchlauf aus: als abgebrochen übergeben oder lokal löschen. Er gilt nur, solange die
+         *     Datei die ist, die auf dem Bildschirm stand.
          */
         post: operations["entscheid_api_liegen_geblieben_entscheid_post"];
         delete?: never;
@@ -323,7 +324,7 @@ export interface paths {
         };
         /**
          * Profillaeufe
-         * @description Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte.
+         * @description Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte. Mit versuch_id nur der eine.
          */
         get: operations["profillaeufe_api_profillaeufe_get"];
         put?: never;
@@ -648,6 +649,26 @@ export interface paths {
         };
         /** Stand */
         get: operations["stand_api_stand_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stand/offen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offen
+         * @description Nur die Zahl in der Navigation. Jede Seite fragt danach, darum ein eigener Weg.
+         */
+        get: operations["offen_api_stand_offen_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1123,8 +1144,7 @@ export interface components {
             schluessel: string;
             /** Startzeit */
             startzeit: string | null;
-            /** Status */
-            status: string;
+            status: components["schemas"]["Status"];
             /** Untersuchungen */
             untersuchungen: components["schemas"]["UntersuchungAus"][];
             /** Versuch */
@@ -1185,34 +1205,38 @@ export interface components {
             schluessel: string;
             /** Startzeit */
             startzeit: string | null;
-            /** Status */
-            status: string;
+            status: components["schemas"]["Status"];
             /** Versuch */
             versuch: string | null;
             /** Versuch Id */
             versuch_id: number | null;
             weg: components["schemas"]["Weg"];
         };
-        /** Entscheid */
+        /**
+         * Entscheid
+         * @description Gilt für die Datei, wie die Meldung sie beschrieb. Schreibt das Messprogramm danach
+         *     weiter oder legt es unter demselben Namen eine neue an, gilt er für sie nicht.
+         */
         Entscheid: {
             /** Datei */
             datei: string;
+            entscheid: components["schemas"]["Entscheidung"];
             /**
-             * Entscheid
-             * @enum {string}
+             * Letzte Aenderung
+             * Format: date-time
              */
-            entscheid: "uebergeben" | "verwerfen";
+            letzte_aenderung: string;
             /** Pruefstand */
             pruefstand: string;
         };
+        /** @enum {string} */
+        Entscheidung: "uebergeben" | "verwerfen";
         /** EreignisAus */
         EreignisAus: {
             /** Grund */
             grund: string | null;
-            /** Status Alt */
-            status_alt: string | null;
-            /** Status Neu */
-            status_neu: string;
+            status_alt: components["schemas"]["Status"] | null;
+            status_neu: components["schemas"]["Status"];
             /** Wer */
             wer: string | null;
             /**
@@ -1221,6 +1245,8 @@ export interface components {
              */
             zeit: string;
         };
+        /** @enum {string} */
+        Ergebnis: "geprueft" | "quarantaene" | "abgebrochen" | "ueberholt" | "fehler";
         /** FassungAus */
         FassungAus: {
             /** Abgeholt Am */
@@ -1387,8 +1413,7 @@ export interface components {
         Gruppe: {
             /** Name */
             name: string;
-            /** Rolle */
-            rolle: string | null;
+            rolle: components["schemas"]["Rolle"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1399,8 +1424,7 @@ export interface components {
         Handlung: {
             /** Name */
             name: string;
-            /** Rolle */
-            rolle: string | null;
+            rolle: components["schemas"]["Rolle"] | null;
             /** Verweis */
             verweis: string;
             /** Was */
@@ -1436,6 +1460,15 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** Huellkurve */
+        Huellkurve: {
+            /** Einheit */
+            einheit: string;
+            /** Maximum */
+            maximum: number[];
+            /** Minimum */
+            minimum: number[];
+        };
         /** Ich */
         Ich: {
             /** Aussteller */
@@ -1449,7 +1482,7 @@ export interface components {
             /** Name */
             name: string;
             /** Rollen */
-            rollen: string[];
+            rollen: components["schemas"]["Rolle"][];
         };
         /** Kanalkennwerte */
         Kanalkennwerte: {
@@ -1603,12 +1636,14 @@ export interface components {
                 [key: string]: string | number | null;
             };
         };
-        /** LiegenGeblieben */
+        /**
+         * LiegenGeblieben
+         * @description Eine vorläufige Datei, die ein Übergabedienst als liegen geblieben gemeldet hat.
+         */
         LiegenGeblieben: {
             /** Datei */
             datei: string;
-            /** Entscheid */
-            entscheid?: string | null;
+            entscheid?: components["schemas"]["Entscheidung"] | null;
             /** Entschieden Am */
             entschieden_am?: string | null;
             /** Entschieden Von */
@@ -1633,7 +1668,7 @@ export interface components {
             /** Name */
             name: string;
             /** Rollen */
-            rollen: string[];
+            rollen: components["schemas"]["Rolle"][];
             /** Zugang */
             zugang: string;
         };
@@ -1642,17 +1677,17 @@ export interface components {
          * @description Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.
          */
         Meldung: {
-            /** Art */
-            art: string;
+            art: components["schemas"]["Meldungsart"];
             /** Seit */
             seit: string | null;
             /** Text */
             text: string;
             /** Verweis */
             verweis: string;
-            /** Zustaendig */
-            zustaendig: string;
+            zustaendig: components["schemas"]["Rolle"];
         };
+        /** @enum {string} */
+        Meldungsart: "quarantaene" | "liegen_geblieben" | "fehlgeschlagen" | "messrechner" | "nicht_hochgeladen" | "profil_stockt" | "regelguete_laufend" | "regelguete" | "fehlt_im_speicher" | "abgleich" | "freigabe" | "pruefbericht" | "vergleichsbericht" | "vergleich_ueberholt" | "weitergabe";
         /** Messprogramm */
         Messprogramm: {
             /** Ausnahmen */
@@ -1689,12 +1724,40 @@ export interface components {
             lokal_vorhanden: number | null;
             /** Pruefstand */
             pruefstand: string;
+            /** Unlesbar */
+            unlesbar: boolean;
             /** Wartend */
             wartend: components["schemas"]["Wartend"][];
             /** Wartet Auf Hochladen */
             wartet_auf_hochladen: number | null;
             /** Wartet Auf Quittung */
             wartet_auf_quittung: number | null;
+        };
+        /**
+         * Messvorschau
+         * @description Die Vorschau einer Messdatei, wie die Auswertung sie im Speicher abgelegt hat.
+         */
+        Messvorschau: {
+            /** Abschnitt S */
+            abschnitt_s: number;
+            /** Abtastrate Hz */
+            abtastrate_hz: number;
+            /** Format */
+            format: number;
+            /** Kanaele */
+            kanaele: {
+                [key: string]: components["schemas"]["Huellkurve"];
+            };
+        };
+        /**
+         * Offen
+         * @description Wie viele Dateien auf jemanden warten, für die Zahl in der Navigation.
+         */
+        Offen: {
+            /** Fehlgeschlagen */
+            fehlgeschlagen: number;
+            /** Quarantaene */
+            quarantaene: number;
         };
         /**
          * OhneZuordnung
@@ -1755,11 +1818,7 @@ export interface components {
             versuch_id: number;
             /** Voraussichtliches Ende */
             voraussichtliches_ende: string | null;
-            /**
-             * Zustand
-             * @enum {string}
-             */
-            zustand: "laeuft" | "stockt" | "beendet" | "ruht";
+            zustand: components["schemas"]["Zustand"];
         };
         /**
          * PruefberichtAus
@@ -1974,6 +2033,10 @@ export interface components {
             /** Zuordenbar */
             zuordenbar: string[];
         };
+        /** @enum {string} */
+        Rolle: "lesen" | "pruefen" | "fachverantwortung" | "verwaltung";
+        /** @enum {string} */
+        Schritt: "laden" | "erkennen" | "vereinheitlichen" | "rechnen" | "schreiben";
         /** SignalAus */
         SignalAus: {
             /** Art */
@@ -2066,6 +2129,8 @@ export interface components {
             /** Sichtbar */
             sichtbar: number;
         };
+        /** @enum {string} */
+        Status: "eingegangen" | "geprueft" | "quarantaene" | "abgebrochen";
         /**
          * Stelle
          * @description Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1.
@@ -2158,8 +2223,7 @@ export interface components {
              * Format: date-time
              */
             begonnen_am: string;
-            /** Ergebnis */
-            ergebnis: string | null;
+            ergebnis: components["schemas"]["Ergebnis"] | null;
             /** Erkannt Am */
             erkannt_am: string | null;
             /** Fassung */
@@ -2170,8 +2234,7 @@ export interface components {
             gerechnet_am: string | null;
             /** Grund */
             grund: string | null;
-            /** Schritt */
-            schritt: string | null;
+            schritt: components["schemas"]["Schritt"] | null;
             /** Vereinheitlicht Am */
             vereinheitlicht_am: string | null;
             /** Version */
@@ -2455,6 +2518,8 @@ export interface components {
             /** Wert */
             wert: number;
         };
+        /** @enum {string} */
+        Zustand: "laeuft" | "stockt" | "beendet" | "ruht";
     };
     responses: never;
     parameters: never;
@@ -2774,7 +2839,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Messvorschau"];
                 };
             };
             /** @description Validation Error */
@@ -2914,7 +2979,9 @@ export interface operations {
     };
     profillaeufe_api_profillaeufe_get: {
         parameters: {
-            query?: never;
+            query?: {
+                versuch_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2928,6 +2995,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Profillaeufe"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3377,6 +3453,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Stand"];
+                };
+            };
+        };
+    };
+    offen_api_stand_offen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offen"];
                 };
             };
         };

@@ -19,9 +19,11 @@ import {
 
 import { useAbfrage, useAusloesen, useIch, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
-import { ganz, groesse, vor, zeit } from "../format";
+import { anfrage, lesen } from "../api/wege";
+import { dateiname, ganz, groesse, vor, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { kontakt } from "../teile/kontakt";
+import { LiegenGeblieben } from "../teile/LiegenGeblieben";
 import { LaufendeProfile } from "../teile/Profillauf";
 import { Seite } from "../teile/Seite";
 import { stationen } from "../teile/stationen";
@@ -87,6 +89,11 @@ function Messrechner({ s }: { s: StandDaten }) {
                 <TableCell>
                   <StatusDot status={kontakt(m.letzter_kontakt, jetzt)} label={vor(m.letzter_kontakt, jetzt)} />
                   <span className="ms-2 text-muted">{m.letzter_kontakt ? zeit(m.letzter_kontakt) : ""}</span>
+                  {m.unlesbar ? (
+                    <Chip size="xs" tone="danger" className="ms-2">
+                      Lebenszeichen nicht lesbar
+                    </Chip>
+                  ) : null}
                 </TableCell>
                 <TableCell numeric>{ganz(m.wartet_auf_hochladen)}</TableCell>
                 <TableCell numeric>{ganz(m.lokal_vorhanden)}</TableCell>
@@ -104,7 +111,7 @@ function Messrechner({ s }: { s: StandDaten }) {
 
 function Abgleich({ s }: { s: StandDaten }) {
   const rolle = useRolle("verwaltung");
-  const jetzt = useAusloesen<Schemas["AbgleichAus"]>(() => "/api/abgleiche");
+  const jetzt = useAusloesen(() => anfrage("post", "/api/abgleiche"));
   const lauf = s.letzter_abgleich;
   return (
     <Card>
@@ -230,7 +237,6 @@ function Meldungen({ s }: { s: StandDaten }) {
   );
 }
 
-const ENTSCHEID: Record<string, string> = { uebergeben: "als abgebrochen übergeben", verwerfen: "verwerfen" };
 
 function NichtHochgeladen({ s }: { s: StandDaten }) {
   const wartend = s.messrechner.flatMap((m) => m.wartend.map((w) => ({ ...w, pruefstand: m.pruefstand })));
@@ -272,76 +278,6 @@ function NichtHochgeladen({ s }: { s: StandDaten }) {
   );
 }
 
-function LiegenGeblieben({ s }: { s: StandDaten }) {
-  const rolle = useRolle("pruefen");
-  const entscheide = useAusloesen<Schemas["LiegenGeblieben"][], Schemas["Entscheid"]>(
-    () => "/api/liegen-geblieben/entscheid",
-    (entscheid) => entscheid,
-  );
-  if (s.liegen_geblieben.length === 0) return null;
-  return (
-    <Card tone="warning">
-      <CardHeader>
-        <CardTitle as="h2">Liegen gebliebene Messungen</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-3 text-sm">
-          Diese vorläufigen Dateien haben sich seit über einem Tag nicht geändert, der Lauf ist vermutlich
-          abgebrochen. Übergeben heisst: Die Datei kommt als abgebrochen in den Speicher, ohne Kennwerte.
-          Verwerfen heisst: Der Messrechner löscht sie. Er führt den Entscheid bei seinem nächsten
-          Durchlauf aus.
-        </p>
-        {entscheide.error ? <AlertBanner tone="danger">{entscheide.error.message}</AlertBanner> : null}
-        <Table density="compact" aria-label="Liegen gebliebene vorläufige Dateien">
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>Prüfstand</TableHeaderCell>
-              <TableHeaderCell>Datei</TableHeaderCell>
-              <TableHeaderCell numeric>Grösse</TableHeaderCell>
-              <TableHeaderCell>Letzte Änderung</TableHeaderCell>
-              <TableHeaderCell>Entscheid</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {s.liegen_geblieben.map((g) => (
-              <TableRow key={`${g.pruefstand}/${g.datei}`}>
-                <TableCell>{g.pruefstand}</TableCell>
-                <TableCell>{g.datei}</TableCell>
-                <TableCell numeric>{groesse(g.groesse_byte)}</TableCell>
-                <TableCell>{zeit(g.letzte_aenderung)}</TableCell>
-                <TableCell>
-                  {g.entscheid ? (
-                    <span>
-                      {ENTSCHEID[g.entscheid] ?? g.entscheid}, entschieden von {g.entschieden_von}. Wartet auf
-                      den Messrechner.
-                    </span>
-                  ) : (
-                    <span className="flex flex-wrap gap-2">
-                      {(["uebergeben", "verwerfen"] as const).map((entscheid) => (
-                        <Button
-                          key={entscheid}
-                          variant="secondary"
-                          size="sm"
-                          pending={entscheide.isPending}
-                          disabled={!rolle.darf}
-                          disabledReason={rolle.grund}
-                          onClick={() => entscheide.mutate({ pruefstand: g.pruefstand, datei: g.datei, entscheid })}
-                        >
-                          {entscheid === "uebergeben" ? "Als abgebrochen übergeben" : "Verwerfen"}
-                        </Button>
-                      ))}
-                    </span>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
 function Fehlgeschlagen({ s }: { s: StandDaten }) {
   if (s.fehlgeschlagen.length === 0) return null;
   return (
@@ -363,7 +299,7 @@ function Fehlgeschlagen({ s }: { s: StandDaten }) {
             {s.fehlgeschlagen.map((f) => (
               <TableRow key={f.datei_id}>
                 <TableCell>
-                  <Verweis zu={`/dateien/${f.datei_id}`}>{f.schluessel.split("/").pop()}</Verweis>
+                  <Verweis zu={`/dateien/${f.datei_id}`}>{dateiname(f.schluessel)}</Verweis>
                 </TableCell>
                 <TableCell>{f.fehler}</TableCell>
                 <TableCell numeric>{f.fehlversuche}</TableCell>
@@ -378,7 +314,7 @@ function Fehlgeschlagen({ s }: { s: StandDaten }) {
 }
 
 export function Stand() {
-  const stand = useAbfrage<StandDaten>("/api/stand", undefined, { alleSekunden: 10 });
+  const stand = useAbfrage(lesen("/api/stand"), { alleSekunden: 10 });
   return (
     <Seite titel="Stand" beschreibung="Was eingegangen ist, was wartet und wo jemand hinsehen muss.">
       <Geladen abfrage={stand}>

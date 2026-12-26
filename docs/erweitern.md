@@ -117,7 +117,8 @@ eintragen. Die Plattform bricht ab, wenn sich Grenzen ändern, ohne dass die Fas
 
 Papier, Farben, benannte Seiten und Anhang stehen in `praeambel.tex.j2` und gelten auch für den
 Vergleich mehrerer Läufe. Dessen Seiten stehen in `vergleichsbericht.tex.j2`, was verglichen
-wird, in `laufvergleich.py`, mit eigener Nummer der Vorlage. Eine neue Messgrösse erscheint
+wird, in `laufvergleich/`: die Tabellen in `tabellen.py`, die Diagramme in `zeichnung.py`, die
+Nummer der Vorlage in `satz.py`. Eine neue Messgrösse erscheint
 dort von selbst, sobald sie im Prüfbericht ein Verlauf oder ein Kollektiv ist. Ob es eine
 Auswertung auf Abruf oder ein abgelegter Bericht ist, entscheidet nur `angaben-vergleich.tex.j2`.
 Fassungen und Freigabe beider Berichte stehen in `ablage.py`, die Weitergabe an Kunden in
@@ -135,11 +136,13 @@ Fassungen und Freigabe beider Berichte stehen in `ablage.py`, die Weitergabe an 
 4. Anmelden und auf «Mein Zugang» nachsehen, ob Kennung, Gruppen und Rollen stimmen.
 
 Ein neues Feld, das festhält, wer etwas getan hat, bekommt immer eine zweite Spalte für die
-Kennung (`handelnd.py`) und einen Eintrag in `handlungen()` in `abfragen/handlungen.py`.
+Kennung (`handelnd.py`) und einen Eintrag in der Tabelle `QUELLEN` in `abfragen/handlungen.py`.
 
 ## Das Schema ändern
 
-1. Modell in `datenbank/…/modelle.py` ändern.
+1. Modell in `datenbank/…/modelle/` ändern: `buch.py` für die Buchführung, `kennwerte.py` für
+   das Sternschema. Feste Wertemengen wie der Status stehen einmal in `werte.py`. Daraus
+   entstehen der Typ und die Bedingung in der Datenbank.
 2. Eine neue Migration schreiben, mit `upgrade` und `downgrade`. Angewendete Migrationen
    werden nie geändert.
 3. Umbauten in zwei Schritten: erst erweitern (neue Spalte, beide befüllen), in einer
@@ -153,3 +156,11 @@ Kennung (`handelnd.py`) und einen Eintrag in `handlungen()` in `abfragen/handlun
 Nach jeder Änderung an Wegen oder Antworten: `make typen`. Das schreibt die Beschreibung
 neu und erzeugt daraus die Typen der Oberfläche. Ein Test und die Pipeline prüfen, dass
 beides zum Code passt. Passt die Oberfläche nicht mehr zur Antwort, scheitert ihr Bau.
+
+In der Oberfläche nennt eine Anfrage nur den Weg, wie er in der Beschreibung steht, und die
+Angaben dazu. Welche es braucht und was zurückkommt, weiss der Typprüfer (`src/api/wege.ts`):
+
+```ts
+useAbfrage(lesen("/api/versuche/{versuch_id}/verlauf", { pfad: { versuch_id: 3 } }));
+useAusloesen((id: number) => anfrage("post", "/api/dateien/{datei_id}/anstoss", { pfad: { datei_id: id } }));
+```

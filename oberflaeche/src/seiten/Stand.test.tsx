@@ -36,6 +36,7 @@ const STAND = {
     {
       pruefstand: "P1",
       letzter_kontakt: "2026-03-04T11:59:00Z",
+      unlesbar: false,
       laufend: [],
       wartet_auf_hochladen: 1,
       wartend: [
@@ -55,6 +56,7 @@ const STAND = {
     {
       pruefstand: "P4",
       letzter_kontakt: null,
+      unlesbar: false,
       laufend: [],
       wartet_auf_hochladen: null,
       wartend: [],
@@ -219,6 +221,7 @@ it("lässt die Rolle pruefen über eine liegen gebliebene Messung entscheiden", 
   expect(gesehen.find((a) => a.art === "POST")?.inhalt).toEqual({
     pruefstand: "P1",
     datei: "P1-V001_0004.tdms.tmp",
+    letzte_aenderung: "2026-03-02T09:00:00Z",
     entscheid: "uebergeben",
   });
 });

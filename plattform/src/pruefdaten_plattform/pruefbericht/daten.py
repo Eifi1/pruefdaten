@@ -17,16 +17,17 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Datei, Rechenvorschrift
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_fachlogik.verzeichnis import (
     KLASSIERUNG_NACH_MESSGROESSE,
     NACH_SIGNAL,
     REGELKREISE,
 )
+from pruefdaten_plattform import dateiname
 from pruefdaten_plattform.grenzen import verletzt
 from pruefdaten_plattform.pruefbericht.anhang import Tabelle, tabellen
 from pruefdaten_plattform.pruefbericht.grundlage import Grenzpaar, grundlagen
 from pruefdaten_plattform.pruefbericht.mittelwerte import mittelwerte
-from pruefdaten_plattform.verbuchen import Sitzungen
 
 
 class NichtsZuBerichten(Exception):
@@ -306,7 +307,7 @@ def sammle(sitzungen: Sitzungen, versuch_id: int) -> Berichtsdaten:
 
 def sammle_lauf(sitzung: Session, versuch_id: int) -> Berichtsdaten:
     """Wie sammle, in einer offenen Momentaufnahme: So passen mehrere Läufe zusammen."""
-    grundlage = grundlagen(sitzung, versuch_id).get(versuch_id)
+    grundlage = grundlagen(sitzung, [versuch_id]).get(versuch_id)
     if grundlage is None:
         raise LookupError(f"Den Versuch {versuch_id} gibt es nicht")
     if not grundlage.nummern:
@@ -339,7 +340,7 @@ def sammle_lauf(sitzung: Session, versuch_id: int) -> Berichtsdaten:
     ]
     ohne = [
         OhneKennwerte(
-            datei=d.schluessel.rsplit("/", 1)[-1],
+            datei=dateiname(d.schluessel),
             lastzyklus=d.lastzyklus,
             status=d.status,
             grund=d.quarantaene_grund or d.fehler,

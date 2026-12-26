@@ -167,3 +167,11 @@ def test_passen_zwei_regeln_entscheidet_nicht_die_reihenfolge() -> None:
 
     with pytest.raises(ValueError, match="Mehrere Regeln passen auf die Datei: TestSuite, "):
         regeln.klassifiziere(kanaele("Data", "Force"), (*G, zweite))
+
+
+def test_ohne_kraftkanal_nennt_der_fehler_den_kanal() -> None:
+    ohne = kanaele("Data", "Displacement", "Temperature", wf_increment="0.002")
+    regel = [replace(NACH_NAME["TestSuite"], pflicht=frozenset({"Displacement"}))]
+
+    with pytest.raises(ValueError, match="Kraftkanal «Force» fehlt"):
+        regeln.beschreibe({}, ohne, regel)

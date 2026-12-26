@@ -70,12 +70,12 @@ def main() -> None:
             )
             print(f"Version {v.version}: {frei}{'  (installiert)' if v.version == VERSION else ''}")
     else:
-        speicher = einstellung.speicher()
+        zugriff = einstellung.zugriff()
         if a.befehl == "eingang":
-            verbuchen = functools.partial(verbuche, sitzungen, speicher)
+            verbuchen = functools.partial(verbuche, zugriff)
             uvicorn.run(anwendung(einstellung.bucket(), verbuchen), host=a.adresse, port=a.port)
         elif a.befehl == "abgleich":
-            bericht = abgleich(sitzungen, speicher, vorsatz=a.vorsatz)
+            bericht = abgleich(zugriff, vorsatz=a.vorsatz)
             print(
                 f"{len(bericht.nachverbucht)} nachverbucht, "
                 f"{len(bericht.nachquittiert)} nachquittiert, "
@@ -86,6 +86,6 @@ def main() -> None:
                 print(f"  fehlt im Speicher: {schluessel}")
         elif a.befehl == "verarbeiten":
             dateien = offene(sitzungen, auch_quarantaene=a.auch_quarantaene)
-            _berichte(verarbeite_alle(sitzungen, speicher, dateien))
+            _berichte(verarbeite_alle(zugriff, dateien))
         else:
-            _berichte(verarbeite_alle(sitzungen, speicher, veraltete(sitzungen)))
+            _berichte(verarbeite_alle(zugriff, veraltete(sitzungen)))

@@ -1,11 +1,15 @@
-"""Was unter der Kennung einer Person festgehalten ist."""
+"""Was unter der Kennung einer Person festgehalten ist.
 
-import posixpath
+Jede Tabelle, die eine Kennung führt, ist eine Quelle in QUELLEN. Kommt eine dazu, kommt hier
+eine Zeile dazu.
+"""
+
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import Select, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from pruefdaten_datenbank.modelle import (
     Abgleichslauf,
@@ -19,163 +23,169 @@ from pruefdaten_datenbank.modelle import (
     Weitergabe,
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
+from pruefdaten_plattform import dateiname
 from pruefdaten_plattform.pruefbericht.laufvergleich import kennung as kennung_des_vergleichs
 from pruefdaten_schnittstelle import modelle as m
 
 HANDLUNGEN = 50
 
+type Spalte = InstrumentedAttribute[Any]
+
+
+@dataclass(frozen=True)
+class Quelle:
+    """Wo eine Art von Handlung steht, und wie sie sich liest."""
+
+    kennung: Spalte
+    zeit: Spalte
+    name: Spalte
+    dazu: Select[*tuple[Any, ...]]  # was text und verweis brauchen, mit den Verknüpfungen
+    text: Callable[[Any], str]
+    verweis: Callable[[Any], str]
+    rolle: Spalte | None = None
+
+    def lies(self, sitzung: Session, kennung: str) -> list[m.Handlung]:
+        spalten = [self.zeit.label("zeit"), self.name.label("name")]
+        if self.rolle is not None:
+            spalten.append(self.rolle.label("rolle"))
+        return [
+            m.Handlung(
+                zeit=z.zeit,
+                was=self.text(z),
+                verweis=self.verweis(z),
+                name=z.name,
+                rolle=z.rolle if self.rolle is not None else None,
+            )
+            for z in sitzung.execute(
+                self.dazu.add_columns(*spalten)
+                .where(self.kennung == kennung)
+                .order_by(self.zeit.desc())
+                .limit(HANDLUNGEN)
+            )
+        ]
+
+
+def _regel(z: Any) -> str:
+    an = f" an {z.pruefstand}" if z.pruefstand else ""
+    return f"Regel {z.messprogramm}{an}, Fassung {z.fassung}"
+
+
+def _bericht(z: Any) -> str:
+    return f"{z.versuch or kennung_des_vergleichs(z.vergleich)}: Bericht, Fassung {z.nummer}"
+
+
+def _zum_bericht(z: Any) -> str:
+    return f"/versuche/{z.versuch_id}" if z.versuch_id else f"/vergleiche/{z.vergleich_id}"
+
+
+_REGEL = select(Regel.messprogramm, Regel.pruefstand, Regel.fassung)
+_BERICHT = (
+    select(
+        Pruefbericht.nummer,
+        Pruefbericht.versuch_id,
+        Pruefbericht.vergleich_id,
+        Versuch.name.label("versuch"),
+        Vergleich.nummer.label("vergleich"),
+    )
+    .select_from(Pruefbericht)
+    .outerjoin(Versuch, Versuch.id == Pruefbericht.versuch_id)
+    .outerjoin(Vergleich, Vergleich.id == Pruefbericht.vergleich_id)
+)
+
+QUELLEN = (
+    Quelle(
+        VersuchAenderung.wer_kennung,
+        VersuchAenderung.zeit,
+        VersuchAenderung.wer,
+        select(
+            VersuchAenderung.feld, VersuchAenderung.versuch_id, Versuch.name.label("versuch")
+        ).join(Versuch, Versuch.id == VersuchAenderung.versuch_id),
+        lambda z: f"{z.versuch}: {z.feld} geändert",
+        lambda z: f"/versuche/{z.versuch_id}",
+    ),
+    Quelle(
+        Ereignis.wer_kennung,
+        Ereignis.zeit,
+        Ereignis.wer,
+        select(Ereignis.grund, Ereignis.datei_id, Datei.schluessel).join(
+            Datei, Datei.id == Ereignis.datei_id
+        ),
+        lambda z: f"{dateiname(z.schluessel)}: {z.grund}",
+        lambda z: f"/dateien/{z.datei_id}",
+    ),
+    Quelle(
+        Abgleichslauf.wer_kennung,
+        Abgleichslauf.zeit,
+        Abgleichslauf.wer,
+        select(Abgleichslauf.id),
+        lambda _: "Abgleich ausgelöst",
+        lambda _: "/",
+    ),
+    Quelle(
+        Regel.vorgeschlagen_kennung,
+        Regel.vorgeschlagen_am,
+        Regel.vorgeschlagen_von,
+        _REGEL,
+        lambda z: f"{_regel(z)} vorgeschlagen",
+        lambda _: "/regeln",
+    ),
+    Quelle(
+        Regel.freigegeben_kennung,
+        Regel.freigegeben_am,
+        Regel.freigegeben_von,
+        _REGEL,
+        lambda z: f"{_regel(z)} freigegeben",
+        lambda _: "/regeln",
+        rolle=Regel.freigegeben_rolle,
+    ),
+    Quelle(
+        Vergleich.angelegt_kennung,
+        Vergleich.angelegt_am,
+        Vergleich.angelegt_von,
+        select(Vergleich.id, Vergleich.nummer),
+        lambda z: f"{kennung_des_vergleichs(z.nummer)} angelegt",
+        lambda z: f"/vergleiche/{z.id}",
+    ),
+    Quelle(
+        Pruefbericht.erstellt_kennung,
+        Pruefbericht.erstellt_am,
+        Pruefbericht.erstellt_von,
+        _BERICHT,
+        lambda z: f"{_bericht(z)} erstellt",
+        _zum_bericht,
+    ),
+    Quelle(
+        Pruefbericht.freigegeben_kennung,
+        Pruefbericht.freigegeben_am,
+        Pruefbericht.freigegeben_von,
+        _BERICHT,
+        lambda z: f"{_bericht(z)} freigegeben",
+        _zum_bericht,
+        rolle=Pruefbericht.freigegeben_rolle,
+    ),
+    Quelle(
+        Weitergabe.erfasst_kennung,
+        Weitergabe.erfasst_am,
+        Weitergabe.erfasst_von,
+        _BERICHT.add_columns(Weitergabe.empfaenger).join(
+            Weitergabe, Weitergabe.pruefbericht_id == Pruefbericht.id
+        ),
+        lambda z: f"{_bericht(z)}: Weitergabe an {z.empfaenger} eingetragen",
+        _zum_bericht,
+    ),
+    Quelle(
+        Vorschrift.freigegeben_kennung,
+        Vorschrift.freigegeben_am,
+        Vorschrift.freigegeben_von,
+        select(Vorschrift.version),
+        lambda z: f"Rechenvorschrift {z.version} freigegeben",
+        lambda _: "/rechenvorschriften",
+        rolle=Vorschrift.freigegeben_rolle,
+    ),
+)
+
 
 def handlungen(sitzung: Session, kennung: str) -> list[m.Handlung]:
     """Was unter einer Kennung festgehalten ist, über alle Tabellen, das Jüngste zuerst."""
-    gefunden: list[m.Handlung] = []
-
-    def lies[*T](
-        was: Select[*T],
-        von: Any,
-        am: Any,
-        text: Callable[[Any], str],
-        verweis: Callable[[Any], str],
-    ) -> None:
-        """Eine Tabelle: von ist die Spalte der Kennung, am die Zeit dazu."""
-        for zeile in sitzung.execute(
-            was.where(von == kennung).order_by(am.desc()).limit(HANDLUNGEN)
-        ).all():
-            gefunden.append(
-                m.Handlung(
-                    zeit=zeile.zeit,
-                    was=text(zeile),
-                    verweis=verweis(zeile),
-                    name=zeile.name,
-                    rolle=getattr(zeile, "rolle", None),
-                )
-            )
-
-    a, e, g, r, v, b, w = (
-        VersuchAenderung,
-        Ereignis,
-        Abgleichslauf,
-        Regel,
-        Vergleich,
-        Pruefbericht,
-        Weitergabe,
-    )
-    lies(
-        select(
-            a.zeit, a.wer.label("name"), a.feld, a.versuch_id, Versuch.name.label("versuch")
-        ).join(Versuch, Versuch.id == a.versuch_id),
-        a.wer_kennung,
-        a.zeit,
-        lambda z: f"{z.versuch}: {z.feld} geändert",
-        lambda z: f"/versuche/{z.versuch_id}",
-    )
-    lies(
-        select(e.zeit, e.wer.label("name"), e.grund, e.datei_id, Datei.schluessel).join(
-            Datei, Datei.id == e.datei_id
-        ),
-        e.wer_kennung,
-        e.zeit,
-        lambda z: f"{posixpath.basename(z.schluessel)}: {z.grund}",
-        lambda z: f"/dateien/{z.datei_id}",
-    )
-    lies(
-        select(g.zeit, g.wer.label("name")),
-        g.wer_kennung,
-        g.zeit,
-        lambda _: "Abgleich ausgelöst",
-        lambda _: "/",
-    )
-    regel = (r.messprogramm, r.pruefstand, r.fassung)
-
-    def regelname(z: Any) -> str:
-        an = f" an {z.pruefstand}" if z.pruefstand else ""
-        return f"Regel {z.messprogramm}{an}, Fassung {z.fassung}"
-
-    lies(
-        select(r.vorgeschlagen_am.label("zeit"), r.vorgeschlagen_von.label("name"), *regel),
-        r.vorgeschlagen_kennung,
-        r.vorgeschlagen_am,
-        lambda z: f"{regelname(z)} vorgeschlagen",
-        lambda _: "/regeln",
-    )
-    lies(
-        select(
-            r.freigegeben_am.label("zeit"),
-            r.freigegeben_von.label("name"),
-            r.freigegeben_rolle.label("rolle"),
-            *regel,
-        ),
-        r.freigegeben_kennung,
-        r.freigegeben_am,
-        lambda z: f"{regelname(z)} freigegeben",
-        lambda _: "/regeln",
-    )
-    lies(
-        select(v.angelegt_am.label("zeit"), v.angelegt_von.label("name"), v.id, v.nummer),
-        v.angelegt_kennung,
-        v.angelegt_am,
-        lambda z: f"{kennung_des_vergleichs(z.nummer)} angelegt",
-        lambda z: f"/vergleiche/{z.id}",
-    )
-    bericht = (
-        b.nummer,
-        b.versuch_id,
-        b.vergleich_id,
-        Versuch.name.label("versuch"),
-        v.nummer.label("vb"),
-    )
-
-    def berichtsname(z: Any) -> str:
-        wozu = z.versuch or kennung_des_vergleichs(z.vb)
-        return f"{wozu}: Bericht, Fassung {z.nummer}"
-
-    def zum_bericht(z: Any) -> str:
-        return f"/versuche/{z.versuch_id}" if z.versuch_id else f"/vergleiche/{z.vergleich_id}"
-
-    def berichte(*spalten: Any) -> Select[Any]:
-        return (
-            select(*spalten, *bericht)
-            .select_from(b)
-            .outerjoin(Versuch, Versuch.id == b.versuch_id)
-            .outerjoin(v, v.id == b.vergleich_id)
-        )
-
-    lies(
-        berichte(b.erstellt_am.label("zeit"), b.erstellt_von.label("name")),
-        b.erstellt_kennung,
-        b.erstellt_am,
-        lambda z: f"{berichtsname(z)} erstellt",
-        zum_bericht,
-    )
-    lies(
-        berichte(
-            b.freigegeben_am.label("zeit"),
-            b.freigegeben_von.label("name"),
-            b.freigegeben_rolle.label("rolle"),
-        ),
-        b.freigegeben_kennung,
-        b.freigegeben_am,
-        lambda z: f"{berichtsname(z)} freigegeben",
-        zum_bericht,
-    )
-    lies(
-        berichte(w.erfasst_am.label("zeit"), w.erfasst_von.label("name"), w.empfaenger).join(
-            w, w.pruefbericht_id == b.id
-        ),
-        w.erfasst_kennung,
-        w.erfasst_am,
-        lambda z: f"{berichtsname(z)}: Weitergabe an {z.empfaenger} eingetragen",
-        zum_bericht,
-    )
-    lies(
-        select(
-            Vorschrift.freigegeben_am.label("zeit"),
-            Vorschrift.freigegeben_von.label("name"),
-            Vorschrift.freigegeben_rolle.label("rolle"),
-            Vorschrift.version,
-        ),
-        Vorschrift.freigegeben_kennung,
-        Vorschrift.freigegeben_am,
-        lambda z: f"Rechenvorschrift {z.version} freigegeben",
-        lambda _: "/rechenvorschriften",
-    )
+    gefunden = [h for quelle in QUELLEN for h in quelle.lies(sitzung, kennung)]
     return sorted(gefunden, key=lambda h: h.zeit, reverse=True)[:HANDLUNGEN]

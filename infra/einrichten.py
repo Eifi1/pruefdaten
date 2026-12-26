@@ -87,19 +87,6 @@ def richte_ein(s3: S3Client, bucket: str, ziel: str = ZIEL_TESTS) -> None:
     )
 
 
-def raeume_ab(s3: S3Client, bucket: str) -> None:
-    """Entfernt einen Bucket mit allen Fassungen. Nur für Tests."""
-    for seite in s3.get_paginator("list_object_versions").paginate(Bucket=bucket):
-        for eintrag in [*seite.get("Versions", []), *seite.get("DeleteMarkers", [])]:
-            s3.delete_object(
-                Bucket=bucket,
-                Key=eintrag["Key"],
-                VersionId=eintrag["VersionId"],
-                BypassGovernanceRetention=True,
-            )
-    s3.delete_bucket(Bucket=bucket)
-
-
 if __name__ == "__main__":
     richte_ein(verbinde(), BUCKET, ZIEL_PLATTFORM)
     print(f"Bucket {BUCKET} ist eingerichtet und meldet an die Plattform")

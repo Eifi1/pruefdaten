@@ -5,7 +5,8 @@
 //   lokal  eine der erfundenen Personen der lokalen Entwicklung, ohne Anmeldung.
 import type { UserManager } from "oidc-client-ts";
 
-import { type Erneuert, hole, merkeZugang, type Schemas, setzeErneuern, verwirfZugang } from "./client";
+import { type Erneuert, merkeZugang, type Schemas, schicke, setzeErneuern, verwirfZugang } from "./client";
+import { lesen } from "./wege";
 
 export type Wie = Schemas["Anmeldung"];
 export type LokalePerson = Schemas["LokalePerson"];
@@ -129,7 +130,7 @@ let beginnt: Promise<Beginn> | null = null;
 
 /** Fragt, wie man sich anmeldet, und ob man es schon ist. */
 export function beginne(): Promise<Beginn> {
-  beginnt ??= hole<Wie>("/api/anmeldung")
+  beginnt ??= schicke(lesen("/api/anmeldung"))
     .then((wie): Promise<Beginn> | Beginn => {
       if (wie.art === "oidc") return beginneMitDienst(wie);
       const person = startPerson(wie.personen);

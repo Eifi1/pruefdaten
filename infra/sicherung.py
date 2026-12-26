@@ -22,7 +22,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from infra.testdatenbank import entferne_datenbank
+from infra.datenbank import entferne_datenbank
 from sqlalchemy import URL, Connection, create_engine, make_url, text
 
 from pruefdaten_datenbank.modelle import BUCH, KENNWERTE

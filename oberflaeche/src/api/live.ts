@@ -26,8 +26,7 @@ function tabelle(data: string): string | undefined {
 export function zeigtSpeicher(weg: unknown): boolean {
   return (
     typeof weg === "string" &&
-    ["/api/stand", "/api/ueberwachung", "/api/profillaeufe"].includes(weg) ||
-    (typeof weg === "string" && weg.startsWith("/api/dateien"))
+    (["/api/stand", "/api/ueberwachung", "/api/profillaeufe"].includes(weg) || weg.startsWith("/api/dateien"))
   );
 }
 

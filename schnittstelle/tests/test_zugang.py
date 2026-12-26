@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pruefdaten_schnittstelle import lokal
-from pruefdaten_schnittstelle.anwendung import anwendung
+from pruefdaten_schnittstelle.anwendung import OHNE_ZUGRIFF, anwendung
 from pruefdaten_schnittstelle.aufruf import beschreibung_ohne_umgebung
 from pruefdaten_schnittstelle.lokal import personen_aus
 from pruefdaten_schnittstelle.zugang import Person
@@ -21,7 +21,7 @@ PERSONEN = {
 @pytest.fixture
 def schnittstelle() -> TestClient:
     """Ohne Datenbank und Speicher: Die Rollen werden geprüft, bevor es beides braucht."""
-    return TestClient(anwendung(None, None, "pruefdaten", lokal.verfahren(PERSONEN)))  # type: ignore[arg-type]
+    return TestClient(anwendung(OHNE_ZUGRIFF, "pruefdaten", lokal.verfahren(PERSONEN)))
 
 
 def als(kennwort: str) -> dict[str, str]:

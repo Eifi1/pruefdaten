@@ -129,7 +129,9 @@ geändert. Der Lauf ist vermutlich abgebrochen.
   Namen der Person, die entschieden hat.
 
 Der Messrechner führt den Entscheid bei seinem nächsten Durchlauf aus. Schreibt das
-Messprogramm in der Zwischenzeit doch weiter, gilt der Entscheid nicht.
+Messprogramm in der Zwischenzeit doch weiter oder liegt unter demselben Namen eine neue
+Datei, gilt der Entscheid nicht. Meldet die Oberfläche das schon beim Entscheiden, die Seite
+neu lesen und noch einmal hinsehen.
 
 ## 7. Ein Profil stockt oder hält die Regelgüte nicht
 

@@ -18,6 +18,7 @@ import { useState } from "react";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import { ladeHerunter, type Schemas } from "../api/client";
+import { type Anfrage, anfrage, lesen } from "../api/wege";
 import { zeit } from "../format";
 import { ABGELOEST, standWort } from "./berichtsstand";
 import { Geladen } from "./Geladen";
@@ -49,6 +50,13 @@ const TEXTE: Record<Reihe["art"], { titel: string; beschreibung: string; datei: 
   },
 };
 
+/** Die Fassungen lesen (get) oder eine neue erstellen (post). */
+function fassungenDer(art: "get" | "post", reihe: Reihe): Anfrage<Daten> {
+  return reihe.art === "versuche"
+    ? anfrage(art, "/api/versuche/{versuch_id}/pruefberichte", { pfad: { versuch_id: reihe.id } })
+    : anfrage(art, "/api/vergleiche/{vergleich_id}/pruefberichte", { pfad: { vergleich_id: reihe.id } });
+}
+
 /** Warum es gerade nichts zu erstellen gibt. Leer, wenn doch. */
 function grundGegenErstellen(d: Daten, ohneRolle: string | undefined): string | undefined {
   if (ohneRolle) return ohneRolle;
@@ -72,9 +80,11 @@ function hinweis(d: Daten, art: Reihe["art"]): string {
 function Freigabe({ bericht }: { bericht: Bericht }) {
   const rolle = useRolle("fachverantwortung");
   const [bemerkung, setBemerkung] = useState("");
-  const freigabe = useAusloesen<Daten>(
-    () => `/api/pruefberichte/${bericht.id}/freigabe`,
-    () => ({ bemerkung: bemerkung.trim() || null }),
+  const freigabe = useAusloesen(() =>
+    anfrage("post", "/api/pruefberichte/{bericht_id}/freigabe", {
+      pfad: { bericht_id: bericht.id },
+      inhalt: { bemerkung: bemerkung.trim() || null },
+    }),
   );
   return (
     <form
@@ -114,7 +124,7 @@ function Pdf({ bericht, reihe }: { bericht: Bericht; reihe: Reihe }) {
   const laden = useMutation({
     mutationFn: () =>
       ladeHerunter(
-        `/api/pruefberichte/${bericht.id}/pdf`,
+        lesen("/api/pruefberichte/{bericht_id}/pdf", { pfad: { bericht_id: bericht.id } }),
         `${TEXTE[reihe.art].datei}-${reihe.name}-${bericht.nummer}${zusatz}.pdf`,
       ),
   });
@@ -169,7 +179,7 @@ function spalten(reihe: Reihe, gueltig: number | undefined): DataTableColumn<Ber
 
 function Liste({ d, reihe }: { d: Daten; reihe: Reihe }) {
   const rolle = useRolle("pruefen");
-  const erstellen = useAusloesen<Daten>(() => `/api/${reihe.art}/${reihe.id}/pruefberichte`);
+  const erstellen = useAusloesen(() => fassungenDer("post", reihe));
   const gesperrt = grundGegenErstellen(d, rolle.grund);
   const offen = d.berichte.find((b) => b.stand === "entwurf");
   const veraltet = d.berichte.length > 0 && !d.berichte[0].aktuell;
@@ -214,7 +224,7 @@ function Liste({ d, reihe }: { d: Daten; reihe: Reihe }) {
 }
 
 export function PruefberichteKarte({ reihe }: { reihe: Reihe }) {
-  const daten = useAbfrage<Daten>(`/api/${reihe.art}/${reihe.id}/pruefberichte`, undefined, { alleSekunden: 30 });
+  const daten = useAbfrage(fassungenDer("get", reihe), { alleSekunden: 30 });
   return (
     <Card>
       <CardHeader>

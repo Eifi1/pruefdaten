@@ -1,6 +1,5 @@
 """Messdateien, ihre Fassungen und ihr Weg."""
 
-import posixpath
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,11 +17,11 @@ from pruefdaten_datenbank.modelle import (
     Versuch,
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
-from pruefdaten_plattform import QUITTUNG, VORSCHAU
+from pruefdaten_plattform import VORSCHAU, dateiname
+from pruefdaten_plattform.betrieb.messrechner import messrechner
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_schnittstelle import modelle as m
 from pruefdaten_schnittstelle.abfragen.gemeinsam import anzahl_fassungen
-from pruefdaten_schnittstelle.abfragen.messrechner import messrechner
 
 FEHLGESCHLAGEN = "fehlgeschlagen"  # kein Status der Buchführung: eine Datei mit vermerktem Fehler
 
@@ -50,7 +49,7 @@ _DATEIZEILE = (
 
 
 def _wege(sitzung: Session, speicher: Speicher, dateien: Sequence[Datei]) -> dict[int, m.Weg]:
-    """Je Datei, was ihr Weg braucht. Liest den Speicher nur unter dem gemeinsamen Vorsatz."""
+    """Je Datei, was ihr Weg braucht. Aus dem Speicher kommen nur die Lebenszeichen."""
     if not dateien:
         return {}
     ids = [d.id for d in dateien]
@@ -80,8 +79,6 @@ def _wege(sitzung: Session, speicher: Speicher, dateien: Sequence[Datei]) -> dic
     ):
         if (f := gueltige.get(einer.datei_id)) and einer.fassung == f.nummer:
             juengster[einer.datei_id] = einer
-    ordner = posixpath.commonpath([f"{QUITTUNG}/{d.schluessel}" for d in dateien])
-    quittungen = speicher.bestand(f"{ordner}/")
     rechner = {r.pruefstand: r for r in messrechner(sitzung, speicher)}
     # .all(): dict() nähme das Ergebnis sonst als Zuordnung und scheiterte
     namen = dict(sitzung.execute(select(Pruefstand.id, Pruefstand.name)).all())
@@ -90,7 +87,6 @@ def _wege(sitzung: Session, speicher: Speicher, dateien: Sequence[Datei]) -> dic
     for d in dateien:
         f = gueltige.get(d.id)
         mr = rechner.get(namen.get(d.pruefstand_id, ""))
-        quittung = quittungen.get(f"{QUITTUNG}/{d.schluessel}/{f.sha256}.json") if f else None
         passend = [r for r in rechnungen.get(d.id, []) if f and r.fassung == f.nummer]
         juengste = max(passend, key=lambda r: r.berechnet_am, default=None)
         # Wie _waehle: Sichtbar ist die zuletzt freigegebene Version der gültigen Fassung
@@ -105,9 +101,7 @@ def _wege(sitzung: Session, speicher: Speicher, dateien: Sequence[Datei]) -> dic
             untersuchung=m.UntersuchungAus.model_validate(lauf, from_attributes=True)
             if lauf
             else None,
-            quittiert_am=quittung.fassungen[0].geaendert
-            if quittung and quittung.fassungen and not quittung.geloescht
-            else None,
+            quittiert_am=f.quittiert_am if f else None,
             gerechnet_am=juengste.berechnet_am if juengste else None,
             gerechnet_mit=juengste.version if juengste else None,
             sichtbar_seit=max(frei.freigegeben_am, frei.berechnet_am) if frei else None,
@@ -127,7 +121,7 @@ def _dateizeile(zeile: Any, weg: m.Weg) -> dict[str, Any]:
     return {
         "id": d.id,
         "schluessel": d.schluessel,
-        "name": d.schluessel.rsplit("/", 1)[-1],
+        "name": dateiname(d.schluessel),
         "pruefstand": zeile.pruefstand,
         "versuch_id": d.versuch_id,
         "versuch": zeile.versuch,
@@ -208,7 +202,6 @@ def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail 
         .order_by(FaktKennwertDatei.version)
     ):
         gerechnet.setdefault(fassung, []).append(version)
-    quittungen = speicher.schluessel(f"{QUITTUNG}/{d.schluessel}/")
     vorschauen = speicher.schluessel(f"{VORSCHAU}/{d.schluessel}/")
     im_speicher = speicher.bestand(d.schluessel).get(d.schluessel)
     hochgeladen = {o.kennung: o.geaendert for o in im_speicher.fassungen} if im_speicher else {}
@@ -233,7 +226,7 @@ def datei(sitzung: Session, speicher: Speicher, datei_id: int) -> m.Dateidetail 
                 hochgeladen_am=hochgeladen.get(f.speicher_fassung),
                 speicher_fassung=f.speicher_fassung,
                 gueltig=f.nummer == hoechste,
-                quittiert=f"{QUITTUNG}/{d.schluessel}/{f.sha256}.json" in quittungen,
+                quittiert=f.quittiert_am is not None,
                 abgeholt_am=f.abgeholt_am,
                 lokal_geloescht_am=f.lokal_geloescht_am,
                 vorschau=f"{VORSCHAU}/{d.schluessel}/{f.nummer}.json" in vorschauen,

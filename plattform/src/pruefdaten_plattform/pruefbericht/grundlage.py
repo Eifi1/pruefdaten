@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 
 from sqlalchemy import select, text
@@ -82,26 +83,34 @@ class Grundlage:
         return hashlib.sha256(inhalt.encode()).hexdigest()
 
 
-def grundlagen(sitzung: Session, versuch_id: int | None = None) -> dict[int, Grundlage]:
-    """Je Versuch die Grundlage, auf der sein Bericht heute beruhte."""
-    versuche = select(Versuch, Pruefstand).join(Pruefstand, Pruefstand.id == Versuch.pruefstand_id)
+_GERECHNET = text("""
+SELECT versuch_id, datei_id, lastzyklus, fassung, version
+FROM kennwerte.sicht_messdatei WHERE versuch_id = ANY(:versuche)
+""")
+
+_KREISE = text("""
+SELECT DISTINCT versuch_id, regelkreis
+FROM kennwerte.sicht_regelguete WHERE versuch_id = ANY(:versuche)
+""")
+
+
+def grundlagen(sitzung: Session, versuch_ids: Collection[int]) -> dict[int, Grundlage]:
+    """Je gefragtem Versuch die Grundlage, auf der sein Bericht heute beruhte. Ohne die, die es
+    nicht gibt."""
+    ids = list(versuch_ids)
+    versuche = (
+        select(Versuch, Pruefstand)
+        .join(Pruefstand, Pruefstand.id == Versuch.pruefstand_id)
+        .where(Versuch.id.in_(ids))
+    )
     dateien = (
         select(Datei.versuch_id, Datei.id, Datei.status)
-        .where(Datei.versuch_id.is_not(None))
+        .where(Datei.versuch_id.in_(ids))
         .order_by(Datei.id)
     )
-    eigene = select(Grenze)
-    sicht = (
-        "SELECT versuch_id, datei_id, lastzyklus, fassung, version FROM kennwerte.sicht_messdatei"
-    )
-    if versuch_id is not None:
-        versuche = versuche.where(Versuch.id == versuch_id)
-        dateien = dateien.where(Datei.versuch_id == versuch_id)
-        eigene = eigene.where(Grenze.versuch_id == versuch_id)
-        sicht += " WHERE versuch_id = :versuch"
-
+    eigene = select(Grenze).where(Grenze.versuch_id.in_(ids))
     gerechnet: dict[int, list[Gerechnet]] = defaultdict(list)
-    for z in sitzung.execute(text(sicht), {"versuch": versuch_id} if versuch_id else {}):
+    for z in sitzung.execute(_GERECHNET, {"versuche": ids}):
         gerechnet[z.versuch_id].append(Gerechnet(z.datei_id, z.lastzyklus, z.fassung, z.version))
     mit_kennwerten = {g.datei_id for liste in gerechnet.values() for g in liste}
     ohne: dict[int, list[tuple[int, str]]] = defaultdict(list)
@@ -114,9 +123,7 @@ def grundlagen(sitzung: Session, versuch_id: int | None = None) -> dict[int, Gru
             g.r2_mindestens, g.abweichung_hoechstens, eigen=True
         )
     kreise: dict[int, set[str]] = defaultdict(set)
-    for z in sitzung.execute(
-        text("SELECT DISTINCT versuch_id, regelkreis FROM kennwerte.sicht_regelguete")
-    ):
+    for z in sitzung.execute(_KREISE, {"versuche": ids}):
         kreise[z.versuch_id].add(z.regelkreis)
     ueblich = {r.name: Grenzpaar(r.r2_mindestens, r.abweichung_hoechstens) for r in REGELKREISE}
     warten = mit_ausstehenden(

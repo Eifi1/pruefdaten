@@ -25,6 +25,7 @@ dev = [
     "pypdf>=7.4.2",
     "pytest>=9.0",
     "pytest-cov>=7.0",
+    "pytest-xdist>=3.8",
     "rainflow>=3.2",
     "ruff>=0.14",
     "vulture>=2.14",
@@ -46,7 +47,7 @@ allowed-confusables = ["–", "−", "’"]
 
 [tool.ruff.lint.per-file-ignores]
 # __table_args__ ist bei SQLAlchemy ein Klassenattribut mit Wörterbuch
-"datenbank/src/pruefdaten_datenbank/modelle.py" = ["RUF012"]
+"datenbank/src/pruefdaten_datenbank/modelle/*.py" = ["RUF012"]
 # Das Skript holt sich hilfen.py aus dem Nachbarordner
 "fachlogik/tests/pruefdateien/erzeugen.py" = ["E402"]
 
@@ -68,6 +69,7 @@ files = [
     "datenbank/src", "datenbank/tests",
     "simulation/src", "simulation/tests",
     "infra",
+    "testhilfen",
     "umgebungstests",
     "tests",
 ]

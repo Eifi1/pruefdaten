@@ -19,16 +19,16 @@ from typing import Any
 import numpy as np
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
-from umgebungstests.hilfen import Messrechner, Sitzungen, fassungen
+from umgebungstests.hilfen import Messrechner, fassungen
 
 from pruefdaten_datenbank.modelle import Bericht, Datei, Fassung, Pruefstand
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.eingang import anwendung
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.rueckweg import verbuche_bericht
-from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite_alle
 from pruefdaten_plattform.verbuchen import abgleich, verbuche
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_fremd, schreibe_lastzyklus
 
@@ -83,13 +83,13 @@ class Zustellung:
 
 
 def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
-    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, messrechner: Messrechner
+    zugriff: Zugriff, bucket: str, messrechner: Messrechner
 ) -> None:
     eingang = TestClient(
         anwendung(
             bucket,
-            functools.partial(verbuche, sitzungen, speicher),
-            functools.partial(verbuche_bericht, sitzungen, speicher),
+            functools.partial(verbuche, zugriff),
+            functools.partial(verbuche_bericht, zugriff),
         )
     )
     zustellung = Zustellung(eingang, bucket)
@@ -128,7 +128,7 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
         "P4": 1,
     }
     zustellung.warte_auf(8)
-    lauf = verarbeite_alle(sitzungen, speicher, offene(sitzungen))
+    lauf = verarbeite_alle(zugriff, offene(zugriff.sitzungen))
     assert (len(lauf.geprueft), len(lauf.quarantaene), lauf.fehler) == (7, 1, {})
 
     # --- Zwei weitere Störfälle auf schon übergebene Dateien -----------------------------
@@ -139,11 +139,11 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
 
     assert uebergib() == {"P1": [], "P2": ["P2-V001_0001.tdms"], "P3": [], "P4": []}
     zustellung.warte_auf(1)
-    lauf = verarbeite_alle(sitzungen, speicher, offene(sitzungen))
+    lauf = verarbeite_alle(zugriff, offene(zugriff.sitzungen))
     assert (len(lauf.geprueft), lauf.quarantaene, lauf.fehler) == (1, {}, {})
 
     # --- Buchführung ---------------------------------------------------------------------
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         gebucht = sitzung.execute(
             select(Pruefstand.name, Datei.status, Datei.schluessel, Datei.quarantaene_grund)
             .join(Pruefstand, Pruefstand.id == Datei.pruefstand_id)
@@ -157,11 +157,11 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
     ]
     assert gebucht[-1].quarantaene_grund == "Keine Regel passt auf die Datei (Gruppen: Log)"
     assert not any(abgebrochen.name in z.schluessel for z in gebucht)
-    je_datei = {z.schluessel: len(fassungen(sitzungen, z.schluessel)) for z in gebucht}
+    je_datei = {z.schluessel: len(fassungen(zugriff.sitzungen, z.schluessel)) for z in gebucht}
     nachgeliefert = next(s for s in je_datei if s.endswith("P2-V001_0001.tdms"))
     assert je_datei == {s: 2 if s == nachgeliefert else 1 for s in je_datei}
     # Der Abgleich findet nichts mehr: Speicher und Buchführung stimmen überein
-    bericht = abgleich(sitzungen, speicher)
+    bericht = abgleich(zugriff)
     assert (bericht.nachverbucht, bericht.nachquittiert, bericht.fehlt_im_speicher) == ([], [], [])
 
     # --- Sicht für das Labor -------------------------------------------------------------
@@ -169,10 +169,10 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
         "SELECT pruefstand, lastzyklus, fassung, signal, kennwert, wert "
         "FROM kennwerte.sicht_kennwerte ORDER BY pruefstand, lastzyklus"
     )
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         assert sitzung.execute(abfrage).all() == []  # noch nichts freigegeben
-    gib_frei(sitzungen, VERSION, "Fachverantwortung")
-    with sitzungen() as sitzung:
+    gib_frei(zugriff.sitzungen, VERSION, "Fachverantwortung")
+    with zugriff.sitzungen() as sitzung:
         kennwerte = sitzung.execute(abfrage).all()
         kollektiv = sitzung.execute(
             text(
@@ -217,8 +217,8 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
     assert abgebrochen.exists()  # nie übergeben, also nie gelöscht
 
     # --- Der Rückweg in der Buchführung ---------------------------------------------------
-    zustellung.warte_auf_berichte(speicher.schluessel("berichte/"))
-    with sitzungen() as sitzung:
+    zustellung.warte_auf_berichte(zugriff.speicher.schluessel("berichte/"))
+    with zugriff.sitzungen() as sitzung:
         gueltige = sitzung.execute(
             select(
                 Fassung.fertig_am,
@@ -245,4 +245,4 @@ def test_vom_pruefstand_bis_zur_sicht_fuer_das_labor(
     assert {z.lokal_geloescht_grund for z in gueltige} == {"frist"}
     assert sum(b.unbekannt for b in berichte) == 0
     # Was der Eingang verbucht hat, holt der Abgleich nicht noch einmal
-    assert abgleich(sitzungen, speicher).berichte == []
+    assert abgleich(zugriff).berichte == []

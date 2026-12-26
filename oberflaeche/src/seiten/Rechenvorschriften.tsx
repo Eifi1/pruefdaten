@@ -18,6 +18,7 @@ import { useState } from "react";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import { ganz, zeit } from "../format";
 import { Auswirkung } from "../teile/Auswirkung";
 import { Geladen } from "../teile/Geladen";
@@ -102,9 +103,11 @@ function Aenderungen({ daten }: { daten: Daten }) {
 function Freigabe({ version, daten }: { version: string; daten: Daten }) {
   const [bemerkung, setBemerkung] = useState("");
   const rolle = useRolle("fachverantwortung");
-  const freigabe = useAusloesen<Daten, string>(
-    (v) => `/api/rechenvorschriften/${encodeURIComponent(v)}/freigabe`,
-    () => ({ bemerkung: bemerkung || null }),
+  const freigabe = useAusloesen((v: string) =>
+    anfrage("post", "/api/rechenvorschriften/{version}/freigabe", {
+      pfad: { version: v },
+      inhalt: { bemerkung: bemerkung || null },
+    }),
   );
   return (
     <Card tone="warning">
@@ -143,7 +146,7 @@ function Freigabe({ version, daten }: { version: string; daten: Daten }) {
 }
 
 export function Rechenvorschriften() {
-  const daten = useAbfrage<Daten>("/api/rechenvorschriften", undefined, { alleSekunden: 10 });
+  const daten = useAbfrage(lesen("/api/rechenvorschriften"), { alleSekunden: 10 });
   return (
     <Seite
       titel="Rechenvorschriften"

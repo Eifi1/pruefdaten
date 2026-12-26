@@ -21,7 +21,8 @@ import { useState } from "react";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
-import { zeit } from "../format";
+import { anfrage, lesen } from "../api/wege";
+import { dateiname, zeit } from "../format";
 import { Knopf } from "./Knopf";
 import { grundregelVon, unterschiedeAusnahme, unterschiedeGrundregel } from "./regelentwurf";
 import { Verweis } from "./Verweis";
@@ -64,7 +65,7 @@ function Signale({ vorher, nachher }: { vorher: string[]; nachher: string[] }) {
 }
 
 function Vorschau({ id }: { id: number }) {
-  const vorschau = useAbfrage<Schemas["Vorschau"]>(`/api/regeln/vorschlaege/${id}/vorschau`);
+  const vorschau = useAbfrage(lesen("/api/regeln/vorschlaege/{regel_id}/vorschau", { pfad: { regel_id: id } }));
   const v = vorschau.data;
   if (!v) return <p className="text-sm text-muted">Die Vorschau wird gelesen …</p>;
   const anders = v.dateien.filter((d) => d.aendert).length;
@@ -90,7 +91,7 @@ function Vorschau({ id }: { id: number }) {
             {v.dateien.map((d) => (
               <TableRow key={d.datei_id}>
                 <TableCell>
-                  <Verweis zu={`/dateien/${d.datei_id}`}>{d.schluessel.split("/").at(-1)}</Verweis>{" "}
+                  <Verweis zu={`/dateien/${d.datei_id}`}>{dateiname(d.schluessel)}</Verweis>{" "}
                   {d.aendert ? (
                     <Chip size="xs" tone="warning">
                       anders
@@ -121,8 +122,11 @@ function Vorschlag({ v, regeln, gilt }: { v: Fassung; regeln: Schemas["Regeln"];
   const darfVerwerfen = fach.darf || pruefen.darf;
   const bestaetige = useConfirm();
   const [offen, setOffen] = useState(false);
-  const freigeben = useAusloesen<Schemas["RegelFreigegeben"]>(() => `/api/regeln/vorschlaege/${v.id}/freigabe`, () => ({}));
-  const verwerfen = useAusloesen<Fassung>(() => `/api/regeln/vorschlaege/${v.id}/verwerfen`);
+  const pfad = { regel_id: v.id };
+  const freigeben = useAusloesen(() =>
+    anfrage("post", "/api/regeln/vorschlaege/{regel_id}/freigabe", { pfad, inhalt: {} }),
+  );
+  const verwerfen = useAusloesen(() => anfrage("post", "/api/regeln/vorschlaege/{regel_id}/verwerfen", { pfad }));
   const saetze = aenderungenVon(v, regeln);
   const wofuer = `${v.messprogramm}${v.pruefstand ? ` an ${v.pruefstand}` : ""}`;
 

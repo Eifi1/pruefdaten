@@ -6,13 +6,18 @@ heissen, und ein Name kann sich ändern. Gespeichert wird immer beides nebeneina
 """
 
 from dataclasses import dataclass
+from typing import Literal, get_args
+
+# Was jemand darf. Zu jeder Meldung und jeder Freigabe gehört eine davon
+type Rolle = Literal["lesen", "pruefen", "fachverantwortung", "verwaltung"]
+ROLLEN: tuple[Rolle, ...] = get_args(Rolle.__value__)
 
 
 @dataclass(frozen=True)
 class Handelnd:
     name: str
     kennung: str
-    rolle: str | None = None  # die Rolle, mit der die Person das durfte
+    rolle: Rolle | None = None  # die Rolle, mit der die Person das durfte
 
 
 type Wer = str | Handelnd
@@ -26,5 +31,5 @@ def kennung_von(wer: Wer) -> str | None:
     return wer.kennung if isinstance(wer, Handelnd) else None
 
 
-def rolle_von(wer: Wer) -> str | None:
+def rolle_von(wer: Wer) -> Rolle | None:
     return wer.rolle if isinstance(wer, Handelnd) else None

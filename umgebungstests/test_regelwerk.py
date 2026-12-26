@@ -1,9 +1,9 @@
 """Die Regeln in der Datenbank: Grundstock, wie sie gelten, und was jede Untersuchung festhält."""
 
 from sqlalchemy import select
-from umgebungstests.hilfen import Sitzungen
 
 from pruefdaten_datenbank.modelle import Regel
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_plattform.regeln import GRUNDSTOCK
 from pruefdaten_plattform.regelwerk import als_inhalt, lade_regelwerk
 

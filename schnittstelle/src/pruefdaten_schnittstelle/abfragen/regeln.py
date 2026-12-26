@@ -51,7 +51,7 @@ def regel_fassung(r: Regel) -> m.RegelFassung:
         messprogramm=r.messprogramm,
         pruefstand=r.pruefstand,
         fassung=r.fassung,
-        stand=r.stand,  # type: ignore[arg-type]
+        stand=r.stand,
         grundregel=m.GrundregelInhalt.model_validate(_geordnet(r.inhalt)) if grund else None,
         ausnahme=None if grund else m.AusnahmeInhalt.model_validate(_geordnet(r.inhalt)),
         vorgeschlagen_von=r.vorgeschlagen_von,

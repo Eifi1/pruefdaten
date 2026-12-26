@@ -21,6 +21,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { useChartHex } from "../erscheinung";
 import { ganz, zahl, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
@@ -128,10 +129,10 @@ function gemessene(verlauf: VerlaufDaten): string[] {
 }
 
 export function Versuch() {
-  const { versuchId = "" } = useParams();
-  const verlauf = useAbfrage<VerlaufDaten>(`/api/versuche/${versuchId}/verlauf`, undefined, { alleSekunden: 30 });
-  const profile = useAbfrage<Schemas["Profillaeufe"]>("/api/profillaeufe", undefined, { alleSekunden: 30 });
-  const lauf = profile.data?.laeufe.find((l) => String(l.versuch_id) === versuchId);
+  const versuchId = Number(useParams().versuchId);
+  const verlauf = useAbfrage(lesen("/api/versuche/{versuch_id}/verlauf", { pfad: { versuch_id: versuchId } }), { alleSekunden: 30 });
+  const profile = useAbfrage(lesen("/api/profillaeufe", { suche: { versuch_id: versuchId } }), { alleSekunden: 30 });
+  const lauf = profile.data?.laeufe.find((l) => l.versuch_id === versuchId);
   return (
     <Geladen abfrage={verlauf}>
       {(daten) => {
@@ -172,7 +173,12 @@ export function Versuch() {
                 <CardDescription>Die Kollektive aller Lastzyklen zusammengezählt.</CardDescription>
               </CardHeader>
               <CardContent>
-                <KollektivAnsicht quelle={`/api/versuche/${versuchId}`} gemessen={gemessene(daten)} />
+                <KollektivAnsicht
+                  kollektivZu={(signal) =>
+                    lesen("/api/versuche/{versuch_id}/kollektiv", { pfad: { versuch_id: v.id }, suche: { signal } })
+                  }
+                  gemessen={gemessene(daten)}
+                />
               </CardContent>
             </Card>
             <Aenderungen versuchId={v.id} />

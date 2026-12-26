@@ -50,4 +50,4 @@ def vorschau(signale: Mapping[str, Feld], abtastrate_hz: float) -> bytes:
         "abschnitt_s": abschnitt_s,  # Abschnitt i beginnt bei i * abschnitt_s
         "kanaele": kanaele,
     }
-    return json.dumps(inhalt, ensure_ascii=False, separators=(",", ":")).encode()
+    return json.dumps(inhalt, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()

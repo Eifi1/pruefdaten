@@ -63,6 +63,11 @@ def schluessel_vorschau(schluessel: str, fassung: int) -> str:
     return f"{VORSCHAU}/{schluessel}/{fassung}.json"
 
 
+def dateiname(schluessel: str) -> str:
+    """Wie die Datei heisst, ohne Prüfstand und Datum aus dem Schlüssel."""
+    return schluessel.rpartition("/")[2]
+
+
 def pruefstand_aus(schluessel: str) -> str | None:
     """Der Prüfstand aus dem Schlüssel oder None, wenn der Schlüssel anders aufgebaut ist."""
     treffer = _AUFBAU.fullmatch(schluessel)

@@ -67,7 +67,8 @@ spricht nur mit dem Objektspeicher. Ein Durchlauf:
 4. **Liegen gebliebene `.tmp`-Dateien melden,** nach 24 Stunden ohne Änderung.
 5. **Entscheide ausführen.** Zu einer gemeldeten `.tmp`-Datei entscheidet das Labor in der
    Oberfläche: als abgebrochen übergeben oder verwerfen. Der Dienst holt den Entscheid aus
-   dem Speicher und führt ihn aus.
+   dem Speicher und führt ihn aus, aber nur, wenn die Datei noch die ist, über die
+   entschieden wurde.
 6. **Berichten,** was abgeholt, gelöscht oder wieder da ist, unter `berichte/`. Die
    Plattform verbucht es an den Fassungen. Bis der Bericht im Speicher liegt, bleibt er im
    Journal.
@@ -271,6 +272,8 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/anmeldung` | wie man sich anmeldet, der einzige Weg ohne Anmeldung |
 | `GET /api/ich`, `/ich/handlungen` | wer angemeldet ist, mit Gruppen und Rollen, und was unter der eigenen Kennung steht |
 | `GET /api/stand` | Dateien je Status, Rückstau, fehlgeschlagene Läufe, letzter Kontakt je Messrechner, liegen gebliebene `.tmp`, letzter Abgleich, belegter Speicher |
+| `GET /api/stand/offen` | nur die Zahl der Dateien, die auf eine Klärung warten, für die Navigation |
+| `GET /api/profillaeufe` | wie die Dauerläufe stehen, mit Regelgüte und Grenzen. Mit `versuch_id` nur der eine |
 | `GET /api/dateien` | Liste mit Filtern nach Status, Prüfstand, Versuch und Namen |
 | `GET /api/dateien/{id}` | Fassungen mit Prüfsumme und Quittung, Verlauf der Ereignisse, Stammdaten |
 | `GET /api/dateien/{id}/kennwerte` | Kennwerte mit Herkunft. Ohne Angaben die Werte, die das Labor sieht. Mit `fassung` und `version` jede andere Rechnung, etwa eine noch nicht freigegebene |
@@ -286,7 +289,7 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `POST /api/pruefberichte/{id}/weitergaben`, `GET /api/kunden` | eintragen, wer eine Fassung bekommen hat, bisherige Kunden |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
 | `GET /api/regeln` | Regeln der Klassifizierung, Signale, Umrechnungen, Klassen |
-| `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden |
+| `POST /api/liegen-geblieben/entscheid` | über eine liegen gebliebene Messung entscheiden. Mit dem Stand der Datei, den man gesehen hat. Hat sie sich seither geändert, wird der Entscheid abgelehnt |
 | `GET /api/ueberwachung` | die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT |
 
 **Anmeldung.** Es gibt zwei Verfahren, die Prüfung der Rollen ist bei beiden dieselbe:

@@ -5,16 +5,20 @@ import { useState } from "react";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { type Anfrage, lesen } from "../api/wege";
 import { Geladen } from "./Geladen";
 import { mitKollektiv } from "./kollektiv";
 import { KollektivMatrix } from "./KollektivMatrix";
 
-export function KollektivAnsicht({ quelle, gemessen }: { quelle: string; gemessen: string[] }) {
+export function KollektivAnsicht({ kollektivZu, gemessen }: {
+  kollektivZu: (signal: string) => Anfrage<Schemas["KollektivAus"]>;
+  gemessen: string[];
+}) {
   const [gewaehlt, setGewaehlt] = useState("kraft_ist");
-  const regeln = useAbfrage<Schemas["Regeln"]>("/api/regeln");
+  const regeln = useAbfrage(lesen("/api/regeln"));
   const wahl = regeln.data ? mitKollektiv(regeln.data, gemessen) : [];
   const signal = wahl.some((w) => w.signal === gewaehlt) ? gewaehlt : (wahl[0]?.signal ?? gewaehlt);
-  const kollektiv = useAbfrage<Schemas["KollektivAus"]>(regeln.isPending ? null : `${quelle}/kollektiv`, { signal });
+  const kollektiv = useAbfrage(regeln.isPending ? null : kollektivZu(signal));
   return (
     <div className="flex flex-col gap-4">
       {wahl.length > 0 ? (

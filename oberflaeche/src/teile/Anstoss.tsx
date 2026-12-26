@@ -1,11 +1,13 @@
 import { useAusloesen, useRolle } from "../api/abfragen";
-import type { Schemas } from "../api/client";
+import { anfrage } from "../api/wege";
 import { Knopf } from "./Knopf";
 
 /** Lässt eine Datei noch einmal verarbeiten. Braucht die Rolle «pruefen». */
 export function Anstoss({ dateiId, klein = false }: { dateiId: number; klein?: boolean }) {
   const rolle = useRolle("pruefen");
-  const anstoss = useAusloesen<Schemas["Dateidetail"], number>((id) => `/api/dateien/${id}/anstoss`);
+  const anstoss = useAusloesen((id: number) =>
+    anfrage("post", "/api/dateien/{datei_id}/anstoss", { pfad: { datei_id: id } }),
+  );
   return (
     <Knopf
       variant={klein ? "secondary" : "accent"}

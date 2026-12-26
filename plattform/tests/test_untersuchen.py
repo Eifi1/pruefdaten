@@ -141,6 +141,18 @@ def test_kanaele_verschiedener_laenge(rigcontrol: Schreiber) -> None:
     assert befund.schritt == "vereinheitlichen"
 
 
+@pytest.mark.filterwarnings("ignore:invalid value encountered")  # 0 mal unendlich
+@pytest.mark.parametrize("luecke", [float("nan"), float("inf")])
+def test_messwerte_ohne_zahl_gehen_nicht_als_geprueft_durch(
+    rigcontrol: Schreiber, luecke: float
+) -> None:
+    """Mit NaN fiele jeder Vergleich mit einer Grenze zugunsten der Datei aus."""
+    befund = quarantaene(rigcontrol(faktoren={"weg": luecke}))
+
+    assert befund.grund.startswith("Messwerte fehlen oder sind unendlich (NaN) in: ")
+    assert befund.schritt == "vereinheitlichen"
+
+
 def test_fremdes_messprogramm(rigcontrol: Schreiber) -> None:
     befund = quarantaene(rigcontrol(ohne=frozenset({"kraft_ist"})))
 

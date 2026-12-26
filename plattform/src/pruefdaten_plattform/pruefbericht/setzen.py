@@ -250,8 +250,10 @@ def verduenne(
     punkte: Sequence[tuple[int, float]], hoechstens: int = PUNKTE_HOECHSTENS
 ) -> list[tuple[int, float]]:
     """Höchstens so viele Punkte, je Abschnitt der kleinste und der grösste Wert."""
+    # Abgelegte Daten kommen aus JSON zurück, dort ist ein Punkt eine Liste
+    punkte = [(lastzyklus, wert) for lastzyklus, wert in punkte]
     if len(punkte) <= hoechstens:
-        return list(punkte)
+        return punkte
     je_abschnitt = -(-len(punkte) // (hoechstens // 2))
     behalten: list[tuple[int, float]] = []
     for anfang in range(0, len(punkte), je_abschnitt):

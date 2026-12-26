@@ -71,6 +71,7 @@ Was an jedem Schritt schiefgehen kann, und was dann gilt:
 | Quittung | lässt sich nicht schreiben | Der Abgleich schreibt sie nach, bis dahin löscht der Messrechner nichts |
 | Verarbeiten | Datei passt zu keiner Regel | Quarantäne mit Grund |
 | Verarbeiten | Speicher oder Datenbank fällt aus | Drei Wiederholungen, dann Fehler an der Datei, Status bleibt «eingegangen» |
+| Rückweg | Bericht oder Lebenszeichen eines Messrechners ist nicht lesbar | Der Bericht gilt als verbucht, mit dem Fehler in `buch.bericht`. Das Lebenszeichen ist auf «Stand» als nicht lesbar markiert. Alles andere läuft weiter |
 | Verarbeiten | Nachlieferung trifft währenddessen ein | Das Ergebnis wird verworfen, die neue Fassung wird verarbeitet |
 | Löschen | Quittung fehlt oder gilt einer anderen Fassung | Es wird nicht gelöscht |
 
@@ -102,6 +103,10 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
 - Der **Übergabedienst** lässt sich auf einem Messrechner installieren, ohne den Rest
   mitzubringen. Was er mit der Plattform teilt, ist die Ablage im Speicher. Ein Test
   prüft, dass beide Seiten dieselbe meinen.
+- **Was der Betrieb zeigt, rechnet die Plattform** (`plattform/…/betrieb/`): Zustand und
+  voraussichtliches Ende der Dauerläufe, Lebenszeichen der Messrechner, Meldungen. Die
+  Schnittstelle prüft Rollen, fragt ab und reicht weiter. Gezählt wird in der Datenbank, die
+  Regeln selbst sind Funktionen ohne Datenbank und so auch getestet.
 - **Steuerung und Schnittstelle** kennen einander nicht. Fällt die Steuerung aus, zeigt
   die Oberfläche weiter alles, und umgekehrt.
 - **Die Oberfläche ist live.** Jede Änderung an Dateien, Fassungen, Ereignissen,
@@ -111,8 +116,8 @@ ab, wenn ein Paket eines kennt, das es nicht kennen darf. Drei Folgen davon:
   `/api/aenderungen` als Server-Sent Event weiter. Die Oberfläche liest dann neu, was zu
   sehen ist, und zeigt oben «Live». Bricht der Strom ab, fragen die Seiten wieder alle
   10 Sekunden. Der Kontakt der Messrechner und liegen gebliebene Messungen stehen im
-  Speicher statt in der Datenbank. Sie kommen darum nicht über den Strom, sondern mit der
-  Abfrage, die bei stehendem Strom einmal pro Minute läuft. Empfang und Anzeige kommen aus
+  Speicher statt in der Datenbank. Ihn meldet der Speicher selbst, und die Oberfläche liest
+  dann höchstens alle 5 Sekunden neu, und nur, was die Messrechner betrifft. Empfang und Anzeige kommen aus
   dem ui-kit (`useEventStream`, `LiveStatus`).
 - **Der Weg jeder Datei ist zu sehen**, in neun Schritten vom Messen bis zum Löschen auf
   dem Messrechner: auf der Seite der Datei mit Zeiten, in der Dateiliste als Punkte. Die

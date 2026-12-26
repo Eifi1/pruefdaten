@@ -48,25 +48,34 @@ def gemeldete_schluessel(bucket: str) -> set[str]:
 def test_eine_wachsende_datei_kommt_nie_in_den_speicher(
     dienst: Uebergabe, s3: S3Client, bucket: str
 ) -> None:
-    """Der Prüfstand schreibt drei Lastzyklen langsam, der Dienst läuft währenddessen dauernd."""
+    """Der Prüfstand schreibt drei Lastzyklen langsam, der Dienst sieht jede beim Wachsen."""
     ordner = dienst.e.ordner
+    durchlaeufe = pausen = 0
+
+    def bis_der_dienst_hingesehen_hat() -> None:
+        """Einer kann beim Beginn der Pause schon laufen, der nächste liegt ganz in ihr."""
+        nonlocal pausen
+        pausen += 1
+        ziel, frist = durchlaeufe + 2, time.monotonic() + 30
+        while durchlaeufe < ziel and time.monotonic() < frist:
+            time.sleep(0.01)
 
     def pruefstand() -> None:
         for nr in (1, 2, 3):
-            schreibe_lastzyklus(P1, nr, ordner, zufall(1, P1, nr), pause=lambda: time.sleep(0.15))
+            schreibe_lastzyklus(
+                P1, nr, ordner, zufall(1, P1, nr), pause=bis_der_dienst_hingesehen_hat
+            )
 
-    schreiber = threading.Thread(target=pruefstand)
+    schreiber = threading.Thread(target=pruefstand, daemon=True)
     schreiber.start()
-    durchlaeufe = 0
     while schreiber.is_alive():
         bericht = dienst.durchlauf()
         assert bericht.fehler == {}
         durchlaeufe += 1
-        time.sleep(0.03)
-    schreiber.join()
     dienst.durchlauf()
 
-    assert durchlaeufe > 5  # der Dienst hat die Dateien beim Wachsen gesehen
+    assert pausen >= 3  # jede Datei lag mindestens einmal halbfertig da
+    assert durchlaeufe >= 2 * pausen  # und der Dienst hat sie so gesehen
     lokal = sorted(ordner.glob("*.tdms"))
     assert len(lokal) == 3
     im_speicher = fassungen(s3, bucket)

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from pruefdaten_datenbank.aenderungen import VERBUNDEN
 from pruefdaten_schnittstelle import live, lokal
-from pruefdaten_schnittstelle.anwendung import anwendung
+from pruefdaten_schnittstelle.anwendung import OHNE_ZUGRIFF, anwendung
 from pruefdaten_schnittstelle.live import Verteiler
 from pruefdaten_schnittstelle.zugang import Person
 
@@ -103,8 +103,7 @@ def test_ohne_zuhoerer_steht_keine_verbindung() -> None:
 def test_strom_braucht_eine_anmeldung() -> None:
     schnittstelle = TestClient(
         anwendung(
-            None,  # type: ignore[arg-type]
-            None,  # type: ignore[arg-type]
+            OHNE_ZUGRIFF,
             "pruefdaten",
             lokal.verfahren(PERSONEN),
             aenderungen=Datenbank().hoere,
@@ -121,7 +120,7 @@ def test_strom_meldet_bereit_und_dann_die_aenderungen() -> None:
         await asyncio.Event().wait()  # die Datenbank schweigt danach
 
     schnittstelle = TestClient(
-        anwendung(None, None, "pruefdaten", lokal.verfahren(PERSONEN), aenderungen=zwei_meldungen)  # type: ignore[arg-type]
+        anwendung(OHNE_ZUGRIFF, "pruefdaten", lokal.verfahren(PERSONEN), aenderungen=zwei_meldungen)
     )
     with schnittstelle.stream(
         "GET", "/api/aenderungen", headers={"Authorization": "Bearer kennwort-nur-lesen-000"}
@@ -153,7 +152,7 @@ def test_strom_endet_mit_dem_zugang() -> None:
     bald = datetime.now(UTC) + timedelta(seconds=1)
     personen = {"kennwort-nur-lesen-000": replace(LEA, gilt_bis=bald)}
     schnittstelle = TestClient(
-        anwendung(None, None, "pruefdaten", lokal.verfahren(personen), aenderungen=schweigt)  # type: ignore[arg-type]
+        anwendung(OHNE_ZUGRIFF, "pruefdaten", lokal.verfahren(personen), aenderungen=schweigt)
     )
 
     antwort = schnittstelle.get(

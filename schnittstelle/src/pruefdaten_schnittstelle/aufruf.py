@@ -23,13 +23,13 @@ from fastapi import FastAPI
 from pruefdaten_datenbank.verbindung import adresse
 from pruefdaten_plattform import einstellung
 from pruefdaten_schnittstelle import lokal, oidc
-from pruefdaten_schnittstelle.anwendung import anwendung, beschreibung
+from pruefdaten_schnittstelle.anwendung import OHNE_ZUGRIFF, anwendung, beschreibung
 from pruefdaten_schnittstelle.zugang import Verfahren
 
 
 def beschreibung_ohne_umgebung() -> dict[str, Any]:
     """Für die Beschreibung braucht es die Wege, aber weder Datenbank noch Speicher."""
-    return beschreibung(anwendung(None, None, "", lokal.verfahren({})))  # type: ignore[arg-type]
+    return beschreibung(anwendung(OHNE_ZUGRIFF, "", lokal.verfahren({})))
 
 
 class _StroemeBeendet(logging.Filter):
@@ -69,9 +69,7 @@ def aus_der_umgebung() -> FastAPI:
     """Die Anwendung mit Datenbank, Speicher und Anmeldung aus der Umgebung."""
     # Hier und nicht in main(): uvicorn richtet die Ausgabe erst danach ein
     logging.getLogger("uvicorn.error").addFilter(_StroemeBeendet())
-    return anwendung(
-        einstellung.sitzungen(), einstellung.speicher(), einstellung.bucket(), verfahren()
-    )
+    return anwendung(einstellung.zugriff(), einstellung.bucket(), verfahren())
 
 
 def eigene_ordner() -> list[str]:

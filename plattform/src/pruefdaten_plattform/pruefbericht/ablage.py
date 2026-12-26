@@ -22,7 +22,11 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Pruefbericht, Vergleich, Vergleichslauf, Versuch
-from pruefdaten_plattform import schluessel_pruefbericht, schluessel_vergleichsbericht
+from pruefdaten_plattform import (
+    dateiname,
+    schluessel_pruefbericht,
+    schluessel_vergleichsbericht,
+)
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.pruefbericht.anhang import als_csv
 from pruefdaten_plattform.pruefbericht.daten import sammle
@@ -46,7 +50,7 @@ from pruefdaten_plattform.pruefbericht.laufvergleich import als_tex as vergleich
 from pruefdaten_plattform.pruefbericht.setzen import VORLAGE, Angaben, als_pdf, als_tex
 from pruefdaten_plattform.pruefbericht.vergleich import vergleiche
 from pruefdaten_plattform.speicher import Speicher
-from pruefdaten_plattform.verbuchen import Sitzungen
+from pruefdaten_plattform.zugriff import Zugriff
 
 DATEN, SATZ, ENTWURF, FREIGEGEBEN = "daten.json", "bericht.tex", "entwurf.pdf", "bericht.pdf"
 # Trennen die Sperren dieses Moduls von anderen in derselben Datenbank
@@ -73,13 +77,6 @@ class Erstellt:
     id: int
     nummer: int
     neu: bool  # False: Die jüngste Fassung zeigt schon den heutigen Stand
-
-
-@dataclass(frozen=True)
-class Faellig:
-    versuch_id: int
-    nummer: int  # die Fassung, die entstehen soll
-    grundlage: str
 
 
 @dataclass(frozen=True)
@@ -201,8 +198,7 @@ def _lege_ab(
 
 
 def erstelle(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     versuch_id: int,
     wer: Wer,
     *,
@@ -218,9 +214,9 @@ def erstelle(
     """
     jetzt = jetzt or datetime.now(UTC)
     reihe = Reihe("versuch", versuch_id)
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         _sperre(sitzung, reihe)
-        daten = sammle(sitzungen, versuch_id)
+        daten = sammle(zugriff.sitzungen, versuch_id)
         bisher = _juengste(sitzung, reihe)
         if bisher and (bisher.grundlage, bisher.vorlage) == (daten.grundlage, VORLAGE):
             return Erstellt(bisher.id, bisher.nummer, neu=False)
@@ -228,7 +224,7 @@ def erstelle(
         inhalt = daten.als_json()
         inhalt["aenderungen"] = _seit_der_letzten_freigabe(
             sitzung,
-            speicher,
+            zugriff.speicher,
             reihe,
             lambda alt, nr, am, von: asdict(
                 vergleiche(alt, inhalt, nummer=nr, freigegeben_am=am, freigegeben_von=von)
@@ -239,7 +235,7 @@ def erstelle(
         name = str(daten.stammdaten["versuch"])
         pdf = setze(tex, Angaben(name, nummer, jetzt, name_von(wer)), beigelegt)
         entwurf = _Entwurf(daten.grundlage, VORLAGE, inhalt, tex, beigelegt, pdf)
-        return _lege_ab(sitzung, speicher, reihe, nummer, entwurf, wer, jetzt)
+        return _lege_ab(sitzung, zugriff.speicher, reihe, nummer, entwurf, wer, jetzt)
 
 
 # --- Vergleiche --------------------------------------------------------------------------
@@ -272,16 +268,15 @@ def _derselbe_vergleich(sitzung: Session, versuch_ids: Sequence[int]) -> int | N
 
 
 def _neue_fassung(
-    sitzungen: Sitzungen,
+    zugriff: Zugriff,
     sitzung: Session,
-    speicher: Speicher,
     vergleich: Vergleich,
     wer: Wer,
     jetzt: datetime,
     setze: Setzen,
 ) -> Erstellt:
     reihe = Reihe("vergleich", vergleich.id)
-    laeufe = sammle_laeufe(sitzungen, laeufe_des_vergleichs(sitzung, vergleich.id))
+    laeufe = sammle_laeufe(zugriff.sitzungen, laeufe_des_vergleichs(sitzung, vergleich.id))
     for lauf in laeufe:
         if not lauf.freigegeben:
             raise NichtAbzulegen(fehlende_freigabe(lauf.name))
@@ -293,7 +288,7 @@ def _neue_fassung(
     inhalt = inhalt_des_vergleichs(laeufe)
     inhalt["aenderungen"] = _seit_der_letzten_freigabe(
         sitzung,
-        speicher,
+        zugriff.speicher,
         reihe,
         lambda alt, nr, am, von: asdict(seit_der_letzten(alt, inhalt, nr, am, von)),
     )
@@ -309,12 +304,11 @@ def _neue_fassung(
     )
     pdf = setze(tex, angaben, beigelegt)
     entwurf = _Entwurf(grundlage, VORLAGE_VERGLEICH, inhalt, tex, beigelegt, pdf)
-    return _lege_ab(sitzung, speicher, reihe, nummer, entwurf, wer, jetzt)
+    return _lege_ab(sitzung, zugriff.speicher, reihe, nummer, entwurf, wer, jetzt)
 
 
 def lege_vergleich_ab(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     versuch_ids: Sequence[int],
     wer: Wer,
     *,
@@ -331,7 +325,7 @@ def lege_vergleich_ab(
     """
     pruefe_auswahl(versuch_ids)
     jetzt = jetzt or datetime.now(UTC)
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         # Eine Sperre für alle Vergleiche: Sie vergibt die Nummern und verhindert Doppelte
         _sperre(sitzung, Reihe("vergleich", 0))
         vorhanden = _derselbe_vergleich(sitzung, versuch_ids)
@@ -356,13 +350,12 @@ def lege_vergleich_ab(
                 for i, v in enumerate(versuch_ids)
             )
             sitzung.flush()
-        fassung = _neue_fassung(sitzungen, sitzung, speicher, vergleich, wer, jetzt, setze)
+        fassung = _neue_fassung(zugriff, sitzung, vergleich, wer, jetzt, setze)
         return Abgelegt(vergleich.id, fassung.neu)
 
 
 def erstelle_zum_vergleich(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     vergleich_id: int,
     wer: Wer,
     *,
@@ -373,13 +366,18 @@ def erstelle_zum_vergleich(
 
     LookupError ohne diesen Vergleich, sonst wie lege_vergleich_ab.
     """
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         _sperre(sitzung, Reihe("vergleich", vergleich_id))
         vergleich = sitzung.get(Vergleich, vergleich_id)
         if vergleich is None:
             raise LookupError(f"Den Vergleich {vergleich_id} gibt es nicht")
         return _neue_fassung(
-            sitzungen, sitzung, speicher, vergleich, wer, jetzt or datetime.now(UTC), setze
+            zugriff,
+            sitzung,
+            vergleich,
+            wer,
+            jetzt or datetime.now(UTC),
+            setze,
         )
 
 
@@ -396,7 +394,8 @@ class Lage:
 
 
 def lage_des_vergleichs(sitzung: Session, versuch_ids: Sequence[int]) -> Lage:
-    je_versuch = {v: grundlagen(sitzung, v)[v] for v in versuch_ids}
+    gefunden = grundlagen(sitzung, versuch_ids)
+    je_versuch = {v: gefunden[v] for v in versuch_ids}  # der Bezug zuerst
     hindernis = next(
         (
             fehlende_freigabe(str(g.stammdaten["versuch"]))
@@ -443,13 +442,12 @@ def _anhang(speicher: Speicher, reihe: Reihe, nummer: int) -> dict[str, bytes]:
     beigelegt = {}
     for schluessel in speicher.schluessel(reihe.schluessel(nummer, "")):
         if schluessel.endswith(".csv") and (inhalt := speicher.lies(schluessel)) is not None:
-            beigelegt[schluessel.rpartition("/")[2]] = inhalt
+            beigelegt[dateiname(schluessel)] = inhalt
     return beigelegt
 
 
 def gib_frei(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     bericht_id: int,
     wer: Wer,
     bemerkung: str | None = None,
@@ -464,7 +462,7 @@ def gib_frei(
     nicht mehr dem heutigen Stand entspricht.
     """
     jetzt = jetzt or datetime.now(UTC)
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         bericht = sitzung.get(Pruefbericht, bericht_id)
         if bericht is None:
             raise LookupError(f"Den Prüfbericht {bericht_id} gibt es nicht")
@@ -477,7 +475,7 @@ def gib_frei(
         if juengste is not None and juengste.id != bericht_id:
             raise NichtFreizugeben(f"Es gibt schon Fassung {juengste.nummer}")
         if reihe.art == "versuch":
-            heute, hindernis = grundlagen(sitzung, reihe.id)[reihe.id].pruefsumme, None
+            heute, hindernis = grundlagen(sitzung, [reihe.id])[reihe.id].pruefsumme, None
         else:
             lage = lage_des_vergleichs(sitzung, laeufe_des_vergleichs(sitzung, reihe.id))
             heute, hindernis = lage.grundlage, lage.hindernis
@@ -488,47 +486,18 @@ def gib_frei(
                 "Seit diesem Entwurf haben sich Daten geändert. Bitte zuerst eine neue Fassung "
                 "erstellen"
             )
-        tex = speicher.lies(reihe.schluessel(bericht.nummer, SATZ))
+        tex = zugriff.speicher.lies(reihe.schluessel(bericht.nummer, SATZ))
         if tex is None:
             raise NichtFreizugeben("Die Satzvorlage dieses Entwurfs fehlt im Speicher")
         pdf = setze(
             tex.decode(),
             _angaben(sitzung, bericht, jetzt, wer, bemerkung),
-            _anhang(speicher, reihe, bericht.nummer),
+            _anhang(zugriff.speicher, reihe, bericht.nummer),
         )
-        speicher.schreibe(reihe.schluessel(bericht.nummer, FREIGEGEBEN), pdf)
+        zugriff.speicher.schreibe(reihe.schluessel(bericht.nummer, FREIGEGEBEN), pdf)
         bericht.freigegeben_am = jetzt
         bericht.freigegeben_von = name_von(wer)
         bericht.freigegeben_kennung = kennung_von(wer)
         bericht.freigegeben_rolle = rolle_von(wer)
         bericht.bemerkung = bemerkung
         bericht.sha256 = hashlib.sha256(pdf).hexdigest()
-
-
-# --- Fällige -----------------------------------------------------------------------------
-
-
-def faellige(sitzungen: Sitzungen) -> list[Faellig]:
-    """Fertige Dauerläufe, deren jüngster Prüfbericht nicht den heutigen Stand zeigt.
-
-    Eine neue Vorlage allein macht keinen Bericht fällig: Sonst entstünde nach jeder
-    Änderung am Aussehen zu jedem alten Lauf eine neue Fassung. Vergleiche entstehen nur
-    von Hand.
-    """
-    with sitzungen() as sitzung:
-        juengste = {
-            b.versuch_id: b
-            for b in sitzung.scalars(
-                select(Pruefbericht)
-                .where(Pruefbericht.versuch_id.is_not(None))
-                .order_by(Pruefbericht.nummer)
-            )
-        }
-        offen = []
-        fertige = {v: g for v, g in grundlagen(sitzung).items() if g.fertig}
-        for versuch_id, grundlage in sorted(fertige.items()):
-            bisher = juengste.get(versuch_id)
-            summe = grundlage.pruefsumme
-            if bisher is None or bisher.grundlage != summe:
-                offen.append(Faellig(versuch_id, bisher.nummer + 1 if bisher else 1, summe))
-        return offen

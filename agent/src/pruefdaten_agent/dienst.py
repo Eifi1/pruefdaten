@@ -61,6 +61,16 @@ def _als_json(**werte: object) -> bytes:
     return json.dumps(werte, ensure_ascii=False, indent=1).encode()
 
 
+def letzte_aenderung(geaendert: float) -> datetime:
+    return datetime.fromtimestamp(geaendert, UTC)
+
+
+def _gilt_fuer(entscheid: dict[str, Any], geaendert: float) -> bool:
+    """Ob das Labor genau über diesen Stand der Datei entschieden hat."""
+    genannt = entscheid.get("letzte_aenderung")
+    return genannt is not None and datetime.fromisoformat(genannt) == letzte_aenderung(geaendert)
+
+
 # So viele wartende Dateien nennt das Lebenszeichen mit Namen, die ältesten zuerst
 WARTEND_HOECHSTENS = 20
 
@@ -183,32 +193,31 @@ class Uebergabe:
 
     # --- 3. Löschen ----------------------------------------------------------------------
 
-    def _loeschbar(self, eintrag: Eintrag) -> Path | None:
-        """Die lokale Datei, wenn sie quittiert ist und noch denselben Inhalt hat."""
+    def _warum_loeschen(self, eintrag: Eintrag, jetzt: datetime) -> str | None:
+        """Der Grund, die Datei jetzt zu löschen, oder None. Liest die Datei nicht."""
         if eintrag.bestaetigt_am is None or eintrag.geloescht_am is not None:
             return None
-        pfad = self.e.ordner / eintrag.datei
-        if not pfad.is_file() or sha256(pfad) != eintrag.sha256:
-            return None
-        return pfad
+        if jetzt - eintrag.bestaetigt_am >= self.e.aufbewahrung:
+            return FRIST
+        return PLATZMANGEL if self.freier_platz() < self.e.mindestens_frei_byte else None
 
     def _loeschen(self, jetzt: datetime, bericht: Bericht) -> None:
         for eintrag in self.journal.juengste():  # die älteste Quittung zuerst
             try:
-                pfad = self._loeschbar(eintrag)
-                if pfad is None or eintrag.bestaetigt_am is None:
+                grund = self._warum_loeschen(eintrag, jetzt)
+                if grund is None:
                     continue
-                frist_um = jetzt - eintrag.bestaetigt_am >= self.e.aufbewahrung
-                platzmangel = self.freier_platz() < self.e.mindestens_frei_byte
-                loeschen = frist_um or platzmangel
-                if loeschen:
-                    pfad.unlink()
+                # Erst jetzt die Prüfsumme: Sie liest die ganze Datei, und in jedem Durchlauf
+                # warten Tausende auf ihre Frist
+                pfad = self.e.ordner / eintrag.datei
+                if not pfad.is_file() or sha256(pfad) != eintrag.sha256:
+                    continue
+                pfad.unlink()
             except OSError as fehler:
                 bericht.fehler[eintrag.datei] = text_zu(fehler)
                 continue
-            if loeschen:
-                self.journal.geloescht(eintrag, jetzt, FRIST if frist_um else PLATZMANGEL)
-                bericht.geloescht.append(eintrag.datei)
+            self.journal.geloescht(eintrag, jetzt, grund)
+            bericht.geloescht.append(eintrag.datei)
 
     # --- 4. Liegen gebliebene vorläufige Dateien -----------------------------------------
 
@@ -223,7 +232,7 @@ class Uebergabe:
                 pruefstand=self.e.pruefstand,
                 datei=name,
                 groesse_byte=stand.st_size,
-                letzte_aenderung=datetime.fromtimestamp(stand.st_mtime, UTC).isoformat(),
+                letzte_aenderung=letzte_aenderung(stand.st_mtime).isoformat(),
                 gemeldet_am=jetzt.isoformat(),
             )
             try:
@@ -242,23 +251,32 @@ class Uebergabe:
         Übergeben: Die Datei geht unter ihrem endgültigen Namen in den Speicher, mit dem
         Merkmal «abgebrochen». Gelöscht wird sie danach wie jede andere, also erst nach
         Quittung und Frist. Verwerfen: Die Datei wird lokal gelöscht.
+
+        Ein Entscheid gilt nur für die Datei, die das Labor vor sich hatte: Er nennt ihre
+        letzte Änderung. Bricht dieselbe Messung noch einmal ab, liegt unter demselben Namen
+        eine neue Datei, und der alte Entscheid geht sie nichts an.
         """
         for pfad, stand in self._vorlaeufige():
             name = self._name(pfad)
             if not self.journal.schon_gemeldet(name, stand.st_mtime_ns):
                 continue  # nicht gemeldet oder seither geändert: Der Lauf lebt vielleicht noch
-            if self.journal.letzter(name) is not None:
+            bekannt = self.journal.letzter(name)
+            if bekannt is not None and bekannt.geaendert_ns == stand.st_mtime_ns:
                 continue  # schon übergeben, wartet auf Quittung und Frist
             try:
                 roh = self.speicher.lies(schluessel_entscheid(self.e.pruefstand, name))
                 if roh is None:
                     continue
                 entscheid = json.loads(roh)
+                if not _gilt_fuer(entscheid, stand.st_mtime):
+                    continue
                 art = entscheid.get("entscheid")
                 if art == UEBERGEBEN:
                     summe = sha256(pfad)
-                    schluessel = self._neuer_schluessel(
-                        name.removesuffix(VORLAEUFIG), stand.st_mtime
+                    schluessel = (
+                        bekannt.schluessel
+                        if bekannt
+                        else self._neuer_schluessel(name.removesuffix(VORLAEUFIG), stand.st_mtime)
                     )
                     fassung = self.speicher.lege_ab(
                         schluessel,

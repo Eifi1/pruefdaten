@@ -272,10 +272,17 @@ def beschreibe(
     if "zeit" not in p.kanaele.values():
         kraftkanal = next(k for k, s in p.kanaele.items() if s == "kraft_ist")
         eig = next(
-            k.get("eigenschaften", {})
-            for k in kanaele
-            if k["gruppe"] == p.gruppe and k["kanal"] == kraftkanal
+            (
+                k.get("eigenschaften", {})
+                for k in kanaele
+                if k["gruppe"] == p.gruppe and k["kanal"] == kraftkanal
+            ),
+            None,
         )
+        if eig is None:
+            raise ValueError(
+                f"Der Kraftkanal «{kraftkanal}» fehlt in der Datei, an ihm stünde die Zeitachse"
+            )
         ergebnis["wf_start"] = _zahl(eig.get("wf_start_offset", 0.0))
         ergebnis["wf_schritt"] = _zahl(eig.get("wf_increment"))
         ergebnis["startzeit"] = eig.get("wf_start_time")

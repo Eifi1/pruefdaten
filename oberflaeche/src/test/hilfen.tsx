@@ -67,7 +67,7 @@ export function stelleAuf(seite: ReactElement, weg = "/") {
   );
 }
 
-function person(name: string, kennung: string, rollen: string[]): Schemas["Ich"] {
+function person(name: string, kennung: string, rollen: Schemas["Ich"]["rollen"]): Schemas["Ich"] {
   return { name, kennung, rollen, gruppen: [], gilt_bis: null, aussteller: null };
 }
 

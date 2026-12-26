@@ -50,6 +50,7 @@ erDiagram
         bigint groesse_byte
         bool abgebrochen
         timestamptz fertig_am
+        timestamptz quittiert_am
         timestamptz abgeholt_am
         timestamptz lokal_geloescht_am
         string lokal_geloescht_grund
@@ -66,7 +67,7 @@ erDiagram
 
 Dazu `buch.abgleich`: je Lauf des Abgleichs eine Zeile mit dem, was er gefunden hat. Und
 `buch.bericht`: je verbuchtem Bericht eines Übergabedienstes eine Zeile, damit keiner
-doppelt zählt. Und `buch.untersuchung`: je Lauf der Untersuchung einer Fassung eine Zeile
+doppelt zählt. Liess er sich nicht lesen, steht in `fehler`, warum. Und `buch.untersuchung`: je Lauf der Untersuchung einer Fassung eine Zeile
 mit Beginn, dem Ende jedes Schritts (laden, erkennen, vereinheitlichen, rechnen), dem
 Ergebnis und, wo er anhielt, dem Schritt und Grund. Ein Lauf ohne Ende läuft noch. Dazu `buch.versuch_aenderung` (jede Berichtigung am Versuch
 aus der Oberfläche, mit Zeit, Person, vorher und nachher) und `buch.grenze` (eigene Grenzen
@@ -171,8 +172,9 @@ Daraus folgt, was in den Tests steht: Nach einer Nachlieferung zeigt die Sicht f
 Datei nichts, bis die neue Fassung ausgewertet ist. Eine nicht freigegebene Version ist
 unsichtbar. Nach einer Freigabe zeigt eine noch nicht nachgerechnete Datei weiter die
 Werte der vorigen Version, und eine nicht betroffene behält sie. `sicht_gueltig` nennt je
-Messdatei Fassung und Version, die gelten. Das Kollektiv richtet sich ganz danach, die
-Kennwerte einzeln: Einen, den die neue Version nicht mehr hat, zeigen sie weiter.
+Messdatei Fassung und Version, die gelten, und alle vier richten sich danach. Was eine
+Datei zeigt, stammt so immer aus einer einzigen Version. Einen Kennwert, den die neue nicht
+mehr hat, zeigen sie nicht mehr.
 
 Jede Sicht trägt am Ende `datei_id` und `versuch_id`. Damit findet man zu jedem Kennwert
 die Datei, aus der er stammt, mit Fassung, Prüfsumme und Version.

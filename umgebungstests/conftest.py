@@ -5,27 +5,30 @@ Datenbank. Die Buckets der Tests melden an den Empfänger der Tests und nicht an
 Eingang der laufenden Umgebung.
 """
 
-import base64
-import hashlib
+import functools
 import os
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from infra.einrichten import raeume_ab, richte_ein, verbinde
-from infra.testdatenbank import neue_datenbank
+from infra.einrichten import richte_ein, verbinde
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from umgebungstests.hilfen import Hochladen, Messrechner
+from testhilfen.datenbank import neue_datenbank
+from testhilfen.speicher import raeume_ab
+from umgebungstests.hilfen import Hochladen, Messrechner, lade_hoch
+from umgebungstests.welt import Welt, baue_welt
 
 from pruefdaten_agent.dienst import Uebergabe
 from pruefdaten_agent.einstellung import Einstellung
 from pruefdaten_agent.journal import Journal
 from pruefdaten_agent.speicher import S3Speicher as SpeicherDesMessrechners
 from pruefdaten_datenbank.migrieren import auf_stand
+from pruefdaten_datenbank.verbindung import Sitzungen, sitzungen_zu
 from pruefdaten_plattform.speicher import S3Speicher
+from pruefdaten_plattform.zugriff import Zugriff
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -40,12 +43,35 @@ def s3() -> S3Client:
     return verbinde()
 
 
-@pytest.fixture
-def bucket(s3: S3Client) -> Iterator[str]:
+@contextmanager
+def eigener_bucket(s3: S3Client) -> Iterator[str]:
     name = f"uebergabe-{uuid.uuid4().hex[:12]}"
     richte_ein(s3, name)
-    yield name
-    raeume_ab(s3, name)
+    try:
+        yield name
+    finally:
+        raeume_ab(s3, name)
+
+
+@contextmanager
+def eigene_sitzungen(vorlage: str) -> Iterator[Sitzungen]:
+    with neue_datenbank(vorlage) as ziel:
+        motor = create_engine(ziel)
+        try:
+            yield sitzungen_zu(motor)
+        finally:
+            motor.dispose()
+
+
+def plattformspeicher(bucket: str) -> S3Speicher:
+    """Der Speicher, wie die Plattform ihn sieht."""
+    return S3Speicher(ENDPUNKT, bucket, ZUGANG, GEHEIMNIS)
+
+
+@pytest.fixture
+def bucket(s3: S3Client) -> Iterator[str]:
+    with eigener_bucket(s3) as name:
+        yield name
 
 
 @pytest.fixture
@@ -82,34 +108,39 @@ def dienst(messrechner: Messrechner) -> Uebergabe:
     return messrechner("P1")
 
 
-@pytest.fixture
-def sitzungen() -> Iterator[sessionmaker[Session]]:
-    """Eine eigene Datenbank auf dem neuesten Stand des Schemas."""
+@pytest.fixture(scope="session")
+def vorlage() -> Iterator[str]:
+    """Eine leere Datenbank auf dem neuesten Stand des Schemas. Jeder Test kopiert sie."""
     with neue_datenbank() as ziel:
         auf_stand(ziel)
-        motor = create_engine(ziel)
-        yield sessionmaker(motor, expire_on_commit=False)
-        motor.dispose()
+        yield ziel
+
+
+@pytest.fixture
+def sitzungen(vorlage: str) -> Iterator[Sitzungen]:
+    """Eine eigene Datenbank."""
+    with eigene_sitzungen(vorlage) as eigene:
+        yield eigene
 
 
 @pytest.fixture
 def speicher(bucket: str) -> S3Speicher:
-    """Der Speicher, wie die Plattform ihn sieht."""
-    return S3Speicher(ENDPUNKT, bucket, ZUGANG, GEHEIMNIS)
+    return plattformspeicher(bucket)
 
 
 @pytest.fixture
-def lade_hoch(s3: S3Client, bucket: str) -> Hochladen:
+def zugriff(sitzungen: Sitzungen, speicher: S3Speicher) -> Zugriff:
+    """Buchführung und Speicher, wie die Plattform sie braucht."""
+    return Zugriff(sitzungen, speicher)
+
+
+@pytest.fixture(name="lade_hoch")
+def _lade_hoch(speicher: S3Speicher) -> Hochladen:
     """Legt eine Datei mit Prüfsumme ab, wie der Übergabedienst es tut. Gibt die SHA-256 zurück."""
+    return functools.partial(lade_hoch, speicher)
 
-    def hochladen(pfad: Path, schluessel: str) -> str:
-        summe = hashlib.sha256(pfad.read_bytes())
-        s3.put_object(
-            Bucket=bucket,
-            Key=schluessel,
-            Body=pfad.read_bytes(),
-            ChecksumSHA256=base64.b64encode(summe.digest()).decode(),
-        )
-        return summe.hexdigest()
 
-    return hochladen
+@pytest.fixture
+def welt(zugriff: Zugriff, speicher: S3Speicher, tmp_path: Path) -> Welt:
+    """Ein kleiner Dauerlauf mit Störfällen, für diesen Test allein."""
+    return baue_welt(zugriff, speicher, tmp_path)

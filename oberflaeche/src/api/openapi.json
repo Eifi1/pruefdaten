@@ -495,8 +495,7 @@
       "title": "Startzeit"
      },
      "status": {
-      "title": "Status",
-      "type": "string"
+      "$ref": "#/components/schemas/Status"
      },
      "untersuchungen": {
       "items": {
@@ -731,8 +730,7 @@
       "title": "Startzeit"
      },
      "status": {
-      "title": "Status",
-      "type": "string"
+      "$ref": "#/components/schemas/Status"
      },
      "versuch": {
       "anyOf": [
@@ -782,17 +780,18 @@
     "type": "object"
    },
    "Entscheid": {
+    "description": "Gilt für die Datei, wie die Meldung sie beschrieb. Schreibt das Messprogramm danach\nweiter oder legt es unter demselben Namen eine neue an, gilt er für sie nicht.",
     "properties": {
      "datei": {
       "title": "Datei",
       "type": "string"
      },
      "entscheid": {
-      "enum": [
-       "uebergeben",
-       "verwerfen"
-      ],
-      "title": "Entscheid",
+      "$ref": "#/components/schemas/Entscheidung"
+     },
+     "letzte_aenderung": {
+      "format": "date-time",
+      "title": "Letzte Aenderung",
       "type": "string"
      },
      "pruefstand": {
@@ -803,10 +802,18 @@
     "required": [
      "pruefstand",
      "datei",
+     "letzte_aenderung",
      "entscheid"
     ],
     "title": "Entscheid",
     "type": "object"
+   },
+   "Entscheidung": {
+    "enum": [
+     "uebergeben",
+     "verwerfen"
+    ],
+    "type": "string"
    },
    "EreignisAus": {
     "properties": {
@@ -824,17 +831,15 @@
      "status_alt": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Status"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Status Alt"
+      ]
      },
      "status_neu": {
-      "title": "Status Neu",
-      "type": "string"
+      "$ref": "#/components/schemas/Status"
      },
      "wer": {
       "anyOf": [
@@ -862,6 +867,16 @@
     ],
     "title": "EreignisAus",
     "type": "object"
+   },
+   "Ergebnis": {
+    "enum": [
+     "geprueft",
+     "quarantaene",
+     "abgebrochen",
+     "ueberholt",
+     "fehler"
+    ],
+    "type": "string"
    },
    "FassungAus": {
     "properties": {
@@ -1320,13 +1335,12 @@
      "rolle": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Rolle"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Rolle"
+      ]
      }
     },
     "required": [
@@ -1358,13 +1372,12 @@
      "rolle": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Rolle"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Rolle"
+      ]
      },
      "verweis": {
       "title": "Verweis",
@@ -1448,6 +1461,35 @@
     "title": "Herkunft",
     "type": "object"
    },
+   "Huellkurve": {
+    "properties": {
+     "einheit": {
+      "title": "Einheit",
+      "type": "string"
+     },
+     "maximum": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Maximum",
+      "type": "array"
+     },
+     "minimum": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Minimum",
+      "type": "array"
+     }
+    },
+    "required": [
+     "einheit",
+     "minimum",
+     "maximum"
+    ],
+    "title": "Huellkurve",
+    "type": "object"
+   },
    "Ich": {
     "properties": {
      "aussteller": {
@@ -1490,7 +1532,7 @@
      },
      "rollen": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/Rolle"
       },
       "title": "Rollen",
       "type": "array"
@@ -1928,6 +1970,7 @@
     "type": "object"
    },
    "LiegenGeblieben": {
+    "description": "Eine vorläufige Datei, die ein Übergabedienst als liegen geblieben gemeldet hat.",
     "properties": {
      "datei": {
       "title": "Datei",
@@ -1936,13 +1979,12 @@
      "entscheid": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Entscheidung"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Entscheid"
+      ]
      },
      "entschieden_am": {
       "anyOf": [
@@ -2004,7 +2046,7 @@
      },
      "rollen": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/Rolle"
       },
       "title": "Rollen",
       "type": "array"
@@ -2026,8 +2068,7 @@
     "description": "Etwas, wo jemand hinsehen muss. Abgeleitet aus dem Stand, nicht eigens gespeichert.",
     "properties": {
      "art": {
-      "title": "Art",
-      "type": "string"
+      "$ref": "#/components/schemas/Meldungsart"
      },
      "seit": {
       "anyOf": [
@@ -2050,8 +2091,7 @@
       "type": "string"
      },
      "zustaendig": {
-      "title": "Zustaendig",
-      "type": "string"
+      "$ref": "#/components/schemas/Rolle"
      }
     },
     "required": [
@@ -2063,6 +2103,26 @@
     ],
     "title": "Meldung",
     "type": "object"
+   },
+   "Meldungsart": {
+    "enum": [
+     "quarantaene",
+     "liegen_geblieben",
+     "fehlgeschlagen",
+     "messrechner",
+     "nicht_hochgeladen",
+     "profil_stockt",
+     "regelguete_laufend",
+     "regelguete",
+     "fehlt_im_speicher",
+     "abgleich",
+     "freigabe",
+     "pruefbericht",
+     "vergleichsbericht",
+     "vergleich_ueberholt",
+     "weitergabe"
+    ],
+    "type": "string"
    },
    "Messprogramm": {
     "properties": {
@@ -2192,6 +2252,10 @@
       "title": "Pruefstand",
       "type": "string"
      },
+     "unlesbar": {
+      "title": "Unlesbar",
+      "type": "boolean"
+     },
      "wartend": {
       "items": {
        "$ref": "#/components/schemas/Wartend"
@@ -2232,9 +2296,61 @@
      "lokal_vorhanden",
      "freier_platz_byte",
      "aufbewahrung_tage",
-     "lokal_geloescht"
+     "lokal_geloescht",
+     "unlesbar"
     ],
     "title": "Messrechner",
+    "type": "object"
+   },
+   "Messvorschau": {
+    "description": "Die Vorschau einer Messdatei, wie die Auswertung sie im Speicher abgelegt hat.",
+    "properties": {
+     "abschnitt_s": {
+      "title": "Abschnitt S",
+      "type": "number"
+     },
+     "abtastrate_hz": {
+      "title": "Abtastrate Hz",
+      "type": "number"
+     },
+     "format": {
+      "title": "Format",
+      "type": "integer"
+     },
+     "kanaele": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Huellkurve"
+      },
+      "title": "Kanaele",
+      "type": "object"
+     }
+    },
+    "required": [
+     "format",
+     "abtastrate_hz",
+     "abschnitt_s",
+     "kanaele"
+    ],
+    "title": "Messvorschau",
+    "type": "object"
+   },
+   "Offen": {
+    "description": "Wie viele Dateien auf jemanden warten, für die Zahl in der Navigation.",
+    "properties": {
+     "fehlgeschlagen": {
+      "title": "Fehlgeschlagen",
+      "type": "integer"
+     },
+     "quarantaene": {
+      "title": "Quarantaene",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "quarantaene",
+     "fehlgeschlagen"
+    ],
+    "title": "Offen",
     "type": "object"
    },
    "OhneZuordnung": {
@@ -2449,14 +2565,7 @@
       "title": "Voraussichtliches Ende"
      },
      "zustand": {
-      "enum": [
-       "laeuft",
-       "stockt",
-       "beendet",
-       "ruht"
-      ],
-      "title": "Zustand",
-      "type": "string"
+      "$ref": "#/components/schemas/Zustand"
      }
     },
     "required": [
@@ -3204,6 +3313,25 @@
     "title": "Regeln",
     "type": "object"
    },
+   "Rolle": {
+    "enum": [
+     "lesen",
+     "pruefen",
+     "fachverantwortung",
+     "verwaltung"
+    ],
+    "type": "string"
+   },
+   "Schritt": {
+    "enum": [
+     "laden",
+     "erkennen",
+     "vereinheitlichen",
+     "rechnen",
+     "schreiben"
+    ],
+    "type": "string"
+   },
    "SignalAus": {
     "properties": {
      "art": {
@@ -3309,6 +3437,9 @@
      "dateien": {
       "additionalProperties": {
        "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Status"
       },
       "title": "Dateien",
       "type": "object"
@@ -3478,6 +3609,15 @@
     ],
     "title": "StandWeg",
     "type": "object"
+   },
+   "Status": {
+    "enum": [
+     "eingegangen",
+     "geprueft",
+     "quarantaene",
+     "abgebrochen"
+    ],
+    "type": "string"
    },
    "Stelle": {
     "description": "Wo in einer Datei ein Kennwert gerechnet wird, Zeilen ab 1.",
@@ -3713,13 +3853,12 @@
      "ergebnis": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Ergebnis"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Ergebnis"
+      ]
      },
      "erkannt_am": {
       "anyOf": [
@@ -3775,13 +3914,12 @@
      "schritt": {
       "anyOf": [
        {
-        "type": "string"
+        "$ref": "#/components/schemas/Schritt"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Schritt"
+      ]
      },
      "vereinheitlicht_am": {
       "anyOf": [
@@ -4728,6 +4866,15 @@
     ],
     "title": "Zusatzwert",
     "type": "object"
+   },
+   "Zustand": {
+    "enum": [
+     "laeuft",
+     "stockt",
+     "beendet",
+     "ruht"
+    ],
+    "type": "string"
    }
   },
   "securitySchemes": {
@@ -5381,7 +5528,9 @@
      "200": {
       "content": {
        "application/json": {
-        "schema": {}
+        "schema": {
+         "$ref": "#/components/schemas/Messvorschau"
+        }
        }
       },
       "description": "Successful Response"
@@ -5547,7 +5696,7 @@
   },
   "/api/liegen-geblieben/entscheid": {
    "post": {
-    "description": "Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.\n\nDer Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten\nDurchlauf aus: als abgebrochen übergeben oder lokal löschen.",
+    "description": "Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.\n\nDer Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten\nDurchlauf aus: als abgebrochen übergeben oder lokal löschen. Er gilt nur, solange die\nDatei die ist, die auf dem Bildschirm stand.",
     "operationId": "entscheid_api_liegen_geblieben_entscheid_post",
     "requestBody": {
      "content": {
@@ -5598,8 +5747,26 @@
   },
   "/api/profillaeufe": {
    "get": {
-    "description": "Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte.",
+    "description": "Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte. Mit versuch_id nur der eine.",
     "operationId": "profillaeufe_api_profillaeufe_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "versuch_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Versuch Id"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -5610,6 +5777,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "security": [
@@ -6322,6 +6499,33 @@
      }
     ],
     "summary": "Stand",
+    "tags": [
+     "Stand"
+    ]
+   }
+  },
+  "/api/stand/offen": {
+   "get": {
+    "description": "Nur die Zahl in der Navigation. Jede Seite fragt danach, darum ein eigener Weg.",
+    "operationId": "offen_api_stand_offen_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Offen"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Offen",
     "tags": [
      "Stand"
     ]

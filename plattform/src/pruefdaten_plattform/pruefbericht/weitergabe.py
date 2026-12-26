@@ -8,19 +8,17 @@ auch das ein Eintrag, mit Begründung.
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Pruefbericht, Weitergabe
+from pruefdaten_datenbank.verbindung import Sitzungen
+from pruefdaten_datenbank.werte import Weitergabeart
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.pruefbericht.ablage import Reihe, reihe_von
 from pruefdaten_plattform.pruefbericht.daten import Unpassend
 from pruefdaten_plattform.pruefbericht.setzen import ORTSZEIT
-from pruefdaten_plattform.verbuchen import Sitzungen
-
-type Art = Literal["weitergegeben", "nicht_noetig"]
 
 
 class NichtFreigegeben(Exception):
@@ -42,7 +40,7 @@ def halte_fest(
     empfaenger: str,
     wer: Wer,
     *,
-    art: Art = "weitergegeben",
+    art: Weitergabeart = "weitergegeben",
     am: date | None = None,
     bemerkung: str | None = None,
     jetzt: datetime | None = None,

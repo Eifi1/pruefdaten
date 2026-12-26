@@ -21,9 +21,9 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final, Literal
 
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
@@ -31,29 +31,33 @@ from pruefdaten_datenbank.modelle import (
     Ereignis,
     Fassung,
     Pruefstand,
-    Versuch,
 )
 from pruefdaten_datenbank.modelle import Untersuchung as Lauf_
+from pruefdaten_datenbank.verbindung import Sitzungen
+from pruefdaten_datenbank.werte import Ergebnis, Schritt, Status
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import kennwerte, schluessel_vorschau
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.lesen import als_json
 from pruefdaten_plattform.regelwerk import lade_regelwerk
-from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.untersuchen import (
     LADEN,
     RECHNEN,
     SCHREIBEN,
     Quarantaene,
-    Stammdaten,
     Untersuchung,
     untersuche,
 )
-from pruefdaten_plattform.verbuchen import Sitzungen
 from pruefdaten_plattform.vorgabe import lege_vorgabe_ab
+from pruefdaten_plattform.zugriff import Zugriff
+from pruefdaten_plattform.zuordnung import ordne_zu
 
 WER = "auswertung"
-UEBERHOLT = "ueberholt"
+UEBERHOLT: Final = "ueberholt"
+
+# Was ein Lauf der Datei gebracht hat: ihr neuer Status, oder eine neuere Fassung war schneller
+type Ausgang = Literal["geprueft", "quarantaene", "abgebrochen"]
+type Verlauf = Ausgang | Literal["ueberholt"]
 
 
 @dataclass
@@ -72,45 +76,9 @@ def _gueltige_fassung(sitzung: Session, datei_id: int) -> Fassung | None:
     ).one_or_none()
 
 
-def _versuch(sitzung: Session, pruefstand_id: int, s: Stammdaten) -> Versuch:
-    """Legt den Versuch an. Besteht er schon, bleiben Auftrag, Projekt und Prüfling stehen:
-
-    Sie werden in der Datenbank gepflegt und nicht von der nächsten Datei überschrieben. Die
-    geplante Länge kommt dazu, sobald eine Datei sie nennt.
-    """
-    gesucht = select(Versuch).where(
-        Versuch.pruefstand_id == pruefstand_id, Versuch.name == s.versuch
-    )
-    versuch = sitzung.scalars(gesucht).one_or_none()
-    if versuch is None:
-        sitzung.execute(
-            insert(Versuch)
-            .values(
-                pruefstand_id=pruefstand_id,
-                name=s.versuch,
-                auftrag=s.auftrag,
-                projekt=s.projekt,
-                pruefling=s.pruefling,
-                lastzyklen_geplant=s.lastzyklen_geplant,
-            )
-            .on_conflict_do_nothing()
-        )
-        versuch = sitzung.scalars(gesucht).one()
-    if versuch.lastzyklen_geplant is None and s.lastzyklen_geplant is not None:
-        versuch.lastzyklen_geplant = s.lastzyklen_geplant
-    return versuch
-
-
-def _ordne_zu(sitzung: Session, datei: Datei, s: Stammdaten) -> Versuch:
-    sitzung.get_one(Pruefstand, datei.pruefstand_id).messprogramm = s.messprogramm
-    versuch = _versuch(sitzung, datei.pruefstand_id, s)
-    datei.versuch_id = versuch.id
-    datei.lastzyklus = s.lastzyklus
-    datei.startzeit = s.startzeit
-    return versuch
-
-
-def _setze_status(sitzung: Session, datei: Datei, status: str, grund: str, jetzt: datetime) -> None:
+def _setze_status(
+    sitzung: Session, datei: Datei, status: Status, grund: str, jetzt: datetime
+) -> None:
     sitzung.add(
         Ereignis(
             datei_id=datei.id,
@@ -133,25 +101,25 @@ def _halte_fest(
     fassung: int,
     version: str,
     jetzt: datetime,
-) -> Untersuchung | Quarantaene:
+) -> tuple[Untersuchung | Quarantaene, Ausgang]:
     """Schreibt das Ergebnis der Untersuchung in der Transaktion des Aufrufers.
 
-    Gibt den Befund zurück, wie er gilt: Scheitert das Schreiben der Kennwerte, ist es eine
-    Quarantäne beim Rechnen.
+    Gibt den Befund zurück, wie er gilt, und den Status der Datei: Scheitert das Schreiben der
+    Kennwerte, ist es eine Quarantäne beim Rechnen.
     """
     if abgebrochen:
         # Ein abgebrochener Lauf wird zugeordnet, soweit die Datei lesbar ist. Kennwerte
         # bekommt er nicht: Ein halber Lastzyklus würde den Verlauf verfälschen.
         if befund.stammdaten is not None:
-            _ordne_zu(sitzung, datei, befund.stammdaten)
+            ordne_zu(sitzung, datei, befund.stammdaten)
         grund = "Als abgebrochen übergeben, keine Kennwerte"
         if isinstance(befund, Quarantaene):
             grund += f". {befund.grund}"
         if datei.status != "abgebrochen":
             _setze_status(sitzung, datei, "abgebrochen", grund, jetzt)
-        return befund
+        return befund, "abgebrochen"
     if isinstance(befund, Untersuchung):
-        versuch = _ordne_zu(sitzung, datei, befund.stammdaten)
+        versuch = ordne_zu(sitzung, datei, befund.stammdaten)
         try:
             kennwerte.schreibe(sitzung, datei, versuch, fassung, version, befund.kennwerte)
         except ValueError as fehler:
@@ -159,11 +127,11 @@ def _halte_fest(
         else:
             if datei.status != "geprueft":
                 _setze_status(sitzung, datei, "geprueft", f"Kennwerte mit Version {version}", jetzt)
-            return befund
+            return befund, "geprueft"
     elif befund.stammdaten is not None:
-        _ordne_zu(sitzung, datei, befund.stammdaten)
+        ordne_zu(sitzung, datei, befund.stammdaten)
     _setze_status(sitzung, datei, "quarantaene", befund.grund, jetzt)
-    return befund
+    return befund, "quarantaene"
 
 
 @dataclass
@@ -171,9 +139,9 @@ class _Fortschritt:
     """Wie weit ein Lauf kam, damit ein technischer Fehler den Schritt nennen kann."""
 
     lauf: int | None = None
-    schritt: str = LADEN
+    schritt: Schritt = LADEN
 
-    def beginne(self, schritt: str) -> None:
+    def beginne(self, schritt: Schritt) -> None:
         self.schritt = schritt
 
 
@@ -184,7 +152,7 @@ def _jetzt() -> datetime:
 def _beende(
     sitzung: Session,
     fortschritt: _Fortschritt,
-    ergebnis: str,
+    ergebnis: Ergebnis,
     *,
     befund: Untersuchung | Quarantaene | None = None,
     geladen_am: datetime | None = None,
@@ -209,14 +177,13 @@ def _beende(
 
 
 def _verarbeite(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     datei_id: int,
     version: str,
     jetzt: datetime,
     fortschritt: _Fortschritt,
-) -> str:
-    with sitzungen.begin() as sitzung:
+) -> Verlauf:
+    with zugriff.sitzungen.begin() as sitzung:
         datei = sitzung.get_one(Datei, datei_id)
         fassung = _gueltige_fassung(sitzung, datei_id)
         if fassung is None or datei.deleted:
@@ -232,7 +199,7 @@ def _verarbeite(
 
     with tempfile.TemporaryDirectory(prefix="pruefdaten-") as ordner:
         pfad = Path(ordner) / "messdatei.tdms"
-        speicher.hole(schluessel, kennung, pfad)
+        zugriff.speicher.hole(schluessel, kennung, pfad)
         geladen_am = _jetzt()
         regeln_hier = werk.fuer(pruefstand)
         befund = untersuche(pfad, pruefstand, regeln_hier, schritt=fortschritt.beginne)
@@ -241,23 +208,23 @@ def _verarbeite(
     if befund.stammdaten is not None:  # das Messprogramm des Prüfstands ist erkannt
         regel = next(p for p in regeln_hier if p.name == befund.stammdaten.messprogramm)
         herkunft = werk.herkunft(regel.name, pruefstand)
-        lege_vorgabe_ab(speicher, pruefstand, regel)
+        lege_vorgabe_ab(zugriff.speicher, pruefstand, regel)
     if isinstance(befund, Untersuchung):
         # Vor der Transaktion: Scheitert sie, bleibt nur eine Vorschau liegen, die der
         # nächste Versuch überschreibt.
-        speicher.schreibe(schluessel_vorschau(schluessel, nummer), befund.vorschau)
+        zugriff.speicher.schreibe(schluessel_vorschau(schluessel, nummer), befund.vorschau)
 
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         datei = sitzung.scalars(select(Datei).where(Datei.id == datei_id).with_for_update()).one()
         _merke_regel_und_aufbau(sitzung, fortschritt, datei_id, nummer, befund, herkunft)
         aktuell = _gueltige_fassung(sitzung, datei_id)
         if aktuell is None or aktuell.nummer != nummer:
             _beende(sitzung, fortschritt, UEBERHOLT, befund=befund, geladen_am=geladen_am)
             return UEBERHOLT
-        befund = _halte_fest(sitzung, datei, befund, abgebrochen, nummer, version, jetzt)
+        befund, status = _halte_fest(sitzung, datei, befund, abgebrochen, nummer, version, jetzt)
         datei.fehler, datei.fehler_am, datei.fehlversuche = None, None, 0
-        _beende(sitzung, fortschritt, datei.status, befund=befund, geladen_am=geladen_am)
-        return datei.status
+        _beende(sitzung, fortschritt, status, befund=befund, geladen_am=geladen_am)
+        return status
 
 
 def _merke_regel_und_aufbau(
@@ -284,13 +251,12 @@ def _merke_regel_und_aufbau(
 
 
 def verarbeite(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     datei_id: int,
     *,
     version: str = VERSION,
     jetzt: datetime | None = None,
-) -> str:
+) -> Verlauf:
     """Verarbeitet die gültige Fassung der Datei. Gibt den neuen Status zurück.
 
     Ein technischer Fehler wird an der Datei vermerkt und dann weitergereicht: Wer den
@@ -299,10 +265,10 @@ def verarbeite(
     jetzt = jetzt or datetime.now(UTC)
     fortschritt = _Fortschritt()
     try:
-        return _verarbeite(sitzungen, speicher, datei_id, version, jetzt, fortschritt)
+        return _verarbeite(zugriff, datei_id, version, jetzt, fortschritt)
     except Exception as fehler:
         text = f"{type(fehler).__name__}: {fehler}"
-        with sitzungen.begin() as sitzung:
+        with zugriff.sitzungen.begin() as sitzung:
             sitzung.execute(
                 update(Datei)
                 .where(Datei.id == datei_id)
@@ -393,14 +359,12 @@ def offene(sitzungen: Sitzungen, *, auch_quarantaene: bool = False) -> list[int]
         )
 
 
-def verarbeite_alle(
-    sitzungen: Sitzungen, speicher: Speicher, dateien: list[int], *, version: str = VERSION
-) -> Lauf:
+def verarbeite_alle(zugriff: Zugriff, dateien: list[int], *, version: str = VERSION) -> Lauf:
     """Verarbeitet die Dateien nacheinander. Ein Fehler bei einer hält die anderen nicht auf."""
     lauf = Lauf()
     for datei_id in dateien:
         try:
-            status = verarbeite(sitzungen, speicher, datei_id, version=version)
+            status = verarbeite(zugriff, datei_id, version=version)
         except Exception as fehler:
             lauf.fehler[datei_id] = f"{type(fehler).__name__}: {fehler}"
             continue
@@ -409,7 +373,7 @@ def verarbeite_alle(
         elif status == UEBERHOLT:
             lauf.ueberholt.append(datei_id)
         else:
-            with sitzungen() as sitzung:
+            with zugriff.sitzungen() as sitzung:
                 grund = sitzung.get_one(Datei, datei_id).quarantaene_grund
             lauf.quarantaene[datei_id] = grund or ""
     return lauf

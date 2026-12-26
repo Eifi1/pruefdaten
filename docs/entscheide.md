@@ -87,6 +87,17 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 48 | Ein entzogenes Recht wirkt, sobald der Zugang abläuft, hier nach fünf Minuten | Das Token wird ohne Rückfrage beim Dienst geprüft, sonst stünde die Plattform bei jedem Ausfall des Dienstes still. Auch der Live-Strom endet mit dem Zugang | Bei jeder Anfrage nachfragen |
 | 49 | Die erfundenen Personen der lokalen Entwicklung sind dreifach gesperrt: eigener Schalter, Datenbank auf diesem Rechner, Anfrage von diesem Rechner | Ihre Zugänge gehen ohne Anmeldung an die Oberfläche. Die Einstellung der Zugänge allein darf das nicht auslösen: Früher standen dort Kennwörter | Nur die Adresse der Datenbank prüfen: Sie liegt auch im Betrieb oft auf demselben Rechner oder hinter einem Tunnel |
 
+## Nach der Durchsicht des ganzen Repos
+
+| Nr. | Entscheid | Grund | Alternative |
+|---|---|---|---|
+| 51 | Alle Sichten zeigen je Messdatei genau eine Version | Vorher suchte jeder Kennwert seine Version selbst. Hatte die neue Version einen nicht mehr, stand der alte neben den neuen, ohne dass man es sah | Je Kennwert die jüngste: mischt Rechenvorschriften |
+| 52 | Wann quittiert wurde, steht auch in der Buchführung | Die Statusseite listete sonst bei jedem Aufruf alle Quittungen im Speicher auf. Massgebend für das Löschen bleibt die Quittung im Speicher | |
+| 53 | Ein Entscheid über eine liegen gebliebene Messung gilt für einen Stand der Datei | Ein Prüfstand kann denselben Namen noch einmal vergeben. Ein alter Entscheid «verwerfen» hätte die neue Messung gelöscht | Nur der Name |
+| 54 | Ein unlesbarer Bericht gilt als verbucht, mit dem Fehler daneben | Er bleibt im Speicher und lässt sich nachsehen. Ohne diese Regel hielte eine einzige kaputte Datei den Abgleich auf | Bei jedem Abgleich noch einmal versuchen |
+| 55 | Datenbank und Speicher gehen als ein Wert durch die Plattform (`Zugriff`) | Beide gehören zusammen und standen vorher in fast jeder Parameterliste. Wer handelt und wann, bleibt einzeln, weil es nicht zu jedem Aufruf gehört | Globale Verbindung |
+| 56 | Die Steuerung sucht fällige Prüfberichte in zwei Stufen | Sie fragt jede Minute. Zuerst nennt die Datenbank, wo etwas geschah, nur dort wird jede Messdatei verglichen. Der Preis: Stellt ein Prüfstand nur sein Messprogramm um, bekommen seine alten Läufe von selbst keinen neuen Bericht | Bei jeder Frage alles vergleichen |
+
 ## Nur für dieses Übungsprojekt
 
 | Entscheid | Im Betrieb wäre es |

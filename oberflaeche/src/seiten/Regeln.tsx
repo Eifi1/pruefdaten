@@ -21,6 +21,7 @@ import { useState } from "react";
 
 import { useAbfrage, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { ganz, zahl, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { type Bearbeitung, RegelEditor } from "../teile/RegelEditor";
@@ -29,7 +30,7 @@ import { RegelVorschlaege } from "../teile/RegelVorschlaege";
 import { Seite } from "../teile/Seite";
 
 function Fassungen({ messprogramm, pruefstand }: { messprogramm: string; pruefstand?: string }) {
-  const fassungen = useAbfrage<Schemas["RegelFassung"][]>("/api/regeln/fassungen", { messprogramm, pruefstand });
+  const fassungen = useAbfrage(lesen("/api/regeln/fassungen", { suche: { messprogramm, pruefstand } }));
   return (
     <ul className="flex flex-col gap-1 text-sm">
       {(fassungen.data ?? []).map((f) => (
@@ -250,7 +251,7 @@ function OhneZuordnung({ r, bearbeite }: { r: Schemas["Regeln"]; bearbeite: (b: 
 const SPALTEN = "grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]";
 
 export function Regeln() {
-  const regeln = useAbfrage<Schemas["Regeln"]>("/api/regeln");
+  const regeln = useAbfrage(lesen("/api/regeln"));
   const darf = useVorschlagen();
   const [bearbeitung, setBearbeitung] = useState<Bearbeitung | null>(null);
   return (

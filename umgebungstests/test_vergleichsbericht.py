@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 from sqlalchemy import func, select
-from umgebungstests.hilfen import Hochladen, Sitzungen, pruefe_pdfa
+from umgebungstests.hilfen import Hochladen, pruefe_pdfa
 
 from pruefdaten_datenbank.modelle import (
     Pruefbericht,
@@ -19,6 +19,7 @@ from pruefdaten_datenbank.modelle import (
     Vergleich,
     Versuch,
 )
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.freigabe import gib_frei as gib_vorschrift_frei
 from pruefdaten_plattform.handelnd import Handelnd
@@ -28,18 +29,18 @@ from pruefdaten_plattform.pruefbericht.ablage import (
     NichtFreizugeben,
     erstelle,
     erstelle_zum_vergleich,
-    faellige,
     gib_frei,
     lege_vergleich_ab,
 )
 from pruefdaten_plattform.pruefbericht.daten import Unpassend
+from pruefdaten_plattform.pruefbericht.faellig import faellige
 from pruefdaten_plattform.pruefbericht.setzen import SatzFehler
 from pruefdaten_plattform.pruefbericht.weitergabe import ausstehende, halte_fest, kunden
 from pruefdaten_plattform.regelpflege import gib_frei as gib_regel_frei
 from pruefdaten_plattform.regelpflege import schlage_vor
-from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import offene, verarbeite
 from pruefdaten_plattform.verbuchen import abgleich, verbuche
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
@@ -63,31 +64,29 @@ def ohne_satz(tex: str, angaben: Any, _: Mapping[str, bytes]) -> bytes:
 
 
 @pytest.fixture
-def laeufe(
-    sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, tmp_path: Path
-) -> tuple[int, int]:
+def laeufe(zugriff: Zugriff, lade_hoch: Hochladen, tmp_path: Path) -> tuple[int, int]:
     """P1-V001 und P2-V001, beide fertig, mit freigegebenem Prüfbericht."""
     for lauf in (P1, P2):
         for nr in (1, 2):
             datei = schreibe_lastzyklus(lauf, nr, tmp_path, zufall(1, lauf, nr))
             ziel = f"rohdaten/{lauf.pruefstand}/2026/03/04/{datei.name}"
             lade_hoch(datei, ziel)
-            nummer = verbuche(sitzungen, speicher, ziel).datei_id
+            nummer = verbuche(zugriff, ziel).datei_id
             assert nummer is not None
-            verarbeite(sitzungen, speicher, nummer)
-    gib_vorschrift_frei(sitzungen, VERSION, "Frieda")
-    with sitzungen() as sitzung:
+            verarbeite(zugriff, nummer)
+    gib_vorschrift_frei(zugriff.sitzungen, VERSION, "Frieda")
+    with zugriff.sitzungen() as sitzung:
         je_name = {v.name: v.id for v in sitzung.scalars(select(Versuch))}
     beide = je_name["P1-V001"], je_name["P2-V001"]
     for versuch in beide:
-        berichte_frei(sitzungen, speicher, versuch)
+        berichte_frei(zugriff, versuch)
     return beide
 
 
-def berichte_frei(sitzungen: Sitzungen, speicher: S3Speicher, versuch: int) -> int:
+def berichte_frei(zugriff: Zugriff, versuch: int) -> int:
     """Eine neue Fassung des Prüfberichts zu einem Lauf, gleich freigegeben."""
-    fassung = erstelle(sitzungen, speicher, versuch, "Paul", setze=ohne_satz)
-    gib_frei(sitzungen, speicher, fassung.id, "Frieda", setze=ohne_satz)
+    fassung = erstelle(zugriff, versuch, "Paul", setze=ohne_satz)
+    gib_frei(zugriff, fassung.id, "Frieda", setze=ohne_satz)
     return fassung.id
 
 
@@ -97,14 +96,13 @@ def anzahl(sitzungen: Sitzungen, was: Any) -> int:
 
 
 def test_vom_ablegen_ueber_die_freigabe_zum_kunden(
-    sitzungen: Sitzungen,
-    speicher: S3Speicher,
+    zugriff: Zugriff,
     bucket: str,
     laeufe: tuple[int, int],
     tmp_path: Path,
 ) -> None:
     eins, zwei = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
+    api = TestClient(anwendung(zugriff, bucket, lokal.verfahren(PERSONEN)))
     ablegen = {"versuch_ids": [zwei, eins]}
     assert api.post("/api/vergleiche", headers=LEA, json=ablegen).status_code == 403
 
@@ -179,14 +177,14 @@ def test_vom_ablegen_ueber_die_freigabe_zum_kunden(
     assert api.get("/api/kunden", headers=LEA).json() == [KUNDE]
 
     # Ein Lauf ändert sich: Zuerst braucht dessen Prüfbericht die Freigabe, dann der Vergleich
-    pflege_versuch(sitzungen, eins, "Paul", {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, eins, "Paul", {"auftrag": "A-neu"})
     gesperrt = api.post(weg, headers=PAUL)
     assert (gesperrt.status_code, gesperrt.json()["detail"]) == (
         409,
         "Zu P1-V001 ist der aktuelle Prüfbericht nicht freigegeben",
     )
     assert meldungen("vergleich_ueberholt") == []
-    berichte_frei(sitzungen, speicher, eins)
+    berichte_frei(zugriff, eins)
     assert meldungen("vergleich_ueberholt") == [
         ("pruefen", "VB-0001 ging an Kunden und ist überholt, eine neue Fassung fehlt")
     ]
@@ -203,7 +201,7 @@ def test_vom_ablegen_ueber_die_freigabe_zum_kunden(
     assert "A-neu" in seite
     assert "Fassung 2 freigegeben" in seite
     assert meldungen("weitergabe") == []  # der Kunde wartet erst, wenn es etwas zu geben gibt
-    gib_frei(sitzungen, speicher, zweite["id"], "Frieda", setze=ohne_satz)
+    gib_frei(zugriff, zweite["id"], "Frieda", setze=ohne_satz)
     assert meldungen("weitergabe") == [
         ("pruefen", f"VB-0001: {KUNDE} hat Fassung 1, gültig ist Fassung 2")
     ]
@@ -211,22 +209,22 @@ def test_vom_ablegen_ueber_die_freigabe_zum_kunden(
 
 
 def test_ohne_freigegebene_pruefberichte_entsteht_nichts(
-    sitzungen: Sitzungen, speicher: S3Speicher, laeufe: tuple[int, int]
+    zugriff: Zugriff, laeufe: tuple[int, int]
 ) -> None:
     eins, zwei = laeufe
-    pflege_versuch(sitzungen, zwei, "Paul", {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, zwei, "Paul", {"auftrag": "A-neu"})
 
     with pytest.raises(NichtAbzulegen, match="Zu P2-V001"):
-        lege_vergleich_ab(sitzungen, speicher, laeufe, "Paul", setze=ohne_satz)
+        lege_vergleich_ab(zugriff, laeufe, "Paul", setze=ohne_satz)
     with pytest.raises(Unpassend):
-        lege_vergleich_ab(sitzungen, speicher, [eins], "Paul", setze=ohne_satz)
+        lege_vergleich_ab(zugriff, [eins], "Paul", setze=ohne_satz)
     with pytest.raises(LookupError):
-        lege_vergleich_ab(sitzungen, speicher, [eins, 999], "Paul", setze=ohne_satz)
-    assert anzahl(sitzungen, Vergleich) == 0
+        lege_vergleich_ab(zugriff, [eins, 999], "Paul", setze=ohne_satz)
+    assert anzahl(zugriff.sitzungen, Vergleich) == 0
 
 
 def test_derselbe_vergleich_hat_nur_eine_nummer_und_keine_nummer_geht_verloren(
-    sitzungen: Sitzungen, speicher: S3Speicher, laeufe: tuple[int, int]
+    zugriff: Zugriff, laeufe: tuple[int, int]
 ) -> None:
     eins, zwei = laeufe
 
@@ -234,72 +232,68 @@ def test_derselbe_vergleich_hat_nur_eine_nummer_und_keine_nummer_geht_verloren(
         raise SatzFehler("kaputt")
 
     with pytest.raises(SatzFehler):
-        lege_vergleich_ab(sitzungen, speicher, laeufe, "Paul", setze=scheitert)
-    erster = lege_vergleich_ab(sitzungen, speicher, laeufe, "Paul", setze=ohne_satz)
-    nochmals = lege_vergleich_ab(sitzungen, speicher, laeufe, "Paul", setze=ohne_satz)
+        lege_vergleich_ab(zugriff, laeufe, "Paul", setze=scheitert)
+    erster = lege_vergleich_ab(zugriff, laeufe, "Paul", setze=ohne_satz)
+    nochmals = lege_vergleich_ab(zugriff, laeufe, "Paul", setze=ohne_satz)
     assert (nochmals.vergleich_id, nochmals.neu) == (erster.vergleich_id, False)
     # Ein anderer Bezug ist ein anderer Vergleich: Alle Abweichungen lauten anders
-    anders = lege_vergleich_ab(sitzungen, speicher, (zwei, eins), "Paul", setze=ohne_satz)
+    anders = lege_vergleich_ab(zugriff, (zwei, eins), "Paul", setze=ohne_satz)
     assert anders.vergleich_id != erster.vergleich_id
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         assert sorted(sitzung.scalars(select(Vergleich.nummer))) == [1, 2]
     # Die Steuerung erstellt nur Prüfberichte zu Läufen
-    assert faellige(sitzungen) == []
+    assert faellige(zugriff.sitzungen) == []
 
 
 def test_ein_ueberholter_entwurf_laesst_sich_nicht_freigeben(
-    sitzungen: Sitzungen, speicher: S3Speicher, laeufe: tuple[int, int]
+    zugriff: Zugriff, laeufe: tuple[int, int]
 ) -> None:
     eins, _ = laeufe
-    vergleich = lege_vergleich_ab(sitzungen, speicher, laeufe, "Paul", setze=ohne_satz)
-    with sitzungen() as sitzung:
+    vergleich = lege_vergleich_ab(zugriff, laeufe, "Paul", setze=ohne_satz)
+    with zugriff.sitzungen() as sitzung:
         entwurf = sitzung.scalars(
             select(Pruefbericht.id).where(Pruefbericht.vergleich_id == vergleich.vergleich_id)
         ).one()
-    pflege_versuch(sitzungen, eins, "Paul", {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, eins, "Paul", {"auftrag": "A-neu"})
 
     with pytest.raises(NichtFreizugeben, match="P1-V001"):
-        gib_frei(sitzungen, speicher, entwurf, "Frieda", setze=ohne_satz)
-    berichte_frei(sitzungen, speicher, eins)
+        gib_frei(zugriff, entwurf, "Frieda", setze=ohne_satz)
+    berichte_frei(zugriff, eins)
     with pytest.raises(NichtFreizugeben, match="haben sich Daten geändert"):
-        gib_frei(sitzungen, speicher, entwurf, "Frieda", setze=ohne_satz)
-    neu = erstelle_zum_vergleich(
-        sitzungen, speicher, vergleich.vergleich_id, "Paul", setze=ohne_satz
-    )
+        gib_frei(zugriff, entwurf, "Frieda", setze=ohne_satz)
+    neu = erstelle_zum_vergleich(zugriff, vergleich.vergleich_id, "Paul", setze=ohne_satz)
     assert (neu.nummer, neu.neu) == (2, True)
-    gib_frei(sitzungen, speicher, neu.id, "Frieda", setze=ohne_satz)
+    gib_frei(zugriff, neu.id, "Frieda", setze=ohne_satz)
 
 
-def test_wem_die_neue_fassung_fehlt(
-    sitzungen: Sitzungen, speicher: S3Speicher, laeufe: tuple[int, int]
-) -> None:
+def test_wem_die_neue_fassung_fehlt(zugriff: Zugriff, laeufe: tuple[int, int]) -> None:
     eins, _ = laeufe
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         erste = sitzung.scalars(
             select(Pruefbericht.id).where(Pruefbericht.versuch_id == eins)
         ).one()
 
     def offen() -> list[tuple[str, int | None, int]]:
-        with sitzungen() as sitzung:
+        with zugriff.sitzungen() as sitzung:
             return [(a.empfaenger, a.hat, a.gilt.nummer) for a in ausstehende(sitzung)]
 
-    halte_fest(sitzungen, erste, KUNDE, "Paul")
-    halte_fest(sitzungen, erste, " beispiel  antriebe ag", "Paul")  # derselbe Kunde
-    halte_fest(sitzungen, erste, "Muster Getriebe GmbH", "Paul")
-    with sitzungen() as sitzung:
+    halte_fest(zugriff.sitzungen, erste, KUNDE, "Paul")
+    halte_fest(zugriff.sitzungen, erste, " beispiel  antriebe ag", "Paul")  # derselbe Kunde
+    halte_fest(zugriff.sitzungen, erste, "Muster Getriebe GmbH", "Paul")
+    with zugriff.sitzungen() as sitzung:
         assert kunden(sitzung) == [KUNDE, "Muster Getriebe GmbH"]
     assert offen() == []
 
-    pflege_versuch(sitzungen, eins, "Paul", {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, eins, "Paul", {"auftrag": "A-neu"})
     assert offen() == []
-    zweite = berichte_frei(sitzungen, speicher, eins)
+    zweite = berichte_frei(zugriff, eins)
     assert offen() == [(KUNDE, 1, 2), ("Muster Getriebe GmbH", 1, 2)]
 
-    halte_fest(sitzungen, zweite, KUNDE, "Paul")
+    halte_fest(zugriff.sitzungen, zweite, KUNDE, "Paul")
     with pytest.raises(Unpassend, match="Warum"):
-        halte_fest(sitzungen, zweite, "Muster Getriebe GmbH", "Paul", art="nicht_noetig")
+        halte_fest(zugriff.sitzungen, zweite, "Muster Getriebe GmbH", "Paul", art="nicht_noetig")
     halte_fest(
-        sitzungen,
+        zugriff.sitzungen,
         zweite,
         "Muster Getriebe GmbH",
         "Paul",
@@ -308,40 +302,44 @@ def test_wem_die_neue_fassung_fehlt(
     )
     assert offen() == []
 
-    pflege_versuch(sitzungen, eins, "Paul", {"auftrag": "A-noch-neuer"})
-    berichte_frei(sitzungen, speicher, eins)
+    pflege_versuch(zugriff.sitzungen, eins, "Paul", {"auftrag": "A-noch-neuer"})
+    berichte_frei(zugriff, eins)
     # Ohne Fassung 2 hat der zweite Kunde noch immer die erste
     assert offen() == [(KUNDE, 2, 3), ("Muster Getriebe GmbH", 1, 3)]
 
 
 def test_jede_handlung_steht_unter_der_kennung_der_person(
-    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, laeufe: tuple[int, int]
+    zugriff: Zugriff, bucket: str, laeufe: tuple[int, int]
 ) -> None:
     eins, _ = laeufe
     paul = Handelnd("Paul", "k-paul", "pruefen")
     # Dieselbe Person nach einer Heirat, und eine andere, die gleich heisst
     spaeter = Handelnd("Paul Neuname", "k-paul", "fachverantwortung")
     anderer = Handelnd("Paul", "k-anderer", "pruefen")
-    pflege_versuch(sitzungen, eins, paul, {"auftrag": "A-neu"})
-    pflege_versuch(sitzungen, eins, anderer, {"projekt": "vom anderen"})
-    abgleich(sitzungen, speicher, wer=paul)
+    pflege_versuch(zugriff.sitzungen, eins, paul, {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, eins, anderer, {"projekt": "vom anderen"})
+    abgleich(zugriff, wer=paul)
     vorschlag = schlage_vor(
-        sitzungen, messprogramm="RigControl", pruefstand="P1", inhalt={"ohne": ["T"]}, wer=paul
+        zugriff.sitzungen,
+        messprogramm="RigControl",
+        pruefstand="P1",
+        inhalt={"ohne": ["T"]},
+        wer=paul,
     )
-    gib_regel_frei(sitzungen, vorschlag, spaeter)  # stösst die Dateien neu an
-    for nummer in offene(sitzungen):
-        verarbeite(sitzungen, speicher, nummer)
+    gib_regel_frei(zugriff.sitzungen, vorschlag, spaeter)  # stösst die Dateien neu an
+    for nummer in offene(zugriff.sitzungen):
+        verarbeite(zugriff, nummer)
     for versuch in laeufe:
-        fassung = erstelle(sitzungen, speicher, versuch, paul, setze=ohne_satz)
+        fassung = erstelle(zugriff, versuch, paul, setze=ohne_satz)
         if fassung.neu:
-            gib_frei(sitzungen, speicher, fassung.id, spaeter, setze=ohne_satz)
-    lege_vergleich_ab(sitzungen, speicher, laeufe, paul, setze=ohne_satz)
-    halte_fest(sitzungen, berichte_frei_id(sitzungen, eins), KUNDE, paul)
-    with sitzungen.begin() as sitzung:
+            gib_frei(zugriff, fassung.id, spaeter, setze=ohne_satz)
+    lege_vergleich_ab(zugriff, laeufe, paul, setze=ohne_satz)
+    halte_fest(zugriff.sitzungen, berichte_frei_id(zugriff.sitzungen, eins), KUNDE, paul)
+    with zugriff.sitzungen.begin() as sitzung:
         sitzung.add(Rechenvorschrift(version="9.9.9"))
-    gib_vorschrift_frei(sitzungen, "9.9.9", spaeter)
+    gib_vorschrift_frei(zugriff.sitzungen, "9.9.9", spaeter)
 
-    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
+    api = TestClient(anwendung(zugriff, bucket, lokal.verfahren(PERSONEN)))
     gefunden = api.get("/api/ich/handlungen", headers=PAUL).json()
 
     texte = [h["was"] for h in gefunden]

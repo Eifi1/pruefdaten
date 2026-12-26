@@ -11,25 +11,20 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.modelle import Datei, Fassung
 from pruefdaten_plattform.lesen import NichtLesbar, als_json, lies_struktur
-from pruefdaten_plattform.speicher import Speicher
-
-type Sitzungen = sessionmaker[Session]
+from pruefdaten_plattform.zugriff import Zugriff
 
 JE_LAUF = 20
 
 
-def trage_aufbau_nach(
-    sitzungen: Sitzungen, speicher: Speicher, hoechstens: int = JE_LAUF
-) -> list[str]:
+def trage_aufbau_nach(zugriff: Zugriff, hoechstens: int = JE_LAUF) -> list[str]:
     """Liest den Aufbau von Fassungen ohne ihn. Gibt die Schlüssel der Dateien zurück.
 
     Eine unlesbare Datei wird vermerkt, damit sie nicht in jedem Lauf wiederkommt.
     """
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         offen = sitzung.execute(
             select(Fassung.id, Datei.schluessel, Fassung.speicher_fassung)
             .join(Datei, Datei.id == Fassung.datei_id)
@@ -43,7 +38,7 @@ def trage_aufbau_nach(
             pfad = Path(ordner) / "messdatei.tdms"
             aufbau: dict[str, Any]
             try:
-                speicher.hole(schluessel, kennung, pfad)
+                zugriff.speicher.hole(schluessel, kennung, pfad)
                 s = lies_struktur(pfad)
                 aufbau = {"eigenschaften": s.eigenschaften, "kanaele": s.kanaele}
             except NichtLesbar as fehler:
@@ -53,7 +48,7 @@ def trage_aufbau_nach(
                     raise  # der Speicher hat ein anderes Problem: beim nächsten Lauf wieder
                 grund = "Die Fassung ist im Speicher nicht zu finden"
                 aufbau = {"eigenschaften": {}, "kanaele": [], "nicht_lesbar": grund}
-        with sitzungen.begin() as sitzung:
+        with zugriff.sitzungen.begin() as sitzung:
             sitzung.execute(
                 update(Fassung)
                 .where(Fassung.id == fassung_id, Fassung.aufbau.is_(None))

@@ -1,5 +1,7 @@
 """Was mehrere Tests der Umgebung brauchen."""
 
+import base64
+import hashlib
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -7,17 +9,30 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_agent.dienst import Uebergabe
 from pruefdaten_datenbank.modelle import Datei, Ereignis, Fassung
+from pruefdaten_datenbank.verbindung import Sitzungen
+from pruefdaten_plattform.speicher import S3Speicher
 
 type Hochladen = Callable[[Path, str], str]
 type Messrechner = Callable[[str], Uebergabe]
-type Sitzungen = sessionmaker[Session]
 
 # Das Prüfprogramm der PDF Association, festgelegt auf eine Fassung
 VERAPDF = "verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88"
+
+
+def lade_hoch(speicher: S3Speicher, pfad: Path, schluessel: str) -> str:
+    """Legt eine Datei mit Prüfsumme ab, wie der Übergabedienst es tut. Gibt die SHA-256 zurück."""
+    inhalt = pfad.read_bytes()
+    summe = hashlib.sha256(inhalt)
+    speicher.s3.put_object(
+        Bucket=speicher.bucket,
+        Key=schluessel,
+        Body=inhalt,
+        ChecksumSHA256=base64.b64encode(summe.digest()).decode(),
+    )
+    return summe.hexdigest()
 
 
 def fassungen(sitzungen: Sitzungen, schluessel: str) -> list[Fassung]:

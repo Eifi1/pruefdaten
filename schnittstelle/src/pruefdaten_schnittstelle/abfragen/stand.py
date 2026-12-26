@@ -1,9 +1,12 @@
-"""Der Stand der ganzen Plattform auf einen Blick."""
+"""Der Stand der ganzen Plattform auf einen Blick.
+
+Diese Zahlen liest die Oberfläche alle paar Sekunden. Gezählt wird darum in der Datenbank, und
+wer nur eine Zahl braucht, fragt nur nach ihr (offen, ueberwachung).
+"""
 
 from datetime import UTC, datetime
-from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
@@ -16,19 +19,22 @@ from pruefdaten_datenbank.modelle import (
     Untersuchung,
 )
 from pruefdaten_datenbank.modelle import Rechenvorschrift as Vorschrift
+from pruefdaten_datenbank.werte import Status
 from pruefdaten_fachlogik import VERSION
-from pruefdaten_plattform import QUITTUNG
+from pruefdaten_plattform.betrieb.meldungen import ohne_kontakt
+from pruefdaten_plattform.betrieb.messrechner import liegen_geblieben, messrechner
+from pruefdaten_plattform.betrieb.profillauf import GRENZEN
+from pruefdaten_plattform.betrieb.profillauf import profillaeufe as lies_profillaeufe
 from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_schnittstelle import modelle as m
 from pruefdaten_schnittstelle.abfragen.gemeinsam import anzahl_fassungen, hoechste_fassung
-from pruefdaten_schnittstelle.abfragen.meldungen import (
-    OHNE_KONTAKT_S,
-    meldungen_zu_berichten,
-    meldungen_zum_stand,
-)
-from pruefdaten_schnittstelle.abfragen.messrechner import liegen_geblieben, messrechner
+from pruefdaten_schnittstelle.abfragen.meldungen import meldungen
 from pruefdaten_schnittstelle.abfragen.rechenvorschriften import nicht_nachgerechnet
-from pruefdaten_schnittstelle.profillauf import profillaeufe
+
+HOECHSTENS = 50  # so viele fehlgeschlagene Dateien kommen einzeln
+
+_LEBEND = ~Datei.deleted
+_GESCHEITERT = Datei.fehler.is_not(None) & _LEBEND
 
 
 def abgleiche(sitzung: Session, anzahl: int) -> list[m.AbgleichAus]:
@@ -40,143 +46,156 @@ def abgleiche(sitzung: Session, anzahl: int) -> list[m.AbgleichAus]:
     ]
 
 
-def ueberwachung(s: m.Stand) -> m.Ueberwachung:
-    alter = [
-        (s.zeit - r.letzter_kontakt).total_seconds() for r in s.messrechner if r.letzter_kontakt
-    ]
-    stumm = len(s.messrechner) - len(alter) + sum(1 for a in alter if a > OHNE_KONTAKT_S)
-    abgleich = s.letzter_abgleich
+def offen(sitzung: Session) -> m.Offen:
+    z = sitzung.execute(
+        select(
+            func.count().filter(_LEBEND, Datei.status == "quarantaene").label("quarantaene"),
+            func.count().filter(_GESCHEITERT).label("fehlgeschlagen"),
+        ).select_from(Datei)
+    ).one()
+    return m.Offen(quarantaene=z.quarantaene, fehlgeschlagen=z.fehlgeschlagen)
+
+
+def _je_status(sitzung: Session) -> dict[Status, int]:
+    return {
+        zeile[0]: zeile[1]
+        for zeile in sitzung.execute(
+            select(Datei.status, func.count()).where(_LEBEND).group_by(Datei.status)
+        )
+    }
+
+
+def _mit_loeschvermerk(sitzung: Session) -> int:
+    return sitzung.scalars(select(func.count()).select_from(Datei).where(Datei.deleted)).one()
+
+
+def _rueckstau(sitzung: Session) -> int:
+    return sitzung.scalars(
+        select(func.count())
+        .select_from(Datei)
+        .where(Datei.status == "eingegangen", Datei.fehler.is_(None), _LEBEND)
+    ).one()
+
+
+def _belegt(sitzung: Session) -> int:
+    return sitzung.scalars(select(func.coalesce(func.sum(Fassung.groesse_byte), 0))).one()
+
+
+def ueberwachung(sitzung: Session, speicher: Speicher) -> m.Ueberwachung:
+    jetzt = datetime.now(UTC)
+    rechner = messrechner(sitzung, speicher)
+    zahlen = offen(sitzung)
+    abgleich = next(iter(abgleiche(sitzung, 1)), None)
+    vorschrift = sitzung.get(Vorschrift, VERSION)
     return m.Ueberwachung(
-        zeit=s.zeit,
-        messrechner=len(s.messrechner),
-        messrechner_ohne_kontakt=stumm,
-        aeltester_kontakt_s=max(alter, default=None),
-        rueckstau=s.rueckstau,
-        quarantaene=s.dateien.get("quarantaene", 0),
-        fehlgeschlagen=len(s.fehlgeschlagen),
-        liegen_geblieben=len(s.liegen_geblieben),
-        fehlt_im_speicher=s.mit_loeschvermerk,
-        belegt_byte=s.belegt_byte,
-        letzter_abgleich_s=(s.zeit - abgleich.zeit).total_seconds() if abgleich else None,
-        installierte_version_freigegeben=s.version_freigegeben,
+        zeit=jetzt,
+        messrechner=len(rechner),
+        messrechner_ohne_kontakt=sum(ohne_kontakt(r, jetzt) for r in rechner),
+        aeltester_kontakt_s=max(
+            ((jetzt - r.letzter_kontakt).total_seconds() for r in rechner if r.letzter_kontakt),
+            default=None,
+        ),
+        rueckstau=_rueckstau(sitzung),
+        quarantaene=zahlen.quarantaene,
+        fehlgeschlagen=zahlen.fehlgeschlagen,
+        liegen_geblieben=len(liegen_geblieben(speicher)),
+        fehlt_im_speicher=_mit_loeschvermerk(sitzung),
+        belegt_byte=_belegt(sitzung),
+        letzter_abgleich_s=(jetzt - abgleich.zeit).total_seconds() if abgleich else None,
+        installierte_version_freigegeben=bool(vorschrift and vorschrift.freigegeben_am),
     )
 
 
-def _stand_weg(sitzung: Session, speicher: Speicher, vorschrift: Vorschrift | None) -> m.StandWeg:
-    """Zahlen je Station des Wegs. Liest dazu die Quittungen aus dem Speicher."""
-    gueltige = sitzung.execute(
-        select(Datei.schluessel, Fassung.sha256, Fassung.abgeholt_am, Fassung.lokal_geloescht_am)
-        .join(Fassung, Fassung.datei_id == Datei.id)
-        .where(~Datei.deleted, Fassung.nummer == hoechste_fassung)
-    ).all()
-    quittungen = speicher.schluessel(f"{QUITTUNG}/")
-
-    def zaehle(abfrage: Select[Any]) -> int:
-        return int(sitzung.scalars(abfrage).one())
-
-    lebend = ~Datei.deleted
-    gerechnet = (
-        select(func.count(func.distinct(DimMessdatei.buch_id)))
+def _stand_weg(sitzung: Session, vorschrift: Vorschrift | None) -> m.StandWeg:
+    """Zahlen je Station des Wegs."""
+    dateien = sitzung.execute(
+        select(
+            func.count().label("im_speicher"),
+            func.count(Fassung.quittiert_am).label("quittiert"),
+            func.count(Fassung.abgeholt_am).label("abgeholt"),
+            func.count(Fassung.lokal_geloescht_am).label("lokal_geloescht"),
+            func.count(Datei.versuch_id).label("erkannt"),
+            func.count(func.distinct(Pruefstand.messprogramm))
+            .filter(Datei.versuch_id.is_not(None))
+            .label("messprogramme"),
+            func.count().filter(anzahl_fassungen > 1).label("mehrere_fassungen"),
+        )
+        .select_from(Datei)
+        .join(Pruefstand, Pruefstand.id == Datei.pruefstand_id)
+        .join(Fassung, (Fassung.datei_id == Datei.id) & (Fassung.nummer == hoechste_fassung))
+        .where(_LEBEND)
+    ).one()
+    gerechnet = sitzung.execute(
+        select(
+            func.count(func.distinct(DimMessdatei.buch_id)).label("gerechnet"),
+            func.count(func.distinct(DimMessdatei.buch_id))
+            .filter(Vorschrift.freigegeben_am.is_not(None))
+            .label("sichtbar"),
+        )
         .select_from(FaktKennwertDatei)
         .join(DimMessdatei, DimMessdatei.messdatei_key == FaktKennwertDatei.messdatei_key)
         .join(Datei, Datei.id == DimMessdatei.buch_id)
-        .where(lebend, FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung)
-    )
+        .outerjoin(Vorschrift, Vorschrift.version == FaktKennwertDatei.version)
+        .where(_LEBEND, FaktKennwertDatei.fassung == DimMessdatei.gueltige_fassung)
+    ).one()
     return m.StandWeg(
-        im_speicher=len(gueltige),
-        mehrere_fassungen=zaehle(
-            select(func.count()).select_from(Datei).where(lebend, anzahl_fassungen > 1)
-        ),
-        quittiert=sum(
-            1 for g in gueltige if f"{QUITTUNG}/{g.schluessel}/{g.sha256}.json" in quittungen
-        ),
-        erkannt=zaehle(
-            select(func.count()).select_from(Datei).where(lebend, Datei.versuch_id.is_not(None))
-        ),
-        messprogramme=zaehle(
-            select(func.count(func.distinct(Pruefstand.messprogramm)))
-            .select_from(Datei)
-            .join(Pruefstand, Pruefstand.id == Datei.pruefstand_id)
-            .where(lebend, Datei.versuch_id.is_not(None))
-        ),
-        gerechnet=zaehle(gerechnet),
-        in_untersuchung=zaehle(
+        **dateien._mapping,
+        **gerechnet._mapping,
+        in_untersuchung=sitzung.scalars(
             select(func.count(func.distinct(Untersuchung.datei_id))).where(
                 Untersuchung.beendet_am.is_(None)
             )
-        ),
-        sichtbar=zaehle(
-            gerechnet.join(Vorschrift, Vorschrift.version == FaktKennwertDatei.version).where(
-                Vorschrift.freigegeben_am.is_not(None)
-            )
-        ),
+        ).one(),
         freigegeben_seit=vorschrift.freigegeben_am if vorschrift else None,
-        abgeholt=sum(1 for g in gueltige if g.abgeholt_am),
-        lokal_geloescht=sum(1 for g in gueltige if g.lokal_geloescht_am),
     )
 
 
 def stand(sitzung: Session, speicher: Speicher) -> m.Stand:
-    je_status = {
-        zeile[0]: zeile[1]
-        for zeile in sitzung.execute(
-            select(Datei.status, func.count()).where(~Datei.deleted).group_by(Datei.status)
-        )
-    }
-    fehlgeschlagen = [
-        m.Fehlgeschlagen(
-            datei_id=d.id,
-            schluessel=d.schluessel,
-            fehler=d.fehler or "",
-            fehler_am=d.fehler_am,
-            fehlversuche=d.fehlversuche,
-        )
-        for d in sitzung.scalars(
-            select(Datei)
-            .where(Datei.fehler.is_not(None), ~Datei.deleted)
-            .order_by(Datei.fehler_am.desc())
-            .limit(50)
-        )
-    ]
-    letzte = abgleiche(sitzung, 1)
+    jetzt = datetime.now(UTC)
     vorschrift = sitzung.get(Vorschrift, VERSION)
+    rechner = messrechner(sitzung, speicher)
     ergebnis = m.Stand(
-        zeit=datetime.now(UTC),
-        dateien=je_status,
-        mit_loeschvermerk=sitzung.scalars(
-            select(func.count()).select_from(Datei).where(Datei.deleted)
-        ).one(),
-        rueckstau=sitzung.scalars(
-            select(func.count())
-            .select_from(Datei)
-            .where(Datei.status == "eingegangen", Datei.fehler.is_(None), ~Datei.deleted)
-        ).one(),
-        fehlgeschlagen=fehlgeschlagen,
-        messrechner=messrechner(sitzung, speicher),
+        zeit=jetzt,
+        dateien=_je_status(sitzung),
+        mit_loeschvermerk=_mit_loeschvermerk(sitzung),
+        rueckstau=_rueckstau(sitzung),
+        fehlgeschlagen=[
+            m.Fehlgeschlagen(
+                datei_id=d.id,
+                schluessel=d.schluessel,
+                fehler=d.fehler or "",
+                fehler_am=d.fehler_am,
+                fehlversuche=d.fehlversuche,
+            )
+            for d in sitzung.scalars(
+                select(Datei).where(_GESCHEITERT).order_by(Datei.fehler_am.desc()).limit(HOECHSTENS)
+            )
+        ],
+        messrechner=rechner,
         liegen_geblieben=liegen_geblieben(speicher),
         meldungen=[],
-        letzter_abgleich=letzte[0] if letzte else None,
-        belegt_byte=sitzung.scalars(select(func.coalesce(func.sum(Fassung.groesse_byte), 0))).one(),
+        letzter_abgleich=next(iter(abgleiche(sitzung, 1)), None),
+        belegt_byte=_belegt(sitzung),
         installierte_version=VERSION,
         version_freigegeben=bool(vorschrift and vorschrift.freigegeben_am),
         nicht_nachgerechnet=nicht_nachgerechnet(sitzung),
-        weg=_stand_weg(sitzung, speicher, vorschrift),
-        profillaeufe=[],
+        weg=_stand_weg(sitzung, vorschrift),
+        profillaeufe=lies_profillaeufe(sitzung, rechner, jetzt, nur_offene=True),
     )
-    alle_laeufe = profillaeufe(sitzung, ergebnis.messrechner, ergebnis.zeit)
-    ergebnis.profillaeufe = [p for p in alle_laeufe if p.zustand in ("laeuft", "stockt")]
-    quarantaene = list(
-        sitzung.scalars(
-            select(Datei)
-            .where(Datei.status == "quarantaene", ~Datei.deleted)
-            .order_by(Datei.eingegangen_am.desc())
-            .limit(50)
-        )
-    )
-    erste_datei = sitzung.scalars(select(func.min(Datei.eingegangen_am))).one()
-    ergebnis.meldungen = meldungen_zum_stand(ergebnis, quarantaene, erste_datei)
-    ergebnis.meldungen += meldungen_zu_berichten(sitzung)
+    ergebnis.meldungen = meldungen(sitzung, ergebnis)
     return ergebnis
+
+
+def profillaeufe(
+    sitzung: Session, speicher: Speicher, versuch_id: int | None = None
+) -> m.Profillaeufe:
+    """Alle Dauerläufe, oder nur der eine."""
+    return m.Profillaeufe(
+        grenzen=GRENZEN,
+        laeufe=lies_profillaeufe(
+            sitzung, messrechner(sitzung, speicher), datetime.now(UTC), versuch_id=versuch_id
+        ),
+    )
 
 
 def pruefstaende(sitzung: Session) -> list[m.PruefstandAus]:

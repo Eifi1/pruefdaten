@@ -8,9 +8,12 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
+from pruefdaten_datenbank.verbindung import Sitzungen
+from pruefdaten_plattform.handelnd import Rolle
 from pruefdaten_plattform.speicher import Speicher
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_schnittstelle.live import Verteiler
 from pruefdaten_schnittstelle.zugang import (
     FACHVERANTWORTUNG,
@@ -28,10 +31,17 @@ from pruefdaten_schnittstelle.zugang import (
 class Zustand:
     """Womit die Anwendung gestartet wurde. Liegt an ihr als app.state.zustand."""
 
-    sitzungen: sessionmaker[Session]
-    speicher: Speicher
+    zugriff: Zugriff
     verfahren: Verfahren
     verteiler: Verteiler
+
+    @property
+    def sitzungen(self) -> Sitzungen:
+        return self.zugriff.sitzungen
+
+    @property
+    def speicher(self) -> Speicher:
+        return self.zugriff.speicher
 
 
 def _zustand(anfrage: Request) -> Zustand:
@@ -55,7 +65,7 @@ Lesend = Annotated[Session, Depends(_sitzung)]
 Angemeldet = Annotated[Person, Depends(_angemeldet)]
 
 
-def als(*rollen: str) -> Callable[[Person], Person]:
+def als(*rollen: Rolle) -> Callable[[Person], Person]:
     """Wer eine dieser Rollen hat. Mit ihr handelt die Person dann auch."""
 
     def person(wer: Angemeldet) -> Person:

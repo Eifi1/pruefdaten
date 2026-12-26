@@ -11,10 +11,9 @@ Für die lokale Umgebung stehen die Werte in infra/lokal.env.
 
 import os
 
-from sqlalchemy.orm import Session, sessionmaker
-
-from pruefdaten_datenbank.verbindung import motor
+from pruefdaten_datenbank.verbindung import Sitzungen, motor, sitzungen_zu
 from pruefdaten_plattform.speicher import S3Speicher
+from pruefdaten_plattform.zugriff import Zugriff
 
 BUCKET = "pruefdaten"
 
@@ -42,5 +41,9 @@ def speicher() -> S3Speicher:
     )
 
 
-def sitzungen() -> sessionmaker[Session]:
-    return sessionmaker(motor(), expire_on_commit=False)
+def sitzungen() -> Sitzungen:
+    return sitzungen_zu(motor())
+
+
+def zugriff() -> Zugriff:
+    return Zugriff(sitzungen(), speicher())

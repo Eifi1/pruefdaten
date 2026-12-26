@@ -7,23 +7,28 @@ import dagster as dg
 import pytest
 from sqlalchemy import select
 from umgebungstests.conftest import ENDPUNKT, GEHEIMNIS, ZUGANG
-from umgebungstests.hilfen import Hochladen, Sitzungen, datei, ereignisse
+from umgebungstests.hilfen import Hochladen, datei, ereignisse
 
 from pruefdaten_datenbank.modelle import Abgleichslauf, FaktKennwertDatei
+from pruefdaten_datenbank.verbindung import Sitzungen, adresse_von
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform.freigabe import gib_frei
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import stosse_an, verarbeite
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_simulation.generator import dauerlaeufe, zufall
 from pruefdaten_simulation.schreiber import schreibe_lastzyklus
 from pruefdaten_steuerung.definitionen import (
+    JE_DURCHGANG,
+    SCHLUESSEL_DES_LAUFS,
     WIEDERHOLUNGEN,
     Plattform,
     abgleichen,
     eingegangene_dateien,
     nachzurechnende_dateien,
     neuberechnung,
+    neue,
     verarbeiten_auftrag,
 )
 
@@ -38,19 +43,22 @@ def schluessel(nr: int) -> str:
 @pytest.fixture
 def plattform(sitzungen: Sitzungen, bucket: str) -> Plattform:
     """Der Zugang der Steuerung zur Datenbank und zum Bucket dieses Tests."""
-    adresse = sitzungen.kw["bind"].url.render_as_string(hide_password=False)
+    adresse = adresse_von(sitzungen)
     return Plattform(
         datenbank=adresse, endpunkt=ENDPUNKT, bucket=bucket, zugang=ZUGANG, geheimnis=GEHEIMNIS
     )
 
 
 @pytest.fixture
-def liefere(
-    sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, tmp_path: Path
-) -> Any:
+def instanz() -> dg.DagsterInstance:
+    return dg.DagsterInstance.ephemeral()
+
+
+@pytest.fixture
+def liefere(zugriff: Zugriff, lade_hoch: Hochladen, tmp_path: Path) -> Any:
     def liefern(nr: int) -> int:
         lade_hoch(schreibe_lastzyklus(P1, nr, tmp_path, zufall(1, P1, nr)), schluessel(nr))
-        nummer = verbuche(sitzungen, speicher, schluessel(nr)).datei_id
+        nummer = verbuche(zugriff, schluessel(nr)).datei_id
         assert nummer is not None
         return nummer
 
@@ -58,7 +66,9 @@ def liefere(
 
 
 def anforderungen(plattform: Plattform) -> list[dg.RunRequest]:
-    ergebnis = eingegangene_dateien(dg.build_sensor_context(resources={"plattform": plattform}))
+    with dg.DagsterInstance.ephemeral() as leer:
+        kontext = dg.build_sensor_context(leer, resources={"plattform": plattform})
+        ergebnis = eingegangene_dateien(kontext)
     return ergebnis if isinstance(ergebnis, list) else []
 
 
@@ -82,11 +92,11 @@ def test_sensor_startet_je_eingegangener_datei_einen_lauf(
 
 
 def test_quarantaene_ist_ein_ergebnis_und_wird_nicht_wiederholt(
-    plattform: Plattform, sitzungen: Sitzungen, speicher: S3Speicher, s3: Any, bucket: str
+    plattform: Plattform, zugriff: Zugriff, s3: Any, bucket: str
 ) -> None:
     ziel = "rohdaten/P1/2026/03/04/notiz.tdms"
     s3.put_object(Bucket=bucket, Key=ziel, Body=b"keine Messdatei")
-    verbuche(sitzungen, speicher, ziel)
+    verbuche(zugriff, ziel)
     (a,) = anforderungen(plattform)
 
     ergebnis = OHNE_PAUSE.execute_in_process(
@@ -163,16 +173,16 @@ def test_abgleich_wird_in_der_buchfuehrung_festgehalten(
 
 
 def test_nach_der_freigabe_werden_aeltere_dateien_von_selbst_nachgerechnet(
-    plattform: Plattform, sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+    plattform: Plattform, zugriff: Zugriff, instanz: dg.DagsterInstance, liefere: Any
 ) -> None:
     for nr in (1, 2):
-        verarbeite(sitzungen, speicher, liefere(nr), version="0.9.0")  # die alte Version
-    kontext = dg.build_sensor_context(resources={"plattform": plattform})
+        verarbeite(zugriff, liefere(nr), version="0.9.0")  # die alte Version
+    kontext = dg.build_sensor_context(instanz, resources={"plattform": plattform})
 
     vorher = nachzurechnende_dateien(kontext)
     assert isinstance(vorher, dg.SkipReason)  # die installierte Version ist nicht freigegeben
 
-    gib_frei(sitzungen, VERSION, "Fachverantwortung")
+    gib_frei(zugriff.sitzungen, VERSION, "Fachverantwortung")
     laeufe = nachzurechnende_dateien(kontext)
 
     assert isinstance(laeufe, list)
@@ -181,22 +191,37 @@ def test_nach_der_freigabe_werden_aeltere_dateien_von_selbst_nachgerechnet(
         assert OHNE_PAUSE.execute_in_process(
             run_config=a.run_config, resources={"plattform": plattform}
         ).success
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         je_version = sorted(sitzung.scalars(select(FaktKennwertDatei.version)))
     assert je_version == ["0.9.0", "0.9.0", VERSION, VERSION]
     assert isinstance(nachzurechnende_dateien(kontext), dg.SkipReason)  # nichts mehr zu tun
-    assert [e[2] for e in ereignisse(sitzungen)].count(f"Kennwerte mit Version {VERSION}") == 0
+    assert [e[2] for e in ereignisse(zugriff.sitzungen)].count(
+        f"Kennwerte mit Version {VERSION}"
+    ) == 0
 
 
 def test_neuberechnung_rechnet_nach_was_der_neuen_version_fehlt(
-    plattform: Plattform, sitzungen: Sitzungen, speicher: S3Speicher, liefere: Any
+    plattform: Plattform, zugriff: Zugriff, liefere: Any
 ) -> None:
     for nr in (1, 2):
-        verarbeite(sitzungen, speicher, liefere(nr), version="0.9.0")  # die alte Version
+        verarbeite(zugriff, liefere(nr), version="0.9.0")  # die alte Version
 
     ergebnis = neuberechnung.execute_in_process(resources={"plattform": plattform})
 
     assert ergebnis.success
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         je_version = sorted(sitzung.scalars(select(FaktKennwertDatei.version)))
     assert je_version == ["0.9.0", "0.9.0", VERSION, VERSION]
+
+
+def test_schon_angeforderte_versperren_den_uebrigen_nicht_den_weg(
+    instanz: dg.DagsterInstance,
+) -> None:
+    """Dagster übergeht jeden Schlüssel, zu dem es schon einen Lauf gibt."""
+    alle = [dg.RunRequest(run_key=f"{n}") for n in range(JE_DURCHGANG + 30)]
+    assert neue(instanz, alle) == alle[:JE_DURCHGANG]
+
+    for a in alle[:JE_DURCHGANG]:
+        instanz.create_run_for_job(abgleichen, tags={SCHLUESSEL_DES_LAUFS: a.run_key or ""})
+
+    assert neue(instanz, alle) == alle[JE_DURCHGANG:]

@@ -2,12 +2,12 @@
 
 from fastapi import APIRouter, HTTPException, status
 
+from pruefdaten_plattform.betrieb.profillauf import GRENZEN
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
 from pruefdaten_schnittstelle import modelle as m
 from pruefdaten_schnittstelle.abfragen import kennwerte as werte
 from pruefdaten_schnittstelle.abfragen import versuche as abfragen
 from pruefdaten_schnittstelle.abhaengigkeiten import Fachlich, Lesend, Pruefend, Umgebung, oder_404
-from pruefdaten_schnittstelle.profillauf import GRENZEN
 from pruefdaten_schnittstelle.zugang import Person
 
 wege = APIRouter()
