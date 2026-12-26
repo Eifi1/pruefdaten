@@ -183,7 +183,7 @@ it("zeigt, wo jemand hinsehen muss", async () => {
   const wartend = screen.getByRole("table", { name: "Fertige Dateien, die nicht hochgehen" });
   expect(within(wartend).getByText(/grösser als 4 GB/)).toBeVisible();
   expect(screen.getByText(/durch steuerung/)).toHaveTextContent("1 nachverbucht");
-  expect(screen.getByText(/durch steuerung/)).toHaveTextContent(/2.880 alte Lebenszeichen gelöscht \(älter als ein Tag\)/);
+  expect(screen.getByText(/durch steuerung/)).toHaveTextContent(/2.880 alte Lebenszeichen gelöscht \(älter als eine Stunde\)/);
   // Lesen darf den Abgleich nicht auslösen
   expect(gesperrt(screen.getByRole("button", { name: /Jetzt abgleichen/ }))).toBe(true);
 });

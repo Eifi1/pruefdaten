@@ -273,9 +273,15 @@ Verbindungen (https), ohne die sich die Oberfläche ausserhalb von localhost nic
 die Zustellung von Meldungen per E-Mail, der Übergabedienst als Windows-Dienst, Dateien über 4 GB und der Spiegel des Speichers an einem zweiten Ort.
 
 **Lebenszeichen und Sperrfrist.** Der Bucket führt Fassungen, und jeder Durchlauf eines
-Übergabedienstes überschreibt sein Lebenszeichen. Alte Fassungen darunter löscht eine Regel
-des Speichers nach einem Tag (`infra/einrichten.py`). Ohne sie wüchse der Speicher still, und
-RustFS würde mit jeder Fassung langsamer (gemessen: Schreiben 17 ms bei 100 Fassungen eines
-Objekts, 80 ms bei 10'000). Bekommen die Messdateien einmal eine Sperrfrist für den ganzen
-Bucket, gilt sie auch für die Lebenszeichen, und die Regel kann nicht mehr aufräumen. Vorher
-gehören Lebenszeichen, Meldungen und Vorgaben in einen eigenen Bucket ohne Fassungen.
+Übergabedienstes überschreibt sein Lebenszeichen. Alte Fassungen darunter löscht der
+Abgleich nach einer Stunde (`LEBENSZEICHEN_BLEIBEN`). Eine Regel des Speichers löscht sie
+spätestens nach einem Tag (`infra/einrichten.py`), falls der Abgleich steht. Das Aufräumen ist
+nötig: RustFS 1.0.7 schreibt bei jedem Lebenszeichen die Liste aller Fassungen neu. Gemessen auf
+einem ausgelasteten Entwicklungsrechner: 34 ms ohne alte Fassungen, 7 s und 5,6 s Rechenzeit
+bei rund 12'800, einem Tag im Takt der Entwicklung. Fünf Prüfstände belegten so zwei bis drei
+Kerne.
+
+Braucht der Speicher viel Rechenzeit, ohne dass Messdateien ankommen, zuerst hier nachsehen:
+Läuft der Abgleich, und löscht er alte Lebenszeichen («Stand», «Zuletzt …»)? Bekommen die
+Messdateien einmal eine Sperrfrist für den ganzen Bucket, gilt sie auch für die Lebenszeichen,
+und niemand kann mehr aufräumen. Vorher gehören Lebenszeichen, Meldungen und Vorgaben in einen eigenen Bucket ohne Fassungen.

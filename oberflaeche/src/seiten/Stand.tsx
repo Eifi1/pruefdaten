@@ -128,7 +128,7 @@ function Abgleich({ s }: { s: StandDaten }) {
               ? `, ${ganz(lauf.schluessel.berichte.length)} Berichte der Messrechner nachgeholt`
               : ""}
             {lauf.alte_lebenszeichen > 0
-              ? `, ${ganz(lauf.alte_lebenszeichen)} alte Lebenszeichen gelöscht (älter als ein Tag)`
+              ? `, ${ganz(lauf.alte_lebenszeichen)} alte Lebenszeichen gelöscht (älter als eine Stunde)`
               : ""}
             .
           </p>
