@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { ganz } from "../format";
 import { Geladen } from "./Geladen";
 import { Verweis } from "./Verweis";
@@ -43,8 +44,8 @@ function Folgen({ f, geprueft }: { f: Folge; geprueft?: number }) {
 }
 
 export function Auswirkung({ beginn }: { beginn?: string }) {
-  const folgen = useAbfrage<Folge[]>("/api/rechenvorschriften/auswirkungen");
-  const stand = useAbfrage<Schemas["Rechenvorschriften"]>("/api/rechenvorschriften");
+  const folgen = useAbfrage(lesen("/api/rechenvorschriften/auswirkungen"));
+  const stand = useAbfrage(lesen("/api/rechenvorschriften"));
   const [name, setName] = useState(beginn);
   return (
     <Geladen abfrage={folgen}>

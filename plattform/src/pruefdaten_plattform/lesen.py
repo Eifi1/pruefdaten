@@ -81,6 +81,10 @@ def lies_struktur(pfad: Path) -> Struktur:
     )
 
 
+def _ganz(werte: Feld) -> bool:
+    return bool(np.isfinite(werte).all())
+
+
 def lies_messung(pfad: Path, regel: regeln.Programm, struktur: Struktur) -> Messung:
     """Die Signale der Datei nach der Regel ihres Programms."""
     datei = _oeffne(pfad, nur_struktur=False)
@@ -89,6 +93,11 @@ def lies_messung(pfad: Path, regel: regeln.Programm, struktur: Struktur) -> Mess
         for kanal in datei[regel.gruppe].channels()
         if kanal.name in regel.kanaele
     }
+    # Ein einziges NaN macht jeden Kennwert des Kanals zu NaN, und ein Vergleich mit einer
+    # Grenze der Regelgüte fällt damit nie auf
+    luecken = sorted(kanal for kanal, s in regel.kanaele.items() if s in roh and not _ganz(roh[s]))
+    if luecken:
+        raise ValueError(f"Messwerte fehlen oder sind unendlich (NaN) in: {', '.join(luecken)}")
     laengen = {len(werte) for werte in roh.values()}
     if len(laengen) != 1:
         raise ValueError("Die Kanäle der Datei haben verschieden viele Werte")

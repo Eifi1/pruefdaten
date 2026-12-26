@@ -12,9 +12,9 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from pruefdaten_datenbank.modelle import Rechenvorschrift
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von, rolle_von
 from pruefdaten_plattform.kennwerte import trage_version_ein
-from pruefdaten_plattform.verbuchen import Sitzungen
 
 
 @dataclass(frozen=True)

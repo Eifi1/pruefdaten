@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { ganz, zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
@@ -50,7 +51,7 @@ export function Dateien() {
   const filter = {
     status: suche.getAll("status"),
     pruefstand: suche.getAll("pruefstand"),
-    versuch_id: suche.get("versuch_id") ?? "",
+    versuch_id: Number(suche.get("versuch_id")) || null,
     suche: suche.get("suche") ?? "",
   };
   const seite = Number(suche.get("seite") ?? "1");
@@ -67,12 +68,10 @@ export function Dateien() {
       { replace: true },
     );
 
-  const pruefstaende = useAbfrage<Schemas["PruefstandAus"][]>("/api/pruefstaende");
-  const liste = useAbfrage<Schemas["Dateiliste"]>(
-    "/api/dateien",
-    { ...filter, seite, je_seite: JE_SEITE },
-    { alleSekunden: 10 },
-  );
+  const pruefstaende = useAbfrage(lesen("/api/pruefstaende"));
+  const liste = useAbfrage(lesen("/api/dateien", { suche: { ...filter, seite, je_seite: JE_SEITE } }), {
+    alleSekunden: 10,
+  });
 
   return (
     <Seite titel="Dateien" beschreibung="Jede Messdatei, die im Speicher liegt, mit ihrem Stand in der Buchführung.">

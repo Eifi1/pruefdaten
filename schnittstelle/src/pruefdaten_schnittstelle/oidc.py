@@ -34,8 +34,8 @@ from urllib.parse import urlsplit
 
 import jwt
 
+from pruefdaten_plattform.handelnd import ROLLEN, Rolle
 from pruefdaten_schnittstelle.zugang import (
-    ROLLEN,
     DienstNichtErreichbar,
     NichtAngemeldet,
     Person,
@@ -56,7 +56,7 @@ class Einstellung:
     aussteller: str
     client: str
     empfaenger: str
-    zuordnung: Mapping[str, str]
+    zuordnung: Mapping[str, Rolle]
     rollenfeld: str = "groups"
     kennungsfelder: tuple[str, ...] = ("sub",)
     namensfeld: str = "name"

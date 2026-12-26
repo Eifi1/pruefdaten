@@ -14,6 +14,7 @@ import {
 
 import { useAbfrage, useIch } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
@@ -98,7 +99,7 @@ function Person({ ich }: { ich: Ich }) {
 /** Wer angemeldet ist, warum die Person darf, was sie darf, und was unter ihr festgehalten ist. */
 export function Zugang() {
   const ich = useIch();
-  const handlungen = useAbfrage<Handlung[]>("/api/ich/handlungen", undefined, { alleSekunden: 30 });
+  const handlungen = useAbfrage(lesen("/api/ich/handlungen"), { alleSekunden: 30 });
   return (
     <Seite titel="Mein Zugang" beschreibung="Person, Gruppen und Rollen, wie die Schnittstelle sie sieht.">
       {ich.data && !ich.data.rollen.includes("lesen") ? (

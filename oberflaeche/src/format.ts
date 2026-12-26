@@ -66,3 +66,8 @@ export function vor(wert: string | null | undefined, jetzt: Date = new Date()): 
 export function kurzePruefsumme(sha256: string): string {
   return `${sha256.slice(0, 12)}…`;
 }
+
+/** Der Name einer Messdatei ohne die Ordner davor. */
+export function dateiname(schluessel: string): string {
+  return schluessel.slice(schluessel.lastIndexOf("/") + 1);
+}

@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import { heute, tag } from "../format";
 import { Knopf } from "./Knopf";
 
@@ -35,15 +36,17 @@ function Eintragen({ freigegebene }: { freigegebene: Bericht[] }) {
   const pruefen = useRolle("pruefen");
   const fach = useRolle("fachverantwortung");
   const darf = pruefen.darf || fach.darf;
-  const kunden = useAbfrage<string[]>("/api/kunden");
+  const kunden = useAbfrage(lesen("/api/kunden"));
   const [berichtId, setBerichtId] = useState(freigegebene[0].id);
   const [kunde, setKunde] = useState("");
   const [art, setArt] = useState<Art>("weitergegeben");
   const [am, setAm] = useState(heute);
   const [bemerkung, setBemerkung] = useState("");
-  const eintragen = useAusloesen<Daten>(
-    () => `/api/pruefberichte/${berichtId}/weitergaben`,
-    () => ({ empfaenger: kunde.trim(), art, am, bemerkung: bemerkung.trim() || null }),
+  const eintragen = useAusloesen(() =>
+    anfrage("post", "/api/pruefberichte/{bericht_id}/weitergaben", {
+      pfad: { bericht_id: berichtId },
+      inhalt: { empfaenger: kunde.trim(), art, am, bemerkung: bemerkung.trim() || null },
+    }),
   );
   const fehlt =
     kunde.trim() === ""

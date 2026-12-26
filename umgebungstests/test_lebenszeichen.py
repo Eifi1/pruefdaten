@@ -5,11 +5,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from mypy_boto3_s3 import S3Client
 from sqlalchemy import select
-from umgebungstests.hilfen import Sitzungen
 
 from pruefdaten_datenbank.modelle import Abgleichslauf
 from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verbuchen import abgleich
+from pruefdaten_plattform.zugriff import Zugriff
 
 LEBENSZEICHEN = "lebenszeichen/P1.json"
 
@@ -39,16 +39,14 @@ def test_nur_alte_fassungen_der_lebenszeichen_verschwinden(
     assert fassungen(s3, bucket, "rohdaten/") == 2
 
 
-def test_der_abgleich_raeumt_auf_und_haelt_es_fest(
-    sitzungen: Sitzungen, speicher: S3Speicher
-) -> None:
+def test_der_abgleich_raeumt_auf_und_haelt_es_fest(zugriff: Zugriff) -> None:
     for n in range(4):
-        speicher.schreibe(LEBENSZEICHEN, b'{"n": %d}' % n)
+        zugriff.speicher.schreibe(LEBENSZEICHEN, b'{"n": %d}' % n)
 
-    lauf = abgleich(sitzungen, speicher, jetzt=datetime.now(UTC) + timedelta(days=2))
+    lauf = abgleich(zugriff, jetzt=datetime.now(UTC) + timedelta(days=2))
 
     assert lauf.alte_lebenszeichen == 3
-    with sitzungen() as sitzung:
+    with zugriff.sitzungen() as sitzung:
         festgehalten = sitzung.scalars(
             select(Abgleichslauf).order_by(Abgleichslauf.id.desc()).limit(1)
         ).one()

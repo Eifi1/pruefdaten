@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { PruefberichteKarte } from "../teile/Pruefberichte";
@@ -32,7 +33,7 @@ function spalten(bezug: number): DataTableColumn<Lauf>[] {
 
 export function Vergleich() {
   const { vergleichId } = useParams();
-  const vergleich = useAbfrage<Daten>(`/api/vergleiche/${vergleichId}`, undefined, { alleSekunden: 30 });
+  const vergleich = useAbfrage(lesen("/api/vergleiche/{vergleich_id}", { pfad: { vergleich_id: Number(vergleichId) } }), { alleSekunden: 30 });
   const v = vergleich.data;
   return (
     <Seite

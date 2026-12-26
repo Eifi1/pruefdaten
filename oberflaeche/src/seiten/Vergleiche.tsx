@@ -2,6 +2,7 @@ import { Card, CardContent, Chip, DataTable, type DataTableColumn } from "@eifi1
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { standWort } from "../teile/berichtsstand";
@@ -32,7 +33,7 @@ const SPALTEN: DataTableColumn<Vergleich>[] = [
 ];
 
 export function Vergleiche() {
-  const vergleiche = useAbfrage<Vergleich[]>("/api/vergleiche", undefined, { alleSekunden: 30 });
+  const vergleiche = useAbfrage(lesen("/api/vergleiche"), { alleSekunden: 30 });
   return (
     <Seite
       titel="Vergleiche"

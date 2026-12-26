@@ -1,7 +1,6 @@
 """Der Stand der Plattform, seine Änderungen und die Entscheide dazu."""
 
 import asyncio
-import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
@@ -10,11 +9,10 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from pruefdaten_datenbank.aenderungen import VERBUNDEN
-from pruefdaten_plattform import schluessel_entscheid
+from pruefdaten_plattform.betrieb.messrechner import entscheide, liegen_geblieben
 from pruefdaten_plattform.verbuchen import abgleich
 from pruefdaten_schnittstelle import modelle as m
 from pruefdaten_schnittstelle.abfragen import stand as abfragen
-from pruefdaten_schnittstelle.abfragen.messrechner import alle_profillaeufe, liegen_geblieben
 from pruefdaten_schnittstelle.abhaengigkeiten import (
     Angemeldet,
     Lesend,
@@ -32,6 +30,12 @@ wege = APIRouter()
 @wege.get("/stand", tags=["Stand"])
 def stand(umgebung: Umgebung, s: Lesend) -> m.Stand:
     return abfragen.stand(s, umgebung.speicher)
+
+
+@wege.get("/stand/offen", tags=["Stand"])
+def offen(s: Lesend) -> m.Offen:
+    """Nur die Zahl in der Navigation. Jede Seite fragt danach, darum ein eigener Weg."""
+    return abfragen.offen(s)
 
 
 @wege.get("/aenderungen", tags=["Stand"], response_class=EventSourceResponse)
@@ -72,14 +76,14 @@ def abgleiche(s: Lesend, anzahl: Annotated[int, Query(ge=1, le=200)] = 20) -> li
 @wege.post("/abgleiche", tags=["Stand"])
 def abgleich_jetzt(umgebung: Umgebung, person: Verwaltend, s: Lesend) -> m.AbgleichAus:
     """Gleicht jetzt ab, ohne auf den Zeitplan zu warten. Rolle: verwaltung."""
-    abgleich(umgebung.sitzungen, umgebung.speicher, wer=person.wer)
+    abgleich(umgebung.zugriff, wer=person.wer)
     return abfragen.abgleiche(s, 1)[0]
 
 
 @wege.get("/ueberwachung", tags=["Stand"])
 def ueberwachung(umgebung: Umgebung, s: Lesend) -> m.Ueberwachung:
     """Die Grössen des Stands als einzelne Zahlen, für die Überwachung der IT."""
-    return abfragen.ueberwachung(abfragen.stand(s, umgebung.speicher))
+    return abfragen.ueberwachung(s, umgebung.speicher)
 
 
 @wege.post("/liegen-geblieben/entscheid", tags=["Stand"])
@@ -89,29 +93,27 @@ def entscheid(
     """Entscheidet über eine liegen gebliebene Messung. Rolle: pruefen.
 
     Der Entscheid liegt im Speicher. Der Übergabedienst führt ihn bei seinem nächsten
-    Durchlauf aus: als abgebrochen übergeben oder lokal löschen.
+    Durchlauf aus: als abgebrochen übergeben oder lokal löschen. Er gilt nur, solange die
+    Datei die ist, die auf dem Bildschirm stand.
     """
-    offen = liegen_geblieben(umgebung.speicher)
-    if not any((g.pruefstand, g.datei) == (angaben.pruefstand, angaben.datei) for g in offen):
+    ziel = (angaben.pruefstand, angaben.datei)
+    offene = liegen_geblieben(umgebung.speicher)
+    meldung = next((g for g in offene if (g.pruefstand, g.datei) == ziel), None)
+    if meldung is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Diese Meldung gibt es nicht (mehr)")
-    umgebung.speicher.schreibe(
-        schluessel_entscheid(angaben.pruefstand, angaben.datei),
-        json.dumps(
-            {
-                "entscheid": angaben.entscheid,
-                "wer": person.name,
-                "kennung": person.kennung,
-                "zeit": datetime.now(UTC).isoformat(),
-            }
-        ).encode(),
-    )
+    if meldung.letzte_aenderung != angaben.letzte_aenderung:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Die Datei hat sich seither geändert. Bitte die neue Meldung ansehen",
+        )
+    entscheide(umgebung.speicher, meldung, angaben.entscheid, person.wer, datetime.now(UTC))
     return liegen_geblieben(umgebung.speicher)
 
 
 @wege.get("/profillaeufe", tags=["Stand"])
-def profillaeufe(umgebung: Umgebung, s: Lesend) -> m.Profillaeufe:
-    """Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte."""
-    return alle_profillaeufe(s, umgebung.speicher)
+def profillaeufe(umgebung: Umgebung, s: Lesend, versuch_id: int | None = None) -> m.Profillaeufe:
+    """Wie jeder Dauerlauf steht, mit den Grenzen der Regelgüte. Mit versuch_id nur der eine."""
+    return abfragen.profillaeufe(s, umgebung.speicher, versuch_id)
 
 
 @wege.get("/pruefstaende", tags=["Stand"])

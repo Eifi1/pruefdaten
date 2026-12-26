@@ -61,6 +61,10 @@ class Speicher(Protocol):
         """Der Inhalt des Objekts oder None, wenn es das Objekt nicht gibt."""
         ...
 
+    def inhalte(self, vorsatz: str) -> dict[str, bytes]:
+        """Alle Objekte mit diesem Vorsatz samt Inhalt. Nur für wenige kleine."""
+        ...
+
     def stuecke(self, schluessel: str, kennung: str) -> Iterator[bytes]:
         """Der Inhalt der Fassung in Stücken, zum Weiterreichen ohne Zwischenablage."""
         ...
@@ -96,6 +100,8 @@ NUR_JUENGSTE = (f"{LEBENSZEICHEN}/",)
 class S3Speicher:
     def __init__(self, endpunkt: str, bucket: str, zugang: str, geheimnis: str) -> None:
         self.bucket = bucket
+        # Vorsatz -> Schlüssel -> Kennung des Inhalts und der Inhalt, siehe inhalte
+        self._gelesen: dict[str, dict[str, tuple[str, bytes]]] = {}
         self.s3: S3Client = boto3.client(
             "s3",
             endpoint_url=endpunkt,
@@ -152,6 +158,29 @@ class S3Speicher:
             Bucket=self.bucket, Prefix=vorsatz
         )
         return {eintrag["Key"] for seite in seiten for eintrag in seite.get("Contents", [])}
+
+    def inhalte(self, vorsatz: str) -> dict[str, bytes]:
+        """Liest nur neu, was sich seit dem letzten Mal geändert hat.
+
+        Beim Auflisten nennt der Speicher zu jedem Objekt die Kennung seines Inhalts. Die
+        Lebenszeichen und Meldungen, die jede Seite braucht, kosten so eine Anfrage statt
+        einer je Objekt.
+        """
+        seiten = self.s3.get_paginator("list_objects_v2").paginate(
+            Bucket=self.bucket, Prefix=vorsatz
+        )
+        bisher = self._gelesen.get(vorsatz, {})
+        jetzt: dict[str, tuple[str, bytes]] = {}
+        for seite in seiten:
+            for eintrag in seite.get("Contents", []):
+                schluessel, kennung = eintrag["Key"], eintrag["ETag"]
+                bekannt = bisher.get(schluessel)
+                if bekannt is not None and bekannt[0] == kennung:
+                    jetzt[schluessel] = bekannt
+                elif (inhalt := self.lies(schluessel)) is not None:
+                    jetzt[schluessel] = (kennung, inhalt)
+        self._gelesen[vorsatz] = jetzt
+        return {schluessel: inhalt for schluessel, (_, inhalt) in jetzt.items()}
 
     def schreibe(self, schluessel: str, inhalt: bytes) -> None:
         self.s3.put_object(Bucket=self.bucket, Key=schluessel, Body=inhalt)

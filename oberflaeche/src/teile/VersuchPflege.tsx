@@ -23,6 +23,7 @@ import { useState } from "react";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import { ganz, zahl, zeit } from "../format";
 
 type Versuch = Schemas["VersuchZeile"];
@@ -40,10 +41,8 @@ export function StammdatenKarte({ v }: { v: Versuch }) {
   const [projekt, setProjekt] = useState(v.projekt ?? "");
   const [pruefling, setPruefling] = useState(v.pruefling ?? "");
   const [geplant, setGeplant] = useState<number | null>(v.lastzyklen_geplant);
-  const speichern = useAusloesen<Versuch, Stammdaten>(
-    () => `/api/versuche/${v.id}`,
-    (angaben) => angaben,
-    "PATCH",
+  const speichern = useAusloesen((inhalt: Stammdaten) =>
+    anfrage("patch", "/api/versuche/{versuch_id}", { pfad: { versuch_id: v.id }, inhalt }),
   );
 
   const beginne = () => {
@@ -151,11 +150,12 @@ function EineGrenze({
 }) {
   const [r2, setR2] = useState(grenze.r2_mindestens);
   const [prozent, setProzent] = useState(100 * grenze.abweichung_hoechstens);
-  const weg = `/api/versuche/${versuchId}/grenzen/${grenze.regelkreis}`;
-  const setzen = useAusloesen<Schemas["AenderungAus"][], Schemas["GrenzeEin"] | null>(
-    () => weg,
-    (werte) => werte ?? undefined,
-    (werte) => (werte ? "PUT" : "DELETE"),
+  const pfad = { versuch_id: versuchId, regelkreis: grenze.regelkreis };
+  /** Ohne Werte gilt wieder die übliche Grenze. */
+  const setzen = useAusloesen((inhalt: Schemas["GrenzeEin"] | null) =>
+    inhalt
+      ? anfrage("put", "/api/versuche/{versuch_id}/grenzen/{regelkreis}", { pfad, inhalt })
+      : anfrage("delete", "/api/versuche/{versuch_id}/grenzen/{regelkreis}", { pfad }),
   );
   const anders = r2 !== grenze.r2_mindestens || Math.abs(prozent - 100 * grenze.abweichung_hoechstens) > 1e-9;
   return (
@@ -206,7 +206,7 @@ const FELD: Record<string, string> = {
 };
 
 export function Aenderungen({ versuchId }: { versuchId: number }) {
-  const liste = useAbfrage<Schemas["AenderungAus"][]>(`/api/versuche/${versuchId}/aenderungen`);
+  const liste = useAbfrage(lesen("/api/versuche/{versuch_id}/aenderungen", { pfad: { versuch_id: versuchId } }));
   if (!liste.data?.length) return null;
   return (
     <Card>

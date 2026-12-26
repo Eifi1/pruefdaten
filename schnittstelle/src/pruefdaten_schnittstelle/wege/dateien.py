@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 
 from pruefdaten_datenbank.modelle import Datei
-from pruefdaten_plattform import schluessel_vorschau
+from pruefdaten_plattform import dateiname, schluessel_vorschau
 from pruefdaten_plattform.verarbeiten import stosse_an, stosse_quarantaene_an
 from pruefdaten_plattform.verbuchen import hole_zurueck
 from pruefdaten_schnittstelle import modelle as m
@@ -77,7 +77,9 @@ def kollektiv(
     )
 
 
-@wege.get("/dateien/{datei_id}/vorschau", tags=["Dateien"])
+@wege.get(
+    "/dateien/{datei_id}/vorschau", tags=["Dateien"], responses={200: {"model": m.Messvorschau}}
+)
 def vorschau(umgebung: Umgebung, s: Lesend, datei_id: int, fassung: int | None = None) -> Response:
     """Hüllkurve je Kanal als JSON, wie die Auswertung sie abgelegt hat."""
     datei_, fassung_ = oder_404(abfragen.fassung(s, datei_id, fassung), "Die Fassung")
@@ -93,7 +95,7 @@ def original(
 ) -> StreamingResponse:
     """Die Messdatei, wie sie vom Messrechner kam."""
     datei_, fassung_ = oder_404(abfragen.fassung(s, datei_id, fassung), "Die Fassung")
-    name = datei_.schluessel.rsplit("/", 1)[-1]
+    name = dateiname(datei_.schluessel)
     return StreamingResponse(
         umgebung.speicher.stuecke(datei_.schluessel, fassung_.speicher_fassung),
         media_type="application/octet-stream",
@@ -131,7 +133,7 @@ def zurueckholen(umgebung: Umgebung, person: Verwaltend, s: Lesend, datei_id: in
     if not gebucht.deleted:
         raise HTTPException(status.HTTP_409_CONFLICT, "Die Datei liegt im Speicher")
     try:
-        hole_zurueck(umgebung.sitzungen, umgebung.speicher, gebucht.schluessel, wer=person.wer)
+        hole_zurueck(umgebung.zugriff, gebucht.schluessel, wer=person.wer)
     except LookupError as fehler:
         raise HTTPException(status.HTTP_409_CONFLICT, str(fehler)) from fehler
     s.expire_all()

@@ -3,8 +3,8 @@
 from collections.abc import Iterator
 
 import pytest
-from infra.testdatenbank import neue_datenbank
 from sqlalchemy import Engine, create_engine
+from testhilfen.datenbank import neue_datenbank
 
 from pruefdaten_datenbank.migrieren import auf_stand
 

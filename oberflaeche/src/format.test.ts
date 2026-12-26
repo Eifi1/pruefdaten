@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dauer, groesse, kurzePruefsumme, vor, zahl } from "./format";
+import { dateiname, dauer, groesse, kurzePruefsumme, vor, zahl } from "./format";
 
 describe("zahl", () => {
   it("zeigt so viele geltende Stellen, wie verlangt sind", () => {
@@ -56,4 +56,9 @@ describe("vor", () => {
 
 it("kürzt eine Prüfsumme auf zwölf Zeichen", () => {
   expect(kurzePruefsumme("383b6946f8175ddf30da74e9221578e0")).toBe("383b6946f817…");
+});
+
+it("nennt eine Messdatei ohne ihre Ordner", () => {
+  expect(dateiname("rohdaten/P1/2026/03/04/P1-V001_0001.tdms")).toBe("P1-V001_0001.tdms");
+  expect(dateiname("P1-V001_0001.tdms")).toBe("P1-V001_0001.tdms");
 });

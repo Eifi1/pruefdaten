@@ -40,7 +40,7 @@ def fassungen_der_reihe(sitzung: Session, reihe: Reihe) -> Sequence[Pruefbericht
 def pruefberichte(sitzung: Session, reihe: Reihe) -> m.Pruefberichte | None:
     """Alle Fassungen einer Reihe, und ob eine neue etwas brächte."""
     if reihe.art == "versuch":
-        grundlage = grundlagen(sitzung, reihe.id).get(reihe.id)
+        grundlage = grundlagen(sitzung, [reihe.id]).get(reihe.id)
         if grundlage is None:
             return None
         heute, fertig, vorlage = grundlage.pruefsumme, grundlage.fertig, VORLAGE
@@ -110,7 +110,7 @@ def pruefbericht(sitzung: Session, bericht_id: int) -> tuple[Pruefbericht, str] 
 def _laeufe(sitzung: Session, versuch_ids: Sequence[int]) -> list[m.VergleichslaufAus]:
     laeufe = []
     for versuch_id in versuch_ids:
-        g = grundlagen(sitzung, versuch_id)[versuch_id]
+        g = grundlagen(sitzung, [versuch_id])[versuch_id]
         stand = stand_des_pruefberichts(sitzung, versuch_id, g.pruefsumme)
         laeufe.append(
             m.VergleichslaufAus(

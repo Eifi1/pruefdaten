@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { zeit } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Seite } from "../teile/Seite";
@@ -21,8 +22,8 @@ const frueher = (a: string, b: string) => a.localeCompare(b, undefined, { numeri
 
 const zeilen = (inhalt: string) => inhalt.replace(/\n$/, "").split("\n").length;
 
-function weg(version: string) {
-  return `/api/rechenvorschriften/${encodeURIComponent(version)}/quelltext`;
+function quelltext(version: string) {
+  return lesen("/api/rechenvorschriften/{version}/quelltext", { pfad: { version } });
 }
 
 type Aenderung = "gleich" | "geändert" | "neu" | "entfällt";
@@ -145,7 +146,7 @@ function Inhalt({ q, andere }: { q: Quelle; andere: Quelle | undefined }) {
 
 /** Welche andere Version daneben steht. Nur Versionen, deren Quelltext festgehalten ist. */
 function VergleichWahl({ version, gegen, setze }: { version: string; gegen: string | null; setze: (v: string) => void }) {
-  const alle = useAbfrage<Schemas["Rechenvorschriften"]>("/api/rechenvorschriften");
+  const alle = useAbfrage(lesen("/api/rechenvorschriften"));
   const andere = (alle.data?.versionen ?? []).filter((v) => v.quelltext && v.version !== version);
   return (
     <div className="max-w-xs">
@@ -170,8 +171,8 @@ export function Quelltext() {
   const { version = "" } = useParams();
   const [suche] = useSearchParams();
   const gegen = suche.get("gegen");
-  const quelle = useAbfrage<Quelle>(weg(version));
-  const andere = useAbfrage<Quelle>(gegen ? weg(gegen) : null);
+  const quelle = useAbfrage(quelltext(version));
+  const andere = useAbfrage(gegen ? quelltext(gegen) : null);
   return (
     <Seite
       titel={`Rechenvorschrift ${version}`}

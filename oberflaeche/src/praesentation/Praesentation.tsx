@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 
 import { useAbfrage } from "../api/abfragen";
-import type { Schemas } from "../api/client";
+import { lesen } from "../api/wege";
 import { type Folie, FOLIEN } from "./folien";
 
 const ZIEL: Record<string, ((n: number) => number) | undefined> = {
@@ -70,7 +70,7 @@ function Leiste({ n, gehe }: { n: number; gehe: (n: number) => void }) {
 
 function Blatt({ folie, n }: { folie: Folie; n: number }) {
   const navigiere = useNavigate();
-  const stand = useAbfrage<Schemas["Stand"]>("/api/stand", undefined, { alleSekunden: 10 });
+  const stand = useAbfrage(lesen("/api/stand"), { alleSekunden: 10 });
   const { element, voll, wechsle } = useVollbild();
   const titel = useRef<HTMLHeadingElement>(null);
 

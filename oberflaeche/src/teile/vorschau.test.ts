@@ -3,11 +3,13 @@ import { expect, it } from "vitest";
 import { zeilen, type Vorschau } from "./vorschau";
 
 const eine: Vorschau = {
+  format: 1,
   abtastrate_hz: 1000,
   abschnitt_s: 0.01,
   kanaele: { kraft_ist: { einheit: "N", minimum: [-10, -20, -30], maximum: [10, 20, 30] } },
 };
 const kuerzere: Vorschau = {
+  format: 1,
   abtastrate_hz: 1000,
   abschnitt_s: 0.01,
   kanaele: { kraft_ist: { einheit: "N", minimum: [-11, -21], maximum: [11, 21] } },

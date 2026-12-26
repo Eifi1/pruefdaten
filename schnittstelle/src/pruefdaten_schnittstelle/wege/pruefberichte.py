@@ -101,7 +101,7 @@ def pruefbericht_erstellen(
     abgebrochenen Lauf, einen Zwischenstand oder nach einer neuen Vorlage.
     """
     with _berichtsfehler():
-        fassung = erstelle(umgebung.sitzungen, umgebung.speicher, versuch_id, wer=person.wer)
+        fassung = erstelle(umgebung.zugriff, versuch_id, wer=person.wer)
     _neu_oder_409(fassung.neu, fassung.nummer)
     return _berichte(umgebung, Reihe("versuch", versuch_id))
 
@@ -131,7 +131,7 @@ def pruefbericht_freigeben(
     reihe = reihe_von(bericht)
     bemerkung = (angaben.bemerkung or "").strip() or None
     with _berichtsfehler():
-        bericht_gib_frei(umgebung.sitzungen, umgebung.speicher, bericht_id, person.wer, bemerkung)
+        bericht_gib_frei(umgebung.zugriff, bericht_id, person.wer, bemerkung)
     return _berichte(umgebung, reihe)
 
 
@@ -194,9 +194,7 @@ def vergleich_ablegen(
     schon, bekommt er bei geänderten Daten eine neue Fassung statt einer neuen Nummer.
     """
     with _berichtsfehler():
-        abgelegt = lege_vergleich_ab(
-            umgebung.sitzungen, umgebung.speicher, angaben.versuch_ids, wer=person.wer
-        )
+        abgelegt = lege_vergleich_ab(umgebung.zugriff, angaben.versuch_ids, wer=person.wer)
     return m.VergleichAbgelegt(id=abgelegt.vergleich_id, neu=abgelegt.neu)
 
 
@@ -217,8 +215,6 @@ def vergleichsbericht_erstellen(
 ) -> m.Pruefberichte:
     """Erstellt eine neue Fassung als Entwurf. Rolle: pruefen. Von selbst geschieht das nie."""
     with _berichtsfehler():
-        fassung = erstelle_zum_vergleich(
-            umgebung.sitzungen, umgebung.speicher, vergleich_id, wer=person.wer
-        )
+        fassung = erstelle_zum_vergleich(umgebung.zugriff, vergleich_id, wer=person.wer)
     _neu_oder_409(fassung.neu, fassung.nummer)
     return _berichte(umgebung, Reihe("vergleich", vergleich_id))

@@ -11,7 +11,8 @@ from collections.abc import AsyncGenerator
 
 import psycopg
 from sqlalchemy import func, make_url, select
-from sqlalchemy.orm import Session, sessionmaker
+
+from pruefdaten_datenbank.verbindung import Sitzungen
 
 KANAL = "pruefdaten_aenderung"
 # Das erste, was hoere() gibt: Ab jetzt geht keine Meldung mehr verloren
@@ -21,7 +22,7 @@ VERBUNDEN = "*"
 PRUEFEN_NACH_S = 30.0
 
 
-def melde(sitzungen: sessionmaker[Session], was: str) -> None:
+def melde(sitzungen: Sitzungen, was: str) -> None:
     """Meldet eine Änderung ausserhalb der Buchführung, etwa «lebenszeichen»."""
     with sitzungen.begin() as sitzung:
         sitzung.execute(select(func.pg_notify(KANAL, was)))

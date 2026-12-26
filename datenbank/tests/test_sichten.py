@@ -66,6 +66,7 @@ class Stand:
         }
 
     def grundkennwerte(self, fassung: int, version: str, maximum: float) -> None:
+        self.gerechnet(fassung, version)
         self.sitzung.add(
             FaktKennwertKanal(
                 **self.schluessel(fassung, version),
@@ -137,19 +138,22 @@ def test_breit_und_schmal_stehen_in_einer_sicht(datenbank: Engine) -> None:
     assert sicht["spanne"] == (12_000.0, "N", 1, "1.1.0")  # Einheit des Kanals
 
 
-def test_ein_neuer_kennwert_bleibt_sichtbar_bis_die_neue_version_ihn_auch_hat(
-    datenbank: Engine,
-) -> None:
-    """Je Kennwert zählt die neueste freigegebene Version, in der es ihn gibt."""
+def test_alle_kennwerte_einer_datei_stammen_aus_einer_version(datenbank: Engine) -> None:
+    """Was die neue Version nicht mehr hat, bleibt nicht in der alten stehen. Vor ihrer
+    Freigabe und ohne Rechnung mit ihr gilt die alte."""
     with Session(datenbank) as sitzung:
         stand = Stand(sitzung, gueltige_fassung=1)
+        stand.grundkennwerte(fassung=1, version="1.0.0", maximum=5900.0)
         stand.zusatz(fassung=1, version="1.0.0", art=stand.frequenz, wert=2.0)
+        vorher = stand.sicht()
         stand.grundkennwerte(fassung=1, version="1.1.0", maximum=6000.0)
+        stand.grundkennwerte(fassung=1, version="2.0.0", maximum=7777.0)  # nicht freigegeben
 
-        sicht = stand.sicht()
+        nachher = stand.sicht()
 
-    assert sicht["hauptfrequenz"][3] == "1.0.0"
-    assert sicht["maximum"][3] == "1.1.0"
+    assert vorher["hauptfrequenz"] == (2.0, "Hz", 1, "1.0.0")
+    assert "hauptfrequenz" not in nachher
+    assert {wert[3] for wert in nachher.values()} == {"1.1.0"}
 
 
 def test_nach_einer_nachlieferung_zeigt_die_sicht_nichts_veraltetes(datenbank: Engine) -> None:

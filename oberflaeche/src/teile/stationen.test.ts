@@ -6,6 +6,7 @@ import { stationen } from "./stationen";
 const RECHNER: Schemas["Messrechner"] = {
   pruefstand: "P1",
   letzter_kontakt: "2026-12-19T09:59:00Z",
+  unlesbar: false,
   laufend: [],
   wartet_auf_hochladen: 0,
   wartend: [],

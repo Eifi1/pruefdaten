@@ -1,20 +1,21 @@
 import { expect, it, vi } from "vitest";
 
 import { fehlantwort, schnittstelle } from "../test/hilfen";
-import { adresse, beobachteAbmeldung, Fehlantwort, hole, merkeZugang, sende, setzeErneuern } from "./client";
+import { beobachteAbmeldung, Fehlantwort, merkeZugang, schicke, setzeErneuern } from "./client";
+import { adresse, anfrage, lesen } from "./wege";
 
 it("baut die Adresse und lässt leere Angaben weg", () => {
-  expect(adresse("/api/dateien", { status: "quarantaene", pruefstand: "", seite: 2, suche: null })).toBe(
+  expect(adresse({ weg: "/api/dateien", suche: { status: "quarantaene", pruefstand: "", seite: 2, suche: null } })).toBe(
     "/api/dateien?status=quarantaene&seite=2",
   );
-  expect(adresse("/api/stand")).toBe("/api/stand");
+  expect(adresse(lesen("/api/stand"))).toBe("/api/stand");
 });
 
 it("schickt den Zugang der angemeldeten Person mit", async () => {
   merkeZugang("token-paul");
   const gesehen = schnittstelle({ "GET /api/ich": {} });
 
-  await hole("/api/ich");
+  await schicke(lesen("/api/ich"));
 
   expect(gesehen[0].zugang).toBe("token-paul");
 });
@@ -25,7 +26,7 @@ it("macht aus einer Fehlantwort einen Fehler mit der Meldung der Schnittstelle",
   const abgemeldet = vi.fn();
   const abbestellen = beobachteAbmeldung(abgemeldet);
 
-  const fehler = await sende("/api/abgleiche").catch((grund: unknown) => grund);
+  const fehler = await schicke(anfrage("post", "/api/abgleiche")).catch((grund: unknown) => grund);
 
   expect(abgemeldet).not.toHaveBeenCalled(); // verboten heisst nicht abgemeldet
   abbestellen();
@@ -46,7 +47,7 @@ it("erneuert einen abgelaufenen Zugang und fragt noch einmal", async () => {
     return "neu";
   });
 
-  expect(await hole("/api/stand")).toEqual({ gut: true });
+  expect(await schicke(lesen("/api/stand"))).toEqual({ gut: true });
   expect(gesehen.map((a) => a.zugang)).toEqual(["alt", "neu"]);
 });
 
@@ -60,14 +61,14 @@ it.each([
   const abgemeldet = vi.fn();
   const abbestellen = beobachteAbmeldung(abgemeldet);
 
-  await expect(hole("/api/stand")).rejects.toThrow("abgelaufen");
+  await expect(schicke(lesen("/api/stand"))).rejects.toThrow("abgelaufen");
 
   expect(abgemeldet).toHaveBeenCalledTimes(abmeldungen);
   abbestellen();
 });
 
 it("schreibt eine Liste als wiederholten Parameter und lässt Leeres weg", () => {
-  expect(adresse("/api/dateien", { status: ["geprueft", "quarantaene"], pruefstand: [], suche: "", seite: 2 })).toBe(
+  expect(adresse({ weg: "/api/dateien", suche: { status: ["geprueft", "quarantaene"], pruefstand: [], suche: "", seite: 2 } })).toBe(
     "/api/dateien?status=geprueft&status=quarantaene&seite=2",
   );
 });

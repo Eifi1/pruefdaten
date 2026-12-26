@@ -16,6 +16,7 @@ import {
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import { zeit } from "../format";
 import { Anstoss } from "../teile/Anstoss";
 import { Geladen } from "../teile/Geladen";
@@ -24,7 +25,7 @@ import { Seite } from "../teile/Seite";
 import { Verweis } from "../teile/Verweis";
 
 function Liste({ status, grund }: { status: string; grund: (d: Schemas["Dateizeile"]) => string | null | undefined }) {
-  const liste = useAbfrage<Schemas["Dateiliste"]>("/api/dateien", { status, je_seite: 200 }, { alleSekunden: 10 });
+  const liste = useAbfrage(lesen("/api/dateien", { suche: { status: [status], je_seite: 200 } }), { alleSekunden: 10 });
   return (
     <Geladen abfrage={liste}>
       {(daten) => (
@@ -63,7 +64,7 @@ function Liste({ status, grund }: { status: string; grund: (d: Schemas["Dateizei
 function AlleNeu() {
   const rolle = useRolle("pruefen");
   const bestaetige = useConfirm();
-  const anstoss = useAusloesen<Schemas["Angestossen"]>(() => "/api/quarantaene/anstoss");
+  const anstoss = useAusloesen(() => anfrage("post", "/api/quarantaene/anstoss"));
   return (
     <div className="flex flex-col items-start gap-2">
       <Knopf

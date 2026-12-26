@@ -15,9 +15,10 @@ import { Link, Navigate, Route, Routes, useNavigate } from "react-router";
 
 import { useAbfrage, useIch } from "./api/abfragen";
 import { type Beginn, beginne, meldeAb, RUECKWEG, werde, type Wie } from "./api/anmeldung";
-import { beobachteAbmeldung, type Schemas } from "./api/client";
+import { beobachteAbmeldung } from "./api/client";
 import { type LiveZustand, useLiveAktualisierung } from "./api/live";
 import { useSimulation } from "./api/simulation";
+import { lesen } from "./api/wege";
 import { useApplyContrast, useApplyPalette, useApplyTextSize, useApplyTheme, useTheme } from "./erscheinung";
 import { Anmeldung } from "./seiten/Anmeldung";
 import { Stand } from "./seiten/Stand";
@@ -71,14 +72,13 @@ function Rahmen({ wie }: { wie: Wie }) {
   // Angemeldet, aber ohne die Rolle «lesen»: Dann gibt es nur die Seite, die das erklärt
   const ohneZugang = ich.data !== undefined && !ich.data.rollen.includes("lesen");
   const live = useLiveAktualisierung(ich.data !== undefined && !ohneZugang);
-  const stand = useAbfrage<Schemas["Stand"]>(ich.isPending || ohneZugang ? null : "/api/stand", undefined, { alleSekunden: 10 });
-  const offen = (stand.data?.dateien.quarantaene ?? 0) + (stand.data?.fehlgeschlagen.length ?? 0);
+  const offen = useAbfrage(ich.isPending || ohneZugang ? null : lesen("/api/stand/offen"), { alleSekunden: 10 });
   const simulation = useSimulation();
 
   const navigation: AppShellNavItem[] = ohneZugang ? [] : [
     { to: "/", label: "Stand", icon: Activity, end: true },
     { to: "/dateien", label: "Dateien", icon: Files },
-    { to: "/quarantaene", label: "Quarantäne", icon: ShieldAlert, count: offen || null },
+    { to: "/quarantaene", label: "Quarantäne", icon: ShieldAlert, count: offen.data ? offen.data.quarantaene + offen.data.fehlgeschlagen || null : null },
     { to: "/versuche", label: "Versuche", icon: LineChart },
     { to: "/vergleiche", label: "Vergleiche", icon: GitCompareArrows },
     { to: "/rechenvorschriften", label: "Rechenvorschriften", icon: Calculator },

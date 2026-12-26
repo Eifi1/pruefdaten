@@ -1,10 +1,7 @@
 // Die Vorschau einer Messdatei und ihre Aufbereitung für das Diagramm.
-/** Die Vorschau einer Messdatei, wie die Auswertung sie im Speicher abgelegt hat. */
-export interface Vorschau {
-  abtastrate_hz: number;
-  abschnitt_s: number;
-  kanaele: Record<string, { einheit: string; minimum: number[]; maximum: number[] }>;
-}
+import type { Schemas } from "../api/client";
+
+export type Vorschau = Schemas["Messvorschau"];
 
 export interface Zeile {
   t: number;

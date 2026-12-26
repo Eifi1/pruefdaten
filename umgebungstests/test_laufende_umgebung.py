@@ -75,8 +75,13 @@ def test_eine_abgelegte_datei_wird_von_selbst_verbucht_und_verarbeitet(
         time.sleep(0.2)
     assert gebucht is not None, "Der Eingang hat die Datei nicht verbucht"
     assert (gebucht.status_neu, gebucht.wer) == ("eingegangen", "eingang")
-    quittungen = s3.list_objects_v2(Bucket=BUCKET, Prefix=f"quittung/{schluessel}/")
-    assert quittungen["KeyCount"] == 1
+    # Die Quittung kommt erst nach dem Verbuchen
+    while not (
+        anzahl := s3.list_objects_v2(Bucket=BUCKET, Prefix=f"quittung/{schluessel}/")["KeyCount"]
+    ):
+        assert time.monotonic() < frist, "Der Eingang hat nicht quittiert"
+        time.sleep(0.2)
+    assert anzahl == 1
 
     # Die Steuerung findet die Datei und lässt sie verarbeiten. Der Inhalt ist keine
     # Messdatei, also endet sie in der Quarantäne. So bleibt nach dem Test nichts in den

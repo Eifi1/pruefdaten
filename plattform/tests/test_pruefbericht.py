@@ -1,6 +1,7 @@
 """Prüfbericht ohne Datenbank und ohne LuaLaTeX: Text für TeX, Auswahl der Punkte, Vorlage."""
 
 import copy
+import json
 import xml.etree.ElementTree as ElementTree
 from datetime import UTC, datetime
 from typing import Any
@@ -96,6 +97,8 @@ def test_verduennen_behaelt_ausreisser_und_reihenfolge() -> None:
     assert {(4_322, -5.0), (7_778, 9.0)} <= set(wenige)
     assert [n for n, _ in wenige] == sorted(n for n, _ in wenige)
     assert verduenne(punkte[:1000], 1000) == punkte[:1000]
+    # Gesetzt wird, was abgelegt ist: Aus JSON kommt ein Punkt als Liste zurück
+    assert verduenne(json.loads(json.dumps(punkte)), 1000) == wenige
 
 
 def test_summenlinie_zaehlt_von_der_groessten_schwingbreite_an() -> None:

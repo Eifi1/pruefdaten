@@ -170,7 +170,7 @@ describe("eine Datei, die nicht durchkommt", () => {
       ...ZEILE,
       versuch_id: null,
       versuch: null,
-      status: "quarantaene",
+      status: "quarantaene" as const,
       quarantaene_grund: "Keine Regel passt auf die Datei (Gruppen: Log)",
       weg: {
         ...ZEILE.weg,
@@ -201,7 +201,7 @@ describe("eine Datei, die nicht durchkommt", () => {
 
   test("hält ohne Lauf beim Vereinheitlichen an, wenn sie schon zugeordnet war", () => {
     const zeile = mitLauf(
-      { ...ZEILE, status: "quarantaene", quarantaene_grund: "Der Zeitkanal läuft nicht vorwärts" },
+      { ...ZEILE, status: "quarantaene" as const, quarantaene_grund: "Der Zeitkanal läuft nicht vorwärts" },
       null,
     );
     const schritte = wegDerDatei(zeile, undefined, JETZT);
@@ -212,7 +212,7 @@ describe("eine Datei, die nicht durchkommt", () => {
 
   test("hält dort an, wo der Lauf anhielt, auch beim Rechnen", () => {
     const zeile = mitLauf(
-      { ...ZEILE, status: "quarantaene", quarantaene_grund: "Keines der Signale steht im Verzeichnis" },
+      { ...ZEILE, status: "quarantaene" as const, quarantaene_grund: "Keines der Signale steht im Verzeichnis" },
       { ergebnis: "quarantaene", schritt: "rechnen", gerechnet_am: null },
     );
     const schritte = wegDerDatei(detail(zeile), undefined, JETZT);
@@ -226,7 +226,7 @@ describe("eine Datei, die nicht durchkommt", () => {
   });
 
   test("wartet auf die Steuerung", () => {
-    const zeile = mitLauf({ ...ZEILE, status: "eingegangen", weg: { ...ZEILE.weg, sichtbar_seit: null } }, null);
+    const zeile = mitLauf({ ...ZEILE, status: "eingegangen" as const, weg: { ...ZEILE.weg, sichtbar_seit: null } }, null);
     const schritte = wegDerDatei(detail(zeile), undefined, JETZT);
 
     expect(zustaende(schritte).slice(3, 7)).toEqual(["pending", "pending", "pending", "pending"]);
@@ -236,7 +236,7 @@ describe("eine Datei, die nicht durchkommt", () => {
 
   test("wird gerade untersucht", () => {
     const zeile = mitLauf(
-      { ...ZEILE, status: "eingegangen", weg: { ...ZEILE.weg, sichtbar_seit: null } },
+      { ...ZEILE, status: "eingegangen" as const, weg: { ...ZEILE.weg, sichtbar_seit: null } },
       { begonnen_am: "2026-12-19T09:59:50", beendet_am: null, ergebnis: null },
     );
     const schritte = wegDerDatei(zeile, undefined, JETZT);
@@ -247,7 +247,7 @@ describe("eine Datei, die nicht durchkommt", () => {
 
   test("hängt, wenn ein Lauf eine halbe Stunde ohne Ende ist", () => {
     const zeile = mitLauf(
-      { ...ZEILE, status: "eingegangen" },
+      { ...ZEILE, status: "eingegangen" as const },
       { begonnen_am: "2026-12-19T09:00:00", beendet_am: null, ergebnis: null },
     );
 
@@ -259,7 +259,7 @@ describe("eine Datei, die nicht durchkommt", () => {
 
   test("hatte einen technischen Fehler beim Laden", () => {
     const zeile = mitLauf(
-      { ...ZEILE, status: "eingegangen", fehler: "ConnectionError: Speicher nicht erreichbar" },
+      { ...ZEILE, status: "eingegangen" as const, fehler: "ConnectionError: Speicher nicht erreichbar" },
       { ergebnis: "fehler", schritt: "laden", erkannt_am: null, vereinheitlicht_am: null, gerechnet_am: null },
     );
     const schritte = wegDerDatei(detail(zeile), undefined, JETZT);
@@ -272,7 +272,7 @@ describe("eine Datei, die nicht durchkommt", () => {
   });
 
   test("ist abgebrochen gemessen: keine Kennwerte, aber kein Halt", () => {
-    const zeile = { ...ZEILE, status: "abgebrochen", weg: { ...ZEILE.weg, gerechnet_am: null, sichtbar_seit: null } };
+    const zeile = { ...ZEILE, status: "abgebrochen" as const, weg: { ...ZEILE.weg, gerechnet_am: null, sichtbar_seit: null } };
     const schritte = wegDerDatei(detail(zeile), undefined, JETZT);
 
     expect(zustaende(schritte).slice(3, 7)).toEqual(["done", "skipped", "skipped", "skipped"]);

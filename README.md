@@ -124,6 +124,10 @@ Speicherprüfung, Datenbanktests, Umgebungstests und Sicherung laufen gegen die 
 Entwicklung. Gegen die Container: `make UMGEBUNG=docker datenbanktests` und so weiter. Die
 Pipeline in GitHub Actions ruft dieselben Befehle auf, mit den Containern.
 
+Die Tests laufen auf allen Kernen gleichzeitig. Einzeln, etwa zur Fehlersuche: `make PROZESSE=0
+umgebungstests`. Datenbank- und Umgebungstests legen je Test eine eigene Datenbank und einen
+eigenen Bucket an und räumen sie weg.
+
 **Dateien bleiben klein.** Eine Datei darf höchstens 400 Zeilen und 25 Funktionen haben. Was beim
 Einführen darüber lag, steht mit seinem Stand in `infra/umfang.json` und darf nur kleiner werden.
 
@@ -140,7 +144,7 @@ sudo apt-get install --no-install-recommends fonts-texgyre texlive-lang-german \
 | Bereich | Werkzeuge |
 |---------|-----------|
 | Python 3.14 | uv, numpy, npTDMS, SQLAlchemy 2, Alembic, psycopg 3, boto3, FastAPI, Dagster |
-| Prüfen | ruff, mypy (strict), vulture, import-linter, pytest, pip-audit |
+| Prüfen | ruff, mypy (strict), vulture, import-linter, pytest (parallel mit xdist), pip-audit |
 | Oberfläche | React 19, TypeScript, Vite, Tailwind, `@eifi1/ui-kit`, vitest, oxlint |
 | Lokale Entwicklung | Prozesse mit Neuladen (uvicorn, Vite), PostgreSQL 17, RustFS |
 | Umgebung in Containern | Docker Compose, PostgreSQL 17, RustFS, nginx |

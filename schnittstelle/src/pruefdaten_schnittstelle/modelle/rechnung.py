@@ -69,6 +69,10 @@ class Auswirkung(BaseModel):
     versuche: list[BetroffenerVersuch]
 
 
+class Freigabe(BaseModel):
+    bemerkung: str | None = None
+
+
 class Rechenvorschriften(BaseModel):
     installiert: str
     geprueft: int  # Messdateien mit Status «geprüft»

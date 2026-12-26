@@ -17,7 +17,8 @@ from collections.abc import Mapping
 
 from sqlalchemy import make_url
 
-from pruefdaten_schnittstelle.zugang import ROLLEN, NichtAngemeldet, Person, Verfahren
+from pruefdaten_plattform.handelnd import ROLLEN
+from pruefdaten_schnittstelle.zugang import NichtAngemeldet, Person, Verfahren
 
 EINSTELLUNG = "SCHNITTSTELLE_ZUGAENGE"
 SCHALTER = "SCHNITTSTELLE_PERSONENWECHSEL"

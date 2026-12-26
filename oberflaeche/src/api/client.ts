@@ -2,6 +2,7 @@
 // angemeldeten Person an, erneuert ihn, wenn er abgelaufen ist, und macht aus einer
 // Fehlantwort einen Fehler mit Meldung. Woher der Zugang kommt, weiss nur anmeldung.ts.
 import type { components } from "./schema";
+import { type Anfrage, adresse } from "./wege";
 
 export type Schemas = components["schemas"];
 
@@ -48,21 +49,6 @@ export class Fehlantwort extends Error {
   }
 }
 
-type Einzelwert = string | number | boolean | null | undefined;
-/** Eine Liste wird zu wiederholten Parametern: status=a&status=b. */
-export type Angaben = Record<string, Einzelwert | readonly Einzelwert[]>;
-
-export function adresse(weg: string, angaben: Angaben = {}): string {
-  const suche = new URLSearchParams();
-  for (const [name, werte] of Object.entries(angaben)) {
-    for (const wert of Array.isArray(werte) ? werte : [werte]) {
-      if (wert !== null && wert !== undefined && wert !== "") suche.append(name, String(wert));
-    }
-  }
-  const text = suche.toString();
-  return text ? `${weg}?${text}` : weg;
-}
-
 /**
  * fetch mit dem Zugang der Person. Lehnt die Schnittstelle ihn ab, wird er einmal erneuert,
  * etwa nachdem der Rechner geschlafen hat. Geht das nicht, ist man abgemeldet.
@@ -87,8 +73,12 @@ export async function mitZugang(weg: string, wie: RequestInit = {}): Promise<Res
   return antwort;
 }
 
-async function frage(weg: string, wie: RequestInit): Promise<Response> {
-  const antwort = await mitZugang(weg, wie);
+async function frage(a: Anfrage<unknown>): Promise<Response> {
+  const antwort = await mitZugang(adresse(a), {
+    method: a.art.toUpperCase(),
+    headers: a.art === "get" ? undefined : { "Content-Type": "application/json" },
+    body: a.inhalt === undefined ? undefined : JSON.stringify(a.inhalt),
+  });
   if (!antwort.ok) {
     let meldung = `Die Schnittstelle antwortet mit ${antwort.status}`;
     try {
@@ -104,22 +94,14 @@ async function frage(weg: string, wie: RequestInit): Promise<Response> {
   return antwort;
 }
 
-export async function hole<T>(weg: string, angaben?: Angaben): Promise<T> {
-  return (await (await frage(adresse(weg, angaben), {})).json()) as T;
+/** Schickt eine Anfrage und liest die Antwort. */
+export async function schicke<T>(a: Anfrage<T>): Promise<T> {
+  return (await (await frage(a)).json()) as T;
 }
 
-export async function sende<T>(weg: string, inhalt?: unknown, art: "POST" | "PATCH" | "PUT" | "DELETE" = "POST"): Promise<T> {
-  const antwort = await frage(weg, {
-    method: art,
-    headers: { "Content-Type": "application/json" },
-    body: inhalt === undefined ? undefined : JSON.stringify(inhalt),
-  });
-  return (await antwort.json()) as T;
-}
-
-/** Lädt die Originaldatei mit Anmeldung und reicht sie dem Browser zum Speichern. */
-export async function ladeHerunter(weg: string, name: string): Promise<void> {
-  const inhalt = await (await frage(weg, {})).blob();
+/** Lädt eine Datei mit Anmeldung und reicht sie dem Browser zum Speichern. */
+export async function ladeHerunter(a: Anfrage<unknown>, name: string): Promise<void> {
+  const inhalt = await (await frage(a)).blob();
   const verweis = document.createElement("a");
   verweis.href = URL.createObjectURL(inhalt);
   verweis.download = name;

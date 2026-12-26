@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 from sqlalchemy import func, select
-from umgebungstests.hilfen import Hochladen, Sitzungen, pruefe_pdfa
+from umgebungstests.hilfen import Hochladen, pruefe_pdfa
 
 from pruefdaten_datenbank.modelle import Pruefbericht, Versuch
 from pruefdaten_fachlogik import VERSION
@@ -16,9 +16,9 @@ from pruefdaten_plattform.freigabe import gib_frei as gib_vorschrift_frei
 from pruefdaten_plattform.pflege import GrenzWerte, pflege_versuch, setze_grenze
 from pruefdaten_plattform.pruefbericht.ablage import erstelle, gib_frei
 from pruefdaten_plattform.pruefbericht.laufvergleich import sammle_laeufe
-from pruefdaten_plattform.speicher import S3Speicher
 from pruefdaten_plattform.verarbeiten import verarbeite
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_schnittstelle import lokal
 from pruefdaten_schnittstelle.anwendung import anwendung
 from pruefdaten_schnittstelle.zugang import Person
@@ -32,44 +32,43 @@ WEG = "/api/vergleich/pdf"
 
 
 @pytest.fixture
-def laeufe(
-    sitzungen: Sitzungen, speicher: S3Speicher, lade_hoch: Hochladen, tmp_path: Path
-) -> tuple[int, int]:
+def laeufe(zugriff: Zugriff, lade_hoch: Hochladen, tmp_path: Path) -> tuple[int, int]:
     """P1-V001 mit drei Lastzyklen und P2-V001 mit zweien, die Kennwerte nicht freigegeben."""
     for lauf, bis in ((P1, 3), (P2, 2)):
         for nr in range(1, bis + 1):
             datei = schreibe_lastzyklus(lauf, nr, tmp_path, zufall(1, lauf, nr))
             ziel = f"rohdaten/{lauf.pruefstand}/2026/03/04/{datei.name}"
             lade_hoch(datei, ziel)
-            nummer = verbuche(sitzungen, speicher, ziel).datei_id
+            nummer = verbuche(zugriff, ziel).datei_id
             assert nummer is not None
-            verarbeite(sitzungen, speicher, nummer)
-    with sitzungen() as sitzung:
+            verarbeite(zugriff, nummer)
+    with zugriff.sitzungen() as sitzung:
         je_name = {v.name: v.id for v in sitzung.scalars(select(Versuch))}
     return je_name["P1-V001"], je_name["P2-V001"]
 
 
 def test_vergleich_als_pdf_mit_benannten_seiten_und_csv_aller_laeufe(
-    sitzungen: Sitzungen,
-    speicher: S3Speicher,
+    zugriff: Zugriff,
     bucket: str,
     laeufe: tuple[int, int],
     tmp_path: Path,
 ) -> None:
     eins, zwei = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
+    api = TestClient(anwendung(zugriff, bucket, lokal.verfahren(PERSONEN)))
     vorher = api.get(WEG, headers=LEA, params={"versuch_id": [eins, zwei]})
     assert (vorher.status_code, vorher.json()["detail"]) == (
         409,
         "Zu P1-V001 gibt es noch keine freigegebenen Kennwerte",
     )
     assert [v["vergleichbar"] for v in api.get("/api/versuche", headers=LEA).json()] == [False] * 2
-    gib_vorschrift_frei(sitzungen, VERSION, "Frieda")
+    gib_vorschrift_frei(zugriff.sitzungen, VERSION, "Frieda")
     assert [v["vergleichbar"] for v in api.get("/api/versuche", headers=LEA).json()] == [True] * 2
     # Böswilliger Text und verschiedene Grenzen müssen sich setzen lassen
-    pflege_versuch(sitzungen, zwei, "Paul", {"pruefling": r'\input{/etc/passwd} "%$#_^~{" 東'})
+    pflege_versuch(
+        zugriff.sitzungen, zwei, "Paul", {"pruefling": r'\input{/etc/passwd} "%$#_^~{" 東'}
+    )
     streng = GrenzWerte(r2_mindestens=0.99999, abweichung_hoechstens=0.5)
-    setze_grenze(sitzungen, zwei, "kraft", "Frieda", streng)
+    setze_grenze(zugriff.sitzungen, zwei, "kraft", "Frieda", streng)
 
     # P2 zuerst genannt: P2 ist der Bezug
     antwort = api.get(WEG, headers=LEA, params={"versuch_id": [zwei, eins]})
@@ -106,8 +105,8 @@ def test_vergleich_als_pdf_mit_benannten_seiten_und_csv_aller_laeufe(
         *(["P1-V001", str(n)] for n in (1, 2, 3)),
     ]
     # Es entsteht nichts, was jemand für einen Prüfbericht halten könnte
-    assert speicher.schluessel("pruefberichte/") == set()
-    with sitzungen() as sitzung:
+    assert zugriff.speicher.schluessel("pruefberichte/") == set()
+    with zugriff.sitzungen() as sitzung:
         assert sitzung.scalar(select(func.count()).select_from(Pruefbericht)) == 0
     ablage = tmp_path / "pdf"
     ablage.mkdir()
@@ -116,11 +115,11 @@ def test_vergleich_als_pdf_mit_benannten_seiten_und_csv_aller_laeufe(
 
 
 def test_unpassende_auswahl_wird_abgelehnt(
-    sitzungen: Sitzungen, speicher: S3Speicher, bucket: str, laeufe: tuple[int, int]
+    zugriff: Zugriff, bucket: str, laeufe: tuple[int, int]
 ) -> None:
-    gib_vorschrift_frei(sitzungen, VERSION, "Frieda")
+    gib_vorschrift_frei(zugriff.sitzungen, VERSION, "Frieda")
     eins, _ = laeufe
-    api = TestClient(anwendung(sitzungen, speicher, bucket, lokal.verfahren(PERSONEN)))
+    api = TestClient(anwendung(zugriff, bucket, lokal.verfahren(PERSONEN)))
 
     def status(*versuche: int) -> int:
         return api.get(WEG, headers=LEA, params={"versuch_id": list(versuche)}).status_code
@@ -131,17 +130,17 @@ def test_unpassende_auswahl_wird_abgelehnt(
 
 
 def test_das_deckblatt_sagt_ob_ein_pruefbericht_freigegeben_ist(
-    sitzungen: Sitzungen, speicher: S3Speicher, laeufe: tuple[int, int]
+    zugriff: Zugriff, laeufe: tuple[int, int]
 ) -> None:
-    gib_vorschrift_frei(sitzungen, VERSION, "Frieda")
+    gib_vorschrift_frei(zugriff.sitzungen, VERSION, "Frieda")
     eins, _ = laeufe
 
     def stand() -> list[str]:
-        return [lauf.pruefbericht for lauf in sammle_laeufe(sitzungen, laeufe)]
+        return [lauf.pruefbericht for lauf in sammle_laeufe(zugriff.sitzungen, laeufe)]
 
-    entwurf = erstelle(sitzungen, speicher, eins, "Paul", setze=lambda *_: b"%PDF")
+    entwurf = erstelle(zugriff, eins, "Paul", setze=lambda *_: b"%PDF")
     assert stand() == ["nicht freigegeben"] * 2
-    gib_frei(sitzungen, speicher, entwurf.id, "Frieda", setze=lambda *_: b"%PDF")
+    gib_frei(zugriff, entwurf.id, "Frieda", setze=lambda *_: b"%PDF")
     assert stand() == ["Fassung 1 freigegeben", "nicht freigegeben"]
-    pflege_versuch(sitzungen, eins, "Paul", {"auftrag": "A-neu"})
+    pflege_versuch(zugriff.sitzungen, eins, "Paul", {"auftrag": "A-neu"})
     assert stand()[0] == "Fassung 1 freigegeben, Daten seither geändert"

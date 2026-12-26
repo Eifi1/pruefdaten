@@ -5,7 +5,7 @@ Messprogramms, mit Prüfstand eine Ausnahme davon. Gelten tut je Programm und Pr
 freigegebene Fassung.
 """
 
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from pruefdaten_datenbank.modelle import Regel
 from pruefdaten_plattform.regeln import Ausnahme, Programm, Regelwerk
 
-FREIGEGEBEN = "freigegeben"
+FREIGEGEBEN: Final = "freigegeben"
 
 
 def als_inhalt(p: Programm) -> dict[str, Any]:

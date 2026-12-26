@@ -9,7 +9,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final
 
+from pruefdaten_datenbank.werte import Schritt
 from pruefdaten_fachlogik.auswertung import Ergebnis, auswerten
 from pruefdaten_plattform import PRUEFSTAND_UNBEKANNT, regeln
 from pruefdaten_plattform.lesen import (
@@ -37,13 +39,11 @@ class Stammdaten:
 
 # Die Schritte der Untersuchung, in dieser Reihenfolge. Laden und Schreiben besorgt das
 # Verarbeiten, die anderen drei diese Datei.
-LADEN, ERKENNEN, VEREINHEITLICHEN, RECHNEN, SCHREIBEN = (
-    "laden",
-    "erkennen",
-    "vereinheitlichen",
-    "rechnen",
-    "schreiben",
-)
+LADEN: Final = "laden"
+ERKENNEN: Final = "erkennen"
+VEREINHEITLICHEN: Final = "vereinheitlichen"
+RECHNEN: Final = "rechnen"
+SCHREIBEN: Final = "schreiben"
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ class Untersuchung:
 class Quarantaene:
     grund: str
     stammdaten: Stammdaten | None = None  # soweit die Datei schon zugeordnet werden konnte
-    schritt: str = ERKENNEN  # wo die Untersuchung anhielt
+    schritt: Schritt = ERKENNEN  # wo die Untersuchung anhielt
     zeiten: Zeiten = field(default_factory=Zeiten)
     struktur: Struktur | None = None
     nicht_zugeordnet: tuple[str, ...] = ()
@@ -95,7 +95,7 @@ def _ganzzahl(wert: Wert) -> int | None:
         return None
 
 
-def _nichts(_schritt: str) -> None:
+def _nichts(_schritt: Schritt) -> None:
     pass
 
 
@@ -104,7 +104,7 @@ def untersuche(
     pruefstand: str,
     regeln_hier: Sequence[Programm],
     uhr: Callable[[], datetime] = _jetzt,
-    schritt: Callable[[str], None] = _nichts,
+    schritt: Callable[[Schritt], None] = _nichts,
 ) -> Untersuchung | Quarantaene:
     """pruefstand ist der Prüfstand aus dem Schlüssel, unter dem die Datei abgelegt wurde.
 

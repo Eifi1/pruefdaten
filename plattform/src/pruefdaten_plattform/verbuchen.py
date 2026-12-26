@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import (
     Abgleichslauf,
@@ -30,6 +30,7 @@ from pruefdaten_datenbank.modelle import (
     Fassung,
     Pruefstand,
 )
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_plattform import (
     ABGEBROCHEN,
     FERTIG_SEIT,
@@ -37,15 +38,16 @@ from pruefdaten_plattform import (
     PRUEFSTAND_UNBEKANNT,
     QUITTUNG,
     ROHDATEN,
+    dateiname,
     pruefstand_aus,
     schluessel_quittung,
 )
 from pruefdaten_plattform.aufbau import trage_aufbau_nach
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
 from pruefdaten_plattform.rueckweg import berichte_nachholen
-from pruefdaten_plattform.speicher import Bestand, Speicher
+from pruefdaten_plattform.speicher import Bestand
+from pruefdaten_plattform.zugriff import Zugriff
 
-type Sitzungen = sessionmaker[Session]
 log = logging.getLogger(__name__)
 
 
@@ -126,9 +128,26 @@ def _quittung(schluessel: str, fassung: Fassung, jetzt: datetime) -> bytes:
     ).encode()
 
 
+@dataclass(frozen=True)
+class _Offen:
+    """Eine verbuchte Fassung und die Quittung, die dazugehört."""
+
+    fassung_id: int
+    ziel: str
+    inhalt: bytes
+    vermerkt: bool  # die Buchführung kennt die Quittung schon
+
+
+def _quittiert_am(inhalt: bytes | None) -> datetime | None:
+    """Wann eine Quittung entstand, die schon im Speicher liegt."""
+    try:
+        return _zeitpunkt(json.loads(inhalt or b"{}").get("quittiert_am"))
+    except ValueError, AttributeError, TypeError:
+        return None
+
+
 def verbuche(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     schluessel: str,
     *,
     wer: Wer = "eingang",
@@ -143,11 +162,11 @@ def verbuche(
     """
     jetzt = jetzt or datetime.now(UTC)
     if bestand is None:
-        bestand = speicher.bestand(schluessel).get(schluessel, Bestand([]))
+        bestand = zugriff.speicher.bestand(schluessel).get(schluessel, Bestand([]))
     ergebnis = Verbucht(schluessel)
-    quittierbar: list[tuple[str, bytes]] = []
+    offen: list[_Offen] = []
 
-    with sitzungen.begin() as sitzung:
+    with zugriff.sitzungen.begin() as sitzung:
         datei = _datei(sitzung, schluessel, anlegen=bool(bestand.fassungen))
         if datei is None:
             return ergebnis  # weder im Speicher noch in der Buchführung
@@ -160,12 +179,12 @@ def verbuche(
             if objekt.kennung in bekannt:
                 continue
             nummer += 1
-            merkmale = speicher.merkmale(schluessel, objekt.kennung)
+            merkmale = zugriff.speicher.merkmale(schluessel, objekt.kennung)
             neu = Fassung(
                 datei_id=datei.id,
                 nummer=nummer,
                 speicher_fassung=objekt.kennung,
-                sha256=speicher.pruefsumme(schluessel, objekt.kennung),
+                sha256=zugriff.speicher.pruefsumme(schluessel, objekt.kennung),
                 groesse_byte=objekt.groesse_byte,
                 eingegangen_am=jetzt,
                 abgebrochen=merkmale.get(ABGEBROCHEN) == "ja",
@@ -194,6 +213,8 @@ def verbuche(
             # Die Kennwerte der alten Fassung gelten ab jetzt nicht mehr
             datei.status = "eingegangen"
             datei.quarantaene_grund = None
+            # Ein technischer Fehler der alten Fassung hielte die neue sonst zurück
+            datei.fehler, datei.fehler_am, datei.fehlversuche = None, None, 0
             sitzung.execute(
                 update(DimMessdatei)
                 .where(DimMessdatei.buch_id == datei.id)
@@ -216,61 +237,84 @@ def verbuche(
                 )
             )
         sitzung.flush()
-        quittierbar = [
-            (schluessel_quittung(schluessel, f.sha256), _quittung(schluessel, f, jetzt))
+        offen = [
+            _Offen(
+                f.id,
+                schluessel_quittung(schluessel, f.sha256),
+                _quittung(schluessel, f, jetzt),
+                vermerkt=f.quittiert_am is not None,
+            )
             for f in gebucht
         ]
 
     # Erst nach dem Abschluss der Transaktion: Eine Quittung gibt es nur für Verbuchtes.
     # Scheitert das Schreiben, holt der nächste Anstoss oder der Abgleich es nach.
     if quittungen is None:
-        quittungen = speicher.schluessel(f"{QUITTUNG}/{schluessel}/")
-    for ziel, inhalt in quittierbar:
-        if ziel not in quittungen:
-            speicher.schreibe(ziel, inhalt)
-            quittungen.add(ziel)
-            ergebnis.quittiert.append(ziel.rsplit("/", 1)[-1].removesuffix(".json"))
+        quittungen = zugriff.speicher.schluessel(f"{QUITTUNG}/{schluessel}/")
+    quittiert: dict[int, datetime] = {}
+    for o in offen:
+        if o.ziel not in quittungen:
+            zugriff.speicher.schreibe(o.ziel, o.inhalt)
+            quittungen.add(o.ziel)
+            ergebnis.quittiert.append(dateiname(o.ziel).removesuffix(".json"))
+            quittiert[o.fassung_id] = jetzt
+        elif not o.vermerkt:
+            quittiert[o.fassung_id] = _quittiert_am(zugriff.speicher.lies(o.ziel)) or jetzt
+    if quittiert:
+        with zugriff.sitzungen.begin() as sitzung:
+            for fassung_id, am in quittiert.items():
+                sitzung.execute(
+                    update(Fassung).where(Fassung.id == fassung_id).values(quittiert_am=am)
+                )
     return ergebnis
 
 
-def hole_zurueck(sitzungen: Sitzungen, speicher: Speicher, schluessel: str, wer: Wer) -> Verbucht:
+def hole_zurueck(zugriff: Zugriff, schluessel: str, wer: Wer) -> Verbucht:
     """Holt eine Datei zurück, die im Speicher nur einen Löschvermerk hat.
 
     Der Speicher behält jede Fassung. Liegt obenauf nur ein Löschvermerk, nimmt diese
     Funktion ihn weg und verbucht neu: Der Löschvermerk der Buchführung fällt dann auch.
     LookupError, wenn die Fassungen selbst fehlen: Dann hilft nur der Spiegel.
     """
-    bestand = speicher.bestand(schluessel).get(schluessel, Bestand([]))
+    bestand = zugriff.speicher.bestand(schluessel).get(schluessel, Bestand([]))
     if not bestand.fassungen:
         raise LookupError("Im Speicher liegt keine Fassung mehr, nur der Spiegel hat sie noch")
     if bestand.geloescht:
-        speicher.entferne_loeschvermerk(schluessel)
-    return verbuche(sitzungen, speicher, schluessel, wer=wer)
+        zugriff.speicher.entferne_loeschvermerk(schluessel)
+    return verbuche(zugriff, schluessel, wer=wer)
 
 
 def abgleich(
-    sitzungen: Sitzungen,
-    speicher: Speicher,
+    zugriff: Zugriff,
     *,
     vorsatz: str = f"{ROHDATEN}/",
     wer: Wer = "abgleich",
     jetzt: datetime | None = None,
 ) -> Abgleich:
     """Vergleicht alle Schlüssel unter dem Vorsatz mit der Buchführung und gleicht aus."""
-    im_speicher = speicher.bestand(vorsatz)
-    quittungen = speicher.schluessel(f"{QUITTUNG}/{vorsatz}")
-    with sitzungen() as sitzung:
+    im_speicher = zugriff.speicher.bestand(vorsatz)
+    quittungen = zugriff.speicher.schluessel(f"{QUITTUNG}/{vorsatz}")
+    with zugriff.sitzungen() as sitzung:
         zeilen = sitzung.execute(
-            select(Datei.schluessel, Datei.deleted, Fassung.speicher_fassung, Fassung.sha256)
+            select(
+                Datei.schluessel,
+                Datei.deleted,
+                Fassung.speicher_fassung,
+                Fassung.sha256,
+                Fassung.quittiert_am,
+            )
             .join(Fassung, Fassung.datei_id == Datei.id, isouter=True)
             .where(Datei.schluessel.startswith(vorsatz, autoescape=True))
         ).all()
     gebucht: dict[str, tuple[bool, set[str], set[str]]] = {}
-    for schluessel, geloescht, kennung, summe in zeilen:
+    unvermerkt: set[str] = set()  # die Buchführung weiss von einer Quittung noch nichts
+    for schluessel, geloescht, kennung, summe, quittiert_am in zeilen:
         _, kennungen, summen = gebucht.setdefault(schluessel, (geloescht, set(), set()))
         if kennung is not None:
             kennungen.add(kennung)
             summen.add(summe)
+            if quittiert_am is None:
+                unvermerkt.add(schluessel)
 
     bericht = Abgleich()
     for schluessel in sorted(im_speicher.keys() | gebucht.keys()):
@@ -280,13 +324,13 @@ def abgleich(
         stimmt = (
             {f.kennung for f in bestand.fassungen} <= kennungen
             and fehlt == geloescht
+            and schluessel not in unvermerkt
             and all(schluessel_quittung(schluessel, summe) in quittungen for summe in summen)
         )
         if stimmt:
             continue
         ergebnis = verbuche(
-            sitzungen,
-            speicher,
+            zugriff,
             schluessel,
             wer=wer,
             bestand=bestand,
@@ -301,17 +345,17 @@ def abgleich(
             bericht.fehlt_im_speicher.append(schluessel)
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
-    bericht.berichte = berichte_nachholen(sitzungen, speicher)
+    bericht.berichte = berichte_nachholen(zugriff)
     # Die Regel im Speicher sollte das schon tun (infra/einrichten.py). RustFS hat sie in
     # der Entwicklung nicht ausgeführt, darum räumt der Abgleich selbst auf.
     try:  # Nebensache: Ein Fehler darf den Abgleich nicht aufhalten
-        bericht.aufbau_nachgetragen = trage_aufbau_nach(sitzungen, speicher)
+        bericht.aufbau_nachgetragen = trage_aufbau_nach(zugriff)
     except Exception:
         log.warning("Der Aufbau älterer Fassungen ist nicht nachgetragen", exc_info=True)
-    bericht.alte_lebenszeichen = speicher.loesche_alte_fassungen(
+    bericht.alte_lebenszeichen = zugriff.speicher.loesche_alte_fassungen(
         f"{LEBENSZEICHEN}/", (jetzt or datetime.now(UTC)) - LEBENSZEICHEN_BLEIBEN
     )
-    with sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
+    with zugriff.sitzungen.begin() as sitzung:  # auch ein Lauf ohne Befund wird festgehalten
         sitzung.add(
             Abgleichslauf(
                 zeit=jetzt or datetime.now(UTC),

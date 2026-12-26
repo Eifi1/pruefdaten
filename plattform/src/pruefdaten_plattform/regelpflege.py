@@ -9,12 +9,13 @@ untersucht, auch die in der Quarantäne: Vielleicht erkennt die neue Regel sie.
 
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import Datei, Fassung, Pruefstand, Regel
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_fachlogik.verzeichnis import NACH_SIGNAL
 from pruefdaten_plattform import regeln
 from pruefdaten_plattform.einheiten import UMRECHNUNG
@@ -27,9 +28,10 @@ from pruefdaten_plattform.regelwerk import (
     programm_aus,
 )
 from pruefdaten_plattform.verarbeiten import stosse_an
-from pruefdaten_plattform.verbuchen import Sitzungen
 
-VORSCHLAG, ABGELOEST, VERWORFEN = "vorschlag", "abgeloest", "verworfen"
+VORSCHLAG: Final = "vorschlag"
+ABGELOEST: Final = "abgeloest"
+VERWORFEN: Final = "verworfen"
 NOETIGE_STAMMDATEN = ("pruefstand", "versuch_id")  # ohne sie geht jede Datei in die Quarantäne
 
 
@@ -86,6 +88,13 @@ def _pruefe_zuordnung(p: Programm) -> list[str]:
             gruende.append(grund)
     if "zeit" not in p.kanaele.values() and "kraft_ist" not in p.kanaele.values():
         gruende.append("Ohne Zeitkanal braucht es den Kraftkanal: An ihm steht die Zeitachse")
+    elif "zeit" not in p.kanaele.values() and p.pflicht:
+        gruende += [
+            f"Ohne Zeitkanal muss der Kraftkanal «{k}» ein Pflichtkanal sein: An ihm steht die "
+            "Zeitachse"
+            for k, s in p.kanaele.items()
+            if s == "kraft_ist" and k not in p.pflicht
+        ]
     return gruende
 
 

@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { useAbfrage, useAusloesen } from "../api/abfragen";
 import type { Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import {
   alsAusnahme,
   alsGrundregel,
@@ -175,11 +176,10 @@ export function RegelEditor({ bearbeitung, regeln, onClose }: { bearbeitung: Bea
   const [ausnahmeZeilen, setAusnahmeZeilen] = useState<Zeile[]>(() =>
     bearbeitung.art === "ausnahme" ? zeilenDerAusnahme(bearbeitung.programm, bestehend) : [],
   );
-  const pruefstaende = useAbfrage<Schemas["PruefstandAus"][]>(bearbeitung.art === "ausnahme" ? "/api/pruefstaende" : null);
+  const pruefstaende = useAbfrage(bearbeitung.art === "ausnahme" ? lesen("/api/pruefstaende") : null);
 
-  const vorschlagen = useAusloesen<Schemas["RegelFassung"], Schemas["VorschlagEin"]>(
-    () => "/api/regeln/vorschlaege",
-    (inhalt) => inhalt,
+  const vorschlagen = useAusloesen((inhalt: Schemas["VorschlagEin"]) =>
+    anfrage("post", "/api/regeln/vorschlaege", { inhalt }),
   );
 
   let inhalt: Schemas["VorschlagEin"];

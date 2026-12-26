@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from pruefdaten_schnittstelle import oidc
-from pruefdaten_schnittstelle.anwendung import anwendung
+from pruefdaten_schnittstelle.anwendung import OHNE_ZUGRIFF, anwendung
 from pruefdaten_schnittstelle.zugang import NichtAngemeldet
 
 SCHLUESSEL = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -97,7 +97,7 @@ def token(inhalt: dict[str, Any], schluessel: Any = SCHLUESSEL, kid: str = "eins
 
 def test_gruppen_werden_zu_rollen_und_unbekannte_zaehlen_nicht(dienst: Dienst) -> None:
     verfahren = oidc.verfahren(einstellung(dienst))
-    api = TestClient(anwendung(None, None, "", verfahren))  # type: ignore[arg-type]
+    api = TestClient(anwendung(OHNE_ZUGRIFF, "", verfahren))
     kopf = {"Authorization": f"Bearer {token(felder(dienst))}"}
 
     ich = api.get("/api/ich", headers=kopf).json()
@@ -113,7 +113,7 @@ def test_gruppen_werden_zu_rollen_und_unbekannte_zaehlen_nicht(dienst: Dienst) -
 
 def test_ohne_passende_gruppe_gibt_es_keinen_zugang(dienst: Dienst) -> None:
     verfahren = oidc.verfahren(einstellung(dienst))
-    api = TestClient(anwendung(None, None, "", verfahren))  # type: ignore[arg-type]
+    api = TestClient(anwendung(OHNE_ZUGRIFF, "", verfahren))
     keine: tuple[Any, ...] = (["kantine"], [], None)
     for gruppen in keine:
         kopf = {"Authorization": f"Bearer {token(felder(dienst, groups=gruppen))}"}
@@ -197,7 +197,7 @@ def test_andere_anmeldedienste_brauchen_nur_eine_andere_einstellung(dienst: Dien
 
 def test_ohne_anmeldedienst_ist_es_ein_ausfall_und_keine_abmeldung(dienst: Dienst) -> None:
     tot = einstellung(dienst, SCHLUESSEL="http://127.0.0.1:9/schluessel")
-    api = TestClient(anwendung(None, None, "", oidc.verfahren(tot)))  # type: ignore[arg-type]
+    api = TestClient(anwendung(OHNE_ZUGRIFF, "", oidc.verfahren(tot)))
 
     antwort = api.get("/api/ich", headers={"Authorization": f"Bearer {token(felder(dienst))}"})
 

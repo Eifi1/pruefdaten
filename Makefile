@@ -9,6 +9,10 @@ export PRUEFDATEN_DB = $(CONTAINER_DB)
 export DATENBANK_CONTAINER = datenbank
 endif
 
+# Die Tests laufen auf allen Kernen gleichzeitig. Nacheinander: make PROZESSE=0 umgebungstests
+PROZESSE ?= auto
+PARALLEL = -n $(PROZESSE) --dist loadgroup
+
 .PHONY: einrichten pruefen umfang-nachfuehren abhaengigkeiten format entwicklung entwicklung-aus umgebung umgebung-aus speicherpruefung migrieren datenbanktests umgebungstests oberflaeche typen sicherung wiederherstellung-probe
 
 einrichten:
@@ -21,7 +25,7 @@ pruefen: einrichten
 	uv run vulture fachlogik/src plattform/src steuerung/src schnittstelle/src agent/src datenbank/src simulation/src --min-confidence 80
 	uv run lint-imports
 	uv run python -m infra.umfang
-	uv run pytest --cov --cov-report=term-missing:skip-covered --junitxml=junit.xml
+	uv run pytest $(PARALLEL) --cov --cov-report=term-missing:skip-covered --junitxml=junit.xml
 
 # Ist eine grosse Datei kleiner geworden, gilt ab jetzt der kleinere Stand (infra/umfang.json)
 umfang-nachfuehren: einrichten
@@ -88,10 +92,10 @@ wiederherstellung-probe: einrichten
 # Migrationen hin und zurück, Bedingungen der Buchführung, Sichten. Braucht die laufende
 # Entwicklung oder Umgebung.
 datenbanktests: einrichten
-	uv run pytest datenbank/tests -v --junitxml=junit-datenbank.xml
+	uv run pytest datenbank/tests $(PARALLEL) -v --junitxml=junit-datenbank.xml
 
 # Übergabedienst und Plattform gegen Speicher und Datenbank, beschickt vom simulierten
 # Prüfstand: der ganze Weg einer Messdatei. Braucht die laufende Entwicklung oder Umgebung.
 umgebungstests: einrichten
-	uv run pytest umgebungstests -v --junitxml=junit-umgebung.xml \
+	uv run pytest umgebungstests $(PARALLEL) -v --junitxml=junit-umgebung.xml \
 		--cov=pruefdaten_plattform --cov=pruefdaten_agent --cov-report=term-missing:skip-covered

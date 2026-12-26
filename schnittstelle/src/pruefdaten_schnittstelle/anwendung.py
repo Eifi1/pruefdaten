@@ -9,13 +9,13 @@ import functools
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
-from sqlalchemy.orm import Session, sessionmaker
 
 from pruefdaten_datenbank.aenderungen import hoere, melde
+from pruefdaten_datenbank.verbindung import adresse_von
 from pruefdaten_plattform import eingang
 from pruefdaten_plattform.rueckweg import verbuche_bericht
-from pruefdaten_plattform.speicher import Speicher
 from pruefdaten_plattform.verbuchen import verbuche
+from pruefdaten_plattform.zugriff import Zugriff
 from pruefdaten_schnittstelle.abhaengigkeiten import Zustand, als
 from pruefdaten_schnittstelle.live import Quelle, Verteiler
 from pruefdaten_schnittstelle.wege import (
@@ -29,12 +29,14 @@ from pruefdaten_schnittstelle.wege import (
 )
 from pruefdaten_schnittstelle.zugang import LESEN, Verfahren
 
+# Nur für Wege, die weder Buchführung noch Speicher brauchen: Beschreibung und Anmeldung
+OHNE_ZUGRIFF = Zugriff(None, None)  # type: ignore[arg-type]
+
 THEMEN = (stand, dateien, versuche, pruefberichte, rechenvorschriften, regeln)
 
 
 def anwendung(
-    sitzungen: sessionmaker[Session],
-    speicher: Speicher,
+    zugriff: Zugriff,
     bucket: str,
     verfahren: Verfahren,
     aenderungen: Quelle | None = None,
@@ -48,19 +50,15 @@ def anwendung(
     app.include_router(
         eingang.wege(
             bucket,
-            functools.partial(verbuche, sitzungen, speicher),
-            functools.partial(verbuche_bericht, sitzungen, speicher),
-            functools.partial(melde, sitzungen),
+            functools.partial(verbuche, zugriff),
+            functools.partial(verbuche_bericht, zugriff),
+            functools.partial(melde, zugriff.sitzungen),
         )
     )
     app.state.zustand = Zustand(
-        sitzungen=sitzungen,
-        speicher=speicher,
+        zugriff=zugriff,
         verfahren=verfahren,
-        verteiler=Verteiler(
-            aenderungen
-            or (lambda: hoere(sitzungen.kw["bind"].url.render_as_string(hide_password=False)))
-        ),
+        verteiler=Verteiler(aenderungen or (lambda: hoere(adresse_von(zugriff.sitzungen)))),
     )
     app.include_router(anmeldung.wege, prefix="/api")
     gelesen = APIRouter(prefix="/api", dependencies=[Depends(als(LESEN))])

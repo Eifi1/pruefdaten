@@ -9,12 +9,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from pruefdaten_datenbank.modelle import DimVersuch, Grenze, Versuch, VersuchAenderung
+from pruefdaten_datenbank.verbindung import Sitzungen
 from pruefdaten_plattform.handelnd import Wer, kennung_von, name_von
-
-type Sitzungen = sessionmaker[Session]
 
 # Was sich am Versuch berichtigen lässt. Der Name kommt aus dem Dateikopf und bleibt.
 STAMMDATEN = ("auftrag", "projekt", "pruefling", "lastzyklen_geplant")

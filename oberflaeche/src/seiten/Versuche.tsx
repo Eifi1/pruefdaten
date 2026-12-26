@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { useAbfrage, useAusloesen, useRolle } from "../api/abfragen";
-import { adresse, ladeHerunter, type Schemas } from "../api/client";
+import { ladeHerunter, type Schemas } from "../api/client";
+import { anfrage, lesen } from "../api/wege";
 import { ganz, tag } from "../format";
 import { Geladen } from "../teile/Geladen";
 import { Knopf } from "../teile/Knopf";
@@ -50,15 +51,14 @@ function Vergleich({ gewaehlt, beiAufheben }: { gewaehlt: Versuch[]; beiAufheben
   const vergleich = useMutation({
     mutationFn: (laeufe: number[]) =>
       ladeHerunter(
-        adresse("/api/vergleich/pdf", { versuch_id: laeufe }),
+        lesen("/api/vergleich/pdf", { suche: { versuch_id: laeufe } }),
         `vergleich-${gewaehlt.map((v) => v.name).join("-")}.pdf`,
       ),
   });
   const zumVergleich = useNavigate();
   const rolle = useRolle("pruefen");
-  const ablegen = useAusloesen<Schemas["VergleichAbgelegt"], number[]>(
-    () => "/api/vergleiche",
-    (versuch_ids) => ({ versuch_ids }),
+  const ablegen = useAusloesen((versuch_ids: number[]) =>
+    anfrage("post", "/api/vergleiche", { inhalt: { versuch_ids } }),
   );
   // Ein Fehler gilt für die Auswahl, mit der er entstand
   const fehler = (m: { error: Error | null; variables?: number[] }) =>
@@ -144,7 +144,7 @@ function Liste({ versuche }: { versuche: Versuch[] }) {
 }
 
 export function Versuche() {
-  const versuche = useAbfrage<Versuch[]>("/api/versuche", undefined, { alleSekunden: 30 });
+  const versuche = useAbfrage(lesen("/api/versuche"), { alleSekunden: 30 });
   return (
     <Seite titel="Versuche" beschreibung="Jeder Dauerlauf mit seinen Lastzyklen. Ein Lastzyklus ist eine Messdatei.">
       <Card>

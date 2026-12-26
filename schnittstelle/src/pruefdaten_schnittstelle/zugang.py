@@ -12,20 +12,17 @@ aus dem Verfahren: Wer keine hat, sieht nur, wer er ist.
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from pruefdaten_plattform.handelnd import Handelnd
+from pruefdaten_plattform.handelnd import Handelnd, Rolle
 
-LESEN, PRUEFEN, FACHVERANTWORTUNG, VERWALTUNG = (
-    "lesen",
-    "pruefen",
-    "fachverantwortung",
-    "verwaltung",
-)
-ROLLEN = (LESEN, PRUEFEN, FACHVERANTWORTUNG, VERWALTUNG)
+LESEN: Final = "lesen"
+PRUEFEN: Final = "pruefen"
+FACHVERANTWORTUNG: Final = "fachverantwortung"
+VERWALTUNG: Final = "verwaltung"
 
 
 class NichtAngemeldet(Exception):
@@ -39,11 +36,11 @@ class DienstNichtErreichbar(Exception):
 @dataclass(frozen=True)
 class Person:
     name: str
-    rollen: frozenset[str]
+    rollen: frozenset[Rolle]
     kennung: str  # eindeutig und unveränderlich, anders als der Name
     gruppen: tuple[str, ...] = ()  # wie der Anmeldedienst sie nennt
     gilt_bis: datetime | None = None
-    handelt_als: str | None = None  # die Rolle, die ein Weg verlangt hat
+    handelt_als: Rolle | None = None  # die Rolle, die ein Weg verlangt hat
 
     @property
     def wer(self) -> Handelnd:
@@ -63,7 +60,7 @@ class Verfahren:
     umfang: str | None = None
     personen: Mapping[str, Person] | None = None
     # Welche Gruppe des Anmeldedienstes welche Rolle gibt, zum Nachsehen
-    zuordnung: Mapping[str, str] | None = None
+    zuordnung: Mapping[str, Rolle] | None = None
 
 
 _zugang = HTTPBearer(auto_error=False, description="Token des Anmeldedienstes")
@@ -89,12 +86,12 @@ def anmeldung(verfahren: Verfahren) -> Callable[[Zugang], Person]:
     return person
 
 
-def pruefe_rolle(person: Person, rolle: str) -> None:
+def pruefe_rolle(person: Person, rolle: Rolle) -> None:
     if rolle not in person.rollen:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Dafür braucht es die Rolle «{rolle}»")
 
 
-def mit_rolle(person: Person, *rollen: str) -> Person:
+def mit_rolle(person: Person, *rollen: Rolle) -> Person:
     """Die Person, wie sie mit der ersten passenden Rolle handelt. 403, wenn keine passt."""
     for rolle in rollen:
         if rolle in person.rollen:
