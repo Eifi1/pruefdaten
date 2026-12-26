@@ -5,7 +5,7 @@
 Der Bucket führt Fassungen und kann einzelne Fassungen vor dem Löschen schützen. Gemeldet
 werden neue Objekte unter rohdaten/, berichte/, lebenszeichen/ und meldungen/. Quittungen,
 Vorschauen und Entscheide schreibt die Plattform selbst, sie lösen keine Meldung aus. Alte
-Fassungen der Lebenszeichen löscht der Speicher nach einem Tag.
+Fassungen der Lebenszeichen löscht der Speicher spätestens nach einem Tag.
 
 Der Bucket pruefdaten meldet an den Eingang der Plattform. Die Buckets der Tests melden an
 den Empfänger der Tests.
@@ -22,8 +22,8 @@ from botocore.exceptions import ClientError
 # Plattform, ein Test vergleicht beide.
 VORSAETZE = ("rohdaten", "berichte", "lebenszeichen", "meldungen")
 # Das Lebenszeichen überschreibt jeder Durchlauf eines Übergabedienstes. Der Bucket behält
-# jede alte Fassung, und RustFS wird mit jeder langsamer (gemessen: Schreiben 17 ms bei 100
-# Fassungen, 80 ms bei 10'000). Alte Fassungen darunter fallen darum nach einem Tag weg.
+# jede alte Fassung, und RustFS wird mit jeder langsamer. Aufräumen soll der Abgleich nach einer
+# Stunde. Diese Regel ist das Netz darunter: Kürzer als einen Tag kennt S3 nicht.
 AUFRAEUMEN: BucketLifecycleConfigurationTypeDef = {
     "Rules": [
         {

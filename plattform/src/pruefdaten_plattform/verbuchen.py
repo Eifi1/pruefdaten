@@ -64,8 +64,9 @@ class Verbucht:
         return bool(self.neue_fassungen or self.quittiert)
 
 
-# So lange bleiben alte Fassungen eines Lebenszeichens, zum Nachsehen
-LEBENSZEICHEN_BLEIBEN = timedelta(days=1)
+# So lange bleiben alte Fassungen eines Lebenszeichens, zum Nachsehen. Nicht länger: Mit jeder
+# wird das nächste Lebenszeichen teurer (Zahlen in docs/betriebshandbuch.md)
+LEBENSZEICHEN_BLEIBEN = timedelta(hours=1)
 
 
 @dataclass
@@ -346,12 +347,12 @@ def abgleich(
         if geloescht and not fehlt:
             bericht.wieder_da.append(schluessel)
     bericht.berichte = berichte_nachholen(zugriff)
-    # Die Regel im Speicher sollte das schon tun (infra/einrichten.py). RustFS hat sie in
-    # der Entwicklung nicht ausgeführt, darum räumt der Abgleich selbst auf.
     try:  # Nebensache: Ein Fehler darf den Abgleich nicht aufhalten
         bericht.aufbau_nachgetragen = trage_aufbau_nach(zugriff)
     except Exception:
         log.warning("Der Aufbau älterer Fassungen ist nicht nachgetragen", exc_info=True)
+    # Die Regel im Speicher (infra/einrichten.py) kennt nur ganze Tage, und RustFS hat sie in
+    # der Entwicklung nicht ausgeführt. Darum räumt der Abgleich selbst auf.
     bericht.alte_lebenszeichen = zugriff.speicher.loesche_alte_fassungen(
         f"{LEBENSZEICHEN}/", (jetzt or datetime.now(UTC)) - LEBENSZEICHEN_BLEIBEN
     )

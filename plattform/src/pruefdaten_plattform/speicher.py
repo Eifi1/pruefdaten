@@ -5,6 +5,7 @@ import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -95,6 +96,9 @@ def _aelteste_zuerst(wie_gelistet: list[Objektfassung]) -> list[Objektfassung]:
 # Wo nur die jüngste Fassung zählt: Jeder Durchlauf eines Übergabedienstes überschreibt sein
 # Lebenszeichen, und RustFS wird mit jeder alten Fassung eines Objekts langsamer.
 NUR_JUENGSTE = (f"{LEBENSZEICHEN}/",)
+# So viele alte Fassungen löscht eine Anfrage. S3 erlaubt 1000, aber dafür brauchte RustFS bei
+# einem Objekt mit 12'000 Fassungen rund 20 s: zu nah an der Wartegrenze von 60 s.
+JE_LOESCHUNG = 250
 
 
 class S3Speicher:
@@ -212,9 +216,9 @@ class S3Speicher:
             for eintrag in seite.get("Versions", [])
             if not eintrag["IsLatest"] and eintrag["LastModified"] < vor
         ]
-        for anfang in range(0, len(alte), 1000):
+        for teil in batched(alte, JE_LOESCHUNG, strict=False):
             self.s3.delete_objects(
-                Bucket=self.bucket, Delete={"Objects": alte[anfang : anfang + 1000], "Quiet": True}
+                Bucket=self.bucket, Delete={"Objects": list(teil), "Quiet": True}
             )
         return len(alte)
 
