@@ -97,6 +97,7 @@ Was festgelegt wurde und warum. Wo es eine echte Wahl gab, steht die Alternative
 | 54 | Ein unlesbarer Bericht gilt als verbucht, mit dem Fehler daneben | Er bleibt im Speicher und lässt sich nachsehen. Ohne diese Regel hielte eine einzige kaputte Datei den Abgleich auf | Bei jedem Abgleich noch einmal versuchen |
 | 55 | Datenbank und Speicher gehen als ein Wert durch die Plattform (`Zugriff`) | Beide gehören zusammen und standen vorher in fast jeder Parameterliste. Wer handelt und wann, bleibt einzeln, weil es nicht zu jedem Aufruf gehört | Globale Verbindung |
 | 56 | Die Steuerung sucht fällige Prüfberichte in zwei Stufen | Sie fragt jede Minute. Zuerst nennt die Datenbank, wo etwas geschah, nur dort wird jede Messdatei verglichen. Der Preis: Stellt ein Prüfstand nur sein Messprogramm um, bekommen seine alten Läufe von selbst keinen neuen Bericht | Bei jeder Frage alles vergleichen |
+| 57 | Alte Lebenszeichen bleiben eine Stunde | RustFS schreibt bei jedem Lebenszeichen die Liste aller alten Fassungen neu. Nach einem Tag kostete eines 5,6 s Rechenzeit statt 7 ms. Der Preis: Weiter als eine Stunde zurück lassen sie sich nicht nachsehen | Ein Tag, wie zuerst; ein eigener Bucket ohne Fassungen: sauberer bei vielen Prüfständen, aber ein grösserer Umbau |
 
 ## Nur für dieses Übungsprojekt
 

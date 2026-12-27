@@ -28,8 +28,8 @@ def test_nur_alte_fassungen_der_lebenszeichen_verschwinden(
     speicher.schreibe("rohdaten/P1/2026/03/04/a.tdms", b"zwei")
     jetzt = datetime.now(UTC)
 
-    # Noch keinen Tag alt: alles bleibt
-    assert speicher.loesche_alte_fassungen("lebenszeichen/", jetzt - timedelta(days=1)) == 0
+    # Alle jünger als die Grenze: alles bleibt
+    assert speicher.loesche_alte_fassungen("lebenszeichen/", jetzt - timedelta(hours=1)) == 0
     assert speicher.loesche_alte_fassungen("lebenszeichen/", jetzt + timedelta(minutes=1)) == 2
 
     assert fassungen(s3, bucket, "lebenszeichen/") == 1
@@ -39,11 +39,28 @@ def test_nur_alte_fassungen_der_lebenszeichen_verschwinden(
     assert fassungen(s3, bucket, "rohdaten/") == 2
 
 
+def test_viele_alte_fassungen_gehen_in_mehreren_anfragen(
+    speicher: S3Speicher, s3: S3Client, bucket: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("pruefdaten_plattform.speicher.JE_LOESCHUNG", 2)
+    for n in range(6):
+        speicher.schreibe(LEBENSZEICHEN, b'{"n": %d}' % n)
+
+    spaeter = datetime.now(UTC) + timedelta(minutes=1)
+    assert speicher.loesche_alte_fassungen("lebenszeichen/", spaeter) == 5
+
+    assert fassungen(s3, bucket, "lebenszeichen/") == 1
+    assert speicher.lies(LEBENSZEICHEN) == b'{"n": 5}'
+
+
 def test_der_abgleich_raeumt_auf_und_haelt_es_fest(zugriff: Zugriff) -> None:
     for n in range(4):
         zugriff.speicher.schreibe(LEBENSZEICHEN, b'{"n": %d}' % n)
 
-    lauf = abgleich(zugriff, jetzt=datetime.now(UTC) + timedelta(days=2))
+    # Eine Stunde bleiben sie zum Nachsehen, länger nicht
+    jetzt = datetime.now(UTC)
+    assert abgleich(zugriff, jetzt=jetzt + timedelta(minutes=55)).alte_lebenszeichen == 0
+    lauf = abgleich(zugriff, jetzt=jetzt + timedelta(minutes=65))
 
     assert lauf.alte_lebenszeichen == 3
     with zugriff.sitzungen() as sitzung:
