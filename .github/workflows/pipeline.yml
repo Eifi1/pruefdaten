@@ -60,6 +60,9 @@ jobs:
     # Die Prüfungen laufen gegen die Container, nicht gegen eine lokale Entwicklung (Makefile)
     env:
       UMGEBUNG: docker
+      TEX_PAKETE: >-
+        fonts-texgyre texlive-lang-german texlive-latex-recommended texlive-luatex
+        texlive-pictures
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -82,13 +85,28 @@ jobs:
         with:
           report: junit-datenbank.xml
           prefix: datenbank.tests.
-      # Die Tests setzen Prüfberichte auf dem Runner, mit denselben Paketen wie das Abbild
-      - name: LuaLaTeX installieren
+      # Die Tests setzen Prüfberichte auf dem Runner, mit denselben Paketen wie das Abbild. Die
+      # rund 150 MB bleiben zwischengespeichert, denn der Spiegel von Ubuntu ist manchmal sehr
+      # langsam. Der Schlüssel folgt den Versionen: Gibt es neue Pakete, lädt apt sie frisch.
+      - name: Pakete für LuaLaTeX bestimmen
+        id: tex
         run: |
           sudo apt-get update
+          liste=$(apt-get install -qq --print-uris --no-install-recommends $TEX_PAKETE)
+          echo "stand=$(sort <<<"$liste" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/tex-pakete
+          key: tex-pakete-${{ runner.os }}-${{ runner.arch }}-${{ steps.tex.outputs.stand }}
+      - name: LuaLaTeX installieren
+        run: |
+          ordner="$HOME/.cache/tex-pakete"
+          mkdir -p "$ordner/partial"
           sudo apt-get install -y --no-install-recommends \
-            fonts-texgyre texlive-lang-german texlive-latex-recommended texlive-luatex \
-            texlive-pictures
+            -o Dir::Cache::archives="$ordner" -o APT::Keep-Downloaded-Packages=true $TEX_PAKETE
+          # Nur die Pakete aufheben, lesbar für den Zwischenspeicher
+          sudo rm -rf "$ordner/partial" "$ordner/lock"
+          sudo chown -R "$USER" "$ordner"
       - name: make umgebungstests
         run: make umgebungstests
       - name: Die Tests der Umgebung sind wirklich gelaufen
