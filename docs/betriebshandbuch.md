@@ -249,6 +249,36 @@ des Objekts oder aus dem Spiegel zurück.
 **Die Freigabe wird abgelehnt.** Seit dem Entwurf haben sich Daten geändert, etwa durch eine
 Nachlieferung oder berichtigte Stammdaten. Neue Fassung erstellen, ansehen, freigeben.
 
+## 13. FE-Rechnungen auf einem Cluster
+
+Voraussetzung: Slurm mit CalculiX auf den Knoten, `sbatch`, `squeue` und `scancel` auf dem Rechner
+der Steuerung, und ein Ordner, den beide Seiten unter demselben Pfad sehen. Die Steuerung muss auf
+beiden Seiten dasselbe Konto haben. In der Umgebung der Steuerung:
+
+| Angabe | Bedeutung |
+|--------|-----------|
+| `FE_SLURM_ORDNER` | der gemeinsame Ordner. Ist er gesetzt, rechnet der Cluster |
+| `FE_SLURM_OPTIONEN` | weitere Angaben für `sbatch`, etwa `--partition=lang --account=labor` |
+| `FE_SOLVER` | Befehl des Solvers, sonst `ccx`. Muss vorher ein Modul geladen werden: ein eigenes Skript, das es lädt und `ccx "$@"` aufruft |
+
+Mehrere Rechnungen gleichzeitig: `limit` bei `fe_rechnung` in `infra/steuerung/dagster.yaml`
+anheben. Jede belegt einen der Plätze unter `max_concurrent_runs`, auch während sie im Cluster
+wartet.
+
+| Meldung an der Rechnung | Ursache |
+|-------------------------|---------|
+| «Slurm nahm den Auftrag nicht an» | Partition, Konto oder Grenze falsch, der Text von Slurm steht dabei |
+| «beendet, bevor der Solver fertig war» | Zeitgrenze (eine Stunde), Ausfall des Knotens oder `scancel` |
+| «Slurm antwortet nicht mehr» | fünf Minuten lang keine Antwort von `squeue` |
+
+Stürzt der Rechner der Steuerung ab, rechnet der Auftrag im Cluster weiter, höchstens bis zur
+Zeitgrenze. Er heisst `pruefdaten-fe-<Nummer>` und lässt sich mit `scancel` beenden.
+
+Erprobt ist das mit Slurm 21.08 auf einem einzigen Rechner, nicht auf einem Cluster mit mehreren
+Knoten und Netzlaufwerk. Das Abbild in `infra/dienste.Dockerfile` enthält die Befehle von Slurm
+nicht. Die Tests dazu laufen nur, wenn `FE_TEST_SLURM_ORDNER` einen Ordner des Clusters nennt. In
+der Pipeline richtet `infra/slurm-pipeline.sh` dafür einen Cluster aus einem Knoten ein.
+
 ## Anmeldung
 
 **Jemand kommt hinein, sieht aber nur «Mein Zugang».** Keine Gruppe des Kontos gibt die Rolle

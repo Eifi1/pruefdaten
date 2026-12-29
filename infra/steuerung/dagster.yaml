@@ -11,6 +11,10 @@ run_coordinator:
   class: QueuedRunCoordinator
   config:
     max_concurrent_runs: 4
+    # Davon höchstens eine FE-Rechnung: Sie dauert lange und braucht zwei Kerne
+    tag_concurrency_limits:
+      - key: fe_rechnung
+        limit: 1
 
 telemetry:
   enabled: false

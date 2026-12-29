@@ -17,6 +17,10 @@ type Schritt = Literal["laden", "erkennen", "vereinheitlichen", "rechnen", "schr
 type Regelstand = Literal["vorschlag", "freigegeben", "abgeloest", "verworfen"]
 # Was mit einer Fassung eines Berichts für einen Kunden geschah
 type Weitergabeart = Literal["weitergegeben", "nicht_noetig"]
+# Wo eine FE-Rechnung steht
+type FeStatus = Literal["wartet", "rechnet", "fertig", "gescheitert", "abgebrochen"]
+# Wie fein der Prüfkörper vernetzt ist
+type FeNetz = Literal["grob", "mittel", "fein"]
 
 
 def werte(typ: TypeAliasType) -> tuple[str, ...]:

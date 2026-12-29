@@ -29,6 +29,7 @@ from pruefdaten_datenbank.modelle.buch import (
     VersuchAenderung,
     Weitergabe,
 )
+from pruefdaten_datenbank.modelle.fe import FeFeld, FeInkrement, FeIteration, FeRechnung, FeZustand
 from pruefdaten_datenbank.modelle.kennwerte import (
     DimDatum,
     DimKanal,
@@ -68,6 +69,11 @@ __all__ = [
     "FaktKollektiv",
     "FaktRegelguete",
     "Fassung",
+    "FeFeld",
+    "FeInkrement",
+    "FeIteration",
+    "FeRechnung",
+    "FeZustand",
     "Grenze",
     "Pruefbericht",
     "Pruefstand",

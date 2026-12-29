@@ -11,6 +11,9 @@ from sqlalchemy import Engine
 from pruefdaten_datenbank.verbindung import Sitzungen, motor, sitzungen_zu
 from pruefdaten_fachlogik import VERSION
 from pruefdaten_plattform import einstellung
+from pruefdaten_plattform.fe.auftrag import beende_verstummte
+from pruefdaten_plattform.fe.auftrag import wartende as wartende_fe
+from pruefdaten_plattform.fe.rechnen import rechne
 from pruefdaten_plattform.freigabe import ist_freigegeben
 from pruefdaten_plattform.nachrechnen import veraltete
 from pruefdaten_plattform.pruefbericht.ablage import erstelle
@@ -297,9 +300,66 @@ def faellige_pruefberichte(
     return neue(context.instance, anforderungen) or SCHON_ANGEFORDERT
 
 
+# --- FE-Rechnungen: ein Lauf je Rechnung ---------------------------------------------------
+
+# infra/steuerung/dagster.yaml lässt von diesem Merkmal nur einen Lauf gleichzeitig zu. So
+# belegen lange Rechnungen nie alle Plätze der Messdateien.
+MERKMAL_FE = "fe_rechnung"
+
+
+class FeAuftrag(dg.Config):
+    rechnung_id: int
+
+
+@dg.op
+def rechne_fe(context: dg.OpExecutionContext, config: FeAuftrag, plattform: Plattform) -> None:
+    """Rechnet mit CalculiX. Nicht zu konvergieren ist ein Ergebnis, kein Fehler."""
+    status = rechne(plattform.sitzungen(), config.rechnung_id)
+    context.add_output_metadata({"status": status or "wartete nicht mehr"})
+
+
+@dg.job(
+    description="Eine FE-Rechnung lösen und ihren Fortschritt verbuchen",
+    executor_def=dg.in_process_executor,
+)
+def fe_rechnen() -> None:
+    rechne_fe()
+
+
+@dg.sensor(
+    job=fe_rechnen,
+    minimum_interval_seconds=5,
+    default_status=dg.DefaultSensorStatus.RUNNING,
+    description="Startet je angelegter FE-Rechnung einen Lauf",
+)
+def angelegte_fe_rechnungen(
+    context: dg.SensorEvaluationContext, plattform: Plattform
+) -> list[dg.RunRequest] | dg.SkipReason:
+    sitzungen = plattform.sitzungen()
+    for rechnung_id in beende_verstummte(sitzungen):
+        context.log.warning(f"FE-Rechnung {rechnung_id} meldet sich nicht mehr")
+    warten = wartende_fe(sitzungen)
+    if not warten:
+        return dg.SkipReason("Keine FE-Rechnung wartet")
+    anforderungen = (
+        dg.RunRequest(
+            run_key=f"fe-{rechnung_id}",
+            run_config={"ops": {"rechne_fe": {"config": {"rechnung_id": rechnung_id}}}},
+            tags={MERKMAL_FE: str(rechnung_id)},
+        )
+        for rechnung_id in warten
+    )
+    return neue(context.instance, anforderungen) or SCHON_ANGEFORDERT
+
+
 defs = dg.Definitions(
-    jobs=[verarbeiten, abgleichen, neuberechnung, pruefberichte],
-    sensors=[eingegangene_dateien, nachzurechnende_dateien, faellige_pruefberichte],
+    jobs=[verarbeiten, abgleichen, neuberechnung, pruefberichte, fe_rechnen],
+    sensors=[
+        eingegangene_dateien,
+        nachzurechnende_dateien,
+        faellige_pruefberichte,
+        angelegte_fe_rechnungen,
+    ],
     schedules=[abgleich_alle_15_minuten],
     resources={"plattform": Plattform()},
 )

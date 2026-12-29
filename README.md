@@ -139,6 +139,12 @@ sudo apt-get install --no-install-recommends fonts-texgyre texlive-lang-german \
     texlive-latex-recommended texlive-luatex texlive-pictures
 ```
 
+**FE-Rechnungen** löst CalculiX. Ohne das Programm scheitert nur die Rechnung, mit dieser Meldung:
+
+```bash
+sudo apt-get install --no-install-recommends calculix-ccx
+```
+
 ## Werkzeuge
 
 | Bereich | Werkzeuge |
@@ -147,6 +153,7 @@ sudo apt-get install --no-install-recommends fonts-texgyre texlive-lang-german \
 | Prüfen | ruff, mypy (strict), vulture, import-linter, pytest (parallel mit xdist), pip-audit |
 | Oberfläche | React 19, TypeScript, Vite, Tailwind, `@eifi1/ui-kit`, vitest, oxlint |
 | Lokale Entwicklung | Prozesse mit Neuladen (uvicorn, Vite), PostgreSQL 17, RustFS |
+| FE-Rechnungen | CalculiX |
 | Umgebung in Containern | Docker Compose, PostgreSQL 17, RustFS, nginx |
 | Pipeline | GitHub Actions, ruft dieselben `make`-Befehle auf wie lokal |
 

@@ -231,6 +231,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fe-rechnungen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fe Rechnungen */
+        get: operations["fe_rechnungen_api_fe_rechnungen_get"];
+        put?: never;
+        /**
+         * Fe Rechnung Starten
+         * @description Stellt eine Rechnung in die Reihe. Rolle: pruefen.
+         */
+        post: operations["fe_rechnung_starten_api_fe_rechnungen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fe-rechnungen/{rechnung_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fe Rechnung
+         * @description Die Rechnung mit jeder Iteration und jedem Inkrement, das der Solver schon gemeldet hat.
+         *
+         *     Jede neue meldet /aenderungen, dann liest die Oberfläche hier neu.
+         */
+        get: operations["fe_rechnung_api_fe_rechnungen__rechnung_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fe-rechnungen/{rechnung_id}/abbruch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fe Rechnung Abbrechen
+         * @description Bricht die Rechnung ab. Rolle: pruefen.
+         */
+        post: operations["fe_rechnung_abbrechen_api_fe_rechnungen__rechnung_id__abbruch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ich": {
         parameters: {
             query?: never;
@@ -1294,6 +1357,190 @@ export interface components {
             freigegeben_von: string | null;
             /** Id */
             id: number;
+        };
+        /** FeEin */
+        FeEin: {
+            /**
+             * Kleinste Weite
+             * @default 0.00001
+             */
+            kleinste_weite: number;
+            /** Name */
+            name: string;
+            /** @default mittel */
+            netz: components["schemas"]["FeNetz"];
+            /** Rueckweg Mm */
+            rueckweg_mm?: number | null;
+            /** Weg Mm */
+            weg_mm: number;
+        };
+        /**
+         * FeFeldAus
+         * @description Die Vorderseite, Reihe um Reihe von unten nach oben.
+         */
+        FeFeldAus: {
+            /** Je Reihe */
+            je_reihe: number;
+            /** Modellzeit */
+            modellzeit: number;
+            /** Punkte */
+            punkte: components["schemas"]["FePunkt"][];
+            /** Schritt */
+            schritt: number;
+        };
+        /** FeInkrementAus */
+        FeInkrementAus: {
+            /** Inkrement */
+            inkrement: number;
+            /** Iterationen */
+            iterationen: number;
+            /** Konvergiert */
+            konvergiert: boolean;
+            /** Modellzeit */
+            modellzeit: number;
+            /** Nummer */
+            nummer: number;
+            /** Schritt */
+            schritt: number;
+            /** Schrittzeit */
+            schrittzeit: number;
+            /** Versuch */
+            versuch: number;
+            /** Weite */
+            weite: number;
+            /**
+             * Zeit
+             * Format: date-time
+             */
+            zeit: string;
+            zustand: components["schemas"]["FeZustandAus"] | null;
+        };
+        /** FeIterationAus */
+        FeIterationAus: {
+            /** Inkrement */
+            inkrement: number;
+            /** Iteration */
+            iteration: number;
+            /** Kontaktelemente */
+            kontaktelemente: number;
+            /** Korrektur Prozent */
+            korrektur_prozent: number | null;
+            /** Nummer */
+            nummer: number;
+            /** Restkraft Knoten */
+            restkraft_knoten: number | null;
+            /** Restkraft Prozent */
+            restkraft_prozent: number | null;
+            /** Restkraft Richtung */
+            restkraft_richtung: number | null;
+            /** Schritt */
+            schritt: number;
+            /** Versuch */
+            versuch: number;
+        };
+        /**
+         * FeKnoten
+         * @description Ein Knoten und wo er vor der Verformung liegt. z läuft entlang des Stabs.
+         */
+        FeKnoten: {
+            /** Nummer */
+            nummer: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
+        };
+        /** @enum {string} */
+        FeNetz: "grob" | "mittel" | "fein";
+        /** FePunkt */
+        FePunkt: {
+            /** Spannung Mpa */
+            spannung_mpa: number;
+            /** Ux */
+            ux: number;
+            /** Uz */
+            uz: number;
+            /** X */
+            x: number;
+            /** Z */
+            z: number;
+        };
+        /** FeRechnungAus */
+        FeRechnungAus: {
+            /** Abbruch Von */
+            abbruch_von: string | null;
+            /**
+             * Angelegt Am
+             * Format: date-time
+             */
+            angelegt_am: string;
+            /** Angelegt Von */
+            angelegt_von: string;
+            /** Beendet Am */
+            beendet_am: string | null;
+            /** Begonnen Am */
+            begonnen_am: string | null;
+            /** Fehler */
+            fehler: string | null;
+            /** Gemeldet Am */
+            gemeldet_am: string | null;
+            /** Id */
+            id: number;
+            /** Iterationen */
+            iterationen: number;
+            /** Kleinste Weite */
+            kleinste_weite: number;
+            /** Modellzeit */
+            modellzeit: number;
+            /** Modellzeit Gesamt */
+            modellzeit_gesamt: number;
+            /** Name */
+            name: string;
+            netz: components["schemas"]["FeNetz"];
+            /** Rechnet Auf */
+            rechnet_auf: string | null;
+            /** Rueckweg Mm */
+            rueckweg_mm: number | null;
+            /** Schritte */
+            schritte: number;
+            /** Solver */
+            solver: string | null;
+            status: components["schemas"]["FeStatus"];
+            /** Weg Mm */
+            weg_mm: number;
+        };
+        /** @enum {string} */
+        FeStatus: "wartet" | "rechnet" | "fertig" | "gescheitert" | "abgebrochen";
+        /**
+         * FeVerlauf
+         * @description Eine Rechnung mit allem, was der Solver bisher gemeldet hat.
+         */
+        FeVerlauf: {
+            /** Felder */
+            felder: components["schemas"]["FeFeldAus"][];
+            /** Grenze Korrektur Prozent */
+            grenze_korrektur_prozent: number;
+            /** Grenze Restkraft Prozent */
+            grenze_restkraft_prozent: number;
+            groesste_restkraft: components["schemas"]["FeKnoten"] | null;
+            /** Inkremente */
+            inkremente: components["schemas"]["FeInkrementAus"][];
+            /** Iterationen */
+            iterationen: components["schemas"]["FeIterationAus"][];
+            rechnung: components["schemas"]["FeRechnungAus"];
+        };
+        /** FeZustandAus */
+        FeZustandAus: {
+            /** Dehnung Prozent */
+            dehnung_prozent: number;
+            /** Kraft N */
+            kraft_n: number;
+            /** Spannung Mpa */
+            spannung_mpa: number;
+            /** Weg Mm */
+            weg_mm: number;
         };
         /** Fehlgeschlagen */
         Fehlgeschlagen: {
@@ -2871,6 +3118,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dateidetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fe_rechnungen_api_fe_rechnungen_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeRechnungAus"][];
+                };
+            };
+        };
+    };
+    fe_rechnung_starten_api_fe_rechnungen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeEin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeVerlauf"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fe_rechnung_api_fe_rechnungen__rechnung_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rechnung_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeVerlauf"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fe_rechnung_abbrechen_api_fe_rechnungen__rechnung_id__abbruch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rechnung_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeVerlauf"];
                 };
             };
             /** @description Validation Error */

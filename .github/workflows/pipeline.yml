@@ -65,6 +65,17 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
+      # Die Tests der FE-Rechnungen rechnen auf dem Runner, mit demselben Programm wie das Abbild
+      - name: CalculiX installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends calculix-ccx
+      # Ein Cluster aus einem Knoten, damit auch die Tests mit Slurm laufen
+      - name: Slurm einrichten
+        run: |
+          sudo infra/slurm-pipeline.sh
+          mkdir "$RUNNER_TEMP/slurm"
+          echo "FE_TEST_SLURM_ORDNER=$RUNNER_TEMP/slurm" >> "$GITHUB_ENV"
       - name: Lokale Umgebung starten
         run: make umgebung
       - name: make speicherpruefung
