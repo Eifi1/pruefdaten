@@ -23,6 +23,7 @@ def test_definitionen_lassen_sich_laden() -> None:
         "abgleichen",
         "neuberechnung",
         "pruefberichte",
+        "fe_rechnen",
     }
 
 

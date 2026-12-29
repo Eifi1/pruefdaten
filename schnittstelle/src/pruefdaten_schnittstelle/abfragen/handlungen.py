@@ -15,6 +15,7 @@ from pruefdaten_datenbank.modelle import (
     Abgleichslauf,
     Datei,
     Ereignis,
+    FeRechnung,
     Pruefbericht,
     Regel,
     Vergleich,
@@ -181,6 +182,22 @@ QUELLEN = (
         lambda z: f"Rechenvorschrift {z.version} freigegeben",
         lambda _: "/rechenvorschriften",
         rolle=Vorschrift.freigegeben_rolle,
+    ),
+    Quelle(
+        FeRechnung.angelegt_kennung,
+        FeRechnung.angelegt_am,
+        FeRechnung.angelegt_von,
+        select(FeRechnung.id, FeRechnung.name.label("rechnung")),
+        lambda z: f"FE-Rechnung {z.rechnung} gestartet",
+        lambda z: f"/fe-rechnungen/{z.id}",
+    ),
+    Quelle(
+        FeRechnung.abbruch_kennung,
+        FeRechnung.abbruch_am,
+        FeRechnung.abbruch_von,
+        select(FeRechnung.id, FeRechnung.name.label("rechnung")),
+        lambda z: f"FE-Rechnung {z.rechnung} abgebrochen",
+        lambda z: f"/fe-rechnungen/{z.id}",
     ),
 )
 

@@ -55,6 +55,17 @@ from pruefdaten_schnittstelle.modelle.dateien import (
     VersuchKurz,
     Weg,
 )
+from pruefdaten_schnittstelle.modelle.fe import (
+    FeEin,
+    FeFeldAus,
+    FeInkrementAus,
+    FeIterationAus,
+    FeKnoten,
+    FePunkt,
+    FeRechnungAus,
+    FeVerlauf,
+    FeZustandAus,
+)
 from pruefdaten_schnittstelle.modelle.kennwerte import (
     Dateikennwerte,
     Gerechnet,
@@ -134,6 +145,15 @@ __all__ = [
     "EreignisAus",
     "FassungAus",
     "Fassungsangaben",
+    "FeEin",
+    "FeFeldAus",
+    "FeInkrementAus",
+    "FeIterationAus",
+    "FeKnoten",
+    "FePunkt",
+    "FeRechnungAus",
+    "FeVerlauf",
+    "FeZustandAus",
     "Fehlgeschlagen",
     "Freigabe",
     "GeaenderteRechnung",

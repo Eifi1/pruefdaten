@@ -11,8 +11,24 @@ import { hatZugang, mitZugang } from "./client";
 
 export type LiveZustand = EventStreamState;
 
-/** Meldungen über den Speicher statt die Buchführung: Sie betreffen nur wenige Abfragen. */
-const AUS_DEM_SPEICHER = new Set(["lebenszeichen", "meldungen"]);
+/** Was eine Meldung betrifft. Speicher und FE-Rechnungen melden sich oft und betreffen nur
+ *  wenige Abfragen, darum lesen sie nicht alles neu. */
+export type Bereich = "alles" | "speicher" | "fe";
+
+const BEREICH: Record<string, Bereich> = {
+  lebenszeichen: "speicher",
+  meldungen: "speicher",
+  // Jede Iteration des Solvers ist eine Meldung, bei kleinen Modellen mehrere je Sekunde
+  fe_rechnung: "fe",
+  fe_iteration: "fe",
+  fe_inkrement: "fe",
+  fe_zustand: "fe",
+  fe_feld: "fe",
+};
+
+export function bereichVon(event: Pick<StreamEvent, "event" | "data">): Bereich {
+  return event.event === "aenderung" ? (BEREICH[tabelle(event.data) ?? ""] ?? "alles") : "alles";
+}
 
 function tabelle(data: string): string | undefined {
   try {
@@ -29,6 +45,12 @@ export function zeigtSpeicher(weg: unknown): boolean {
     (["/api/stand", "/api/ueberwachung", "/api/profillaeufe"].includes(weg) || weg.startsWith("/api/dateien"))
   );
 }
+
+export function zeigtFe(weg: unknown): boolean {
+  return typeof weg === "string" && weg.startsWith("/api/fe-rechnungen");
+}
+
+const ZEIGT: Record<Exclude<Bereich, "alles">, (weg: unknown) => boolean> = { speicher: zeigtSpeicher, fe: zeigtFe };
 
 /** So oft fragt eine Seite nach, solange der Strom steht. */
 export const NETZ_SEKUNDEN = 60;
@@ -72,35 +94,27 @@ const ECHTE_UHR: Uhr = {
 };
 
 /**
- * Bündelt Meldungen zu Neulesen: Änderungen der Buchführung nach BUENDELN_MS, Meldungen
- * aus dem Speicher höchstens alle SPEICHER_BUENDELN_MS. Ein Neulesen von allem nimmt ein
- * ausstehendes aus dem Speicher mit.
+ * Bündelt Meldungen zu Neulesen: Änderungen der Buchführung und der FE-Rechnungen nach
+ * BUENDELN_MS, Meldungen aus dem Speicher höchstens alle SPEICHER_BUENDELN_MS. Ein Neulesen
+ * von allem nimmt mit, was für einen einzelnen Bereich aussteht.
  */
-export function buendler(lies: (nurSpeicher: boolean) => void, uhr: Uhr = ECHTE_UHR) {
-  let alles: unknown;
-  let speicher: unknown;
+export function buendler(lies: (bereich: Bereich) => void, uhr: Uhr = ECHTE_UHR) {
+  const offen = new Map<Bereich, unknown>();
+  const schliesse = () => {
+    for (const zeitgeber of offen.values()) uhr.loesche(zeitgeber);
+    offen.clear();
+  };
   return {
-    melde(nurSpeicher: boolean): void {
-      if (nurSpeicher) {
-        if (alles !== undefined || speicher !== undefined) return;
-        speicher = uhr.setze(() => {
-          speicher = undefined;
-          lies(true);
-        }, SPEICHER_BUENDELN_MS);
-        return;
-      }
-      if (alles !== undefined) return;
-      alles = uhr.setze(() => {
-        alles = undefined;
-        if (speicher !== undefined) uhr.loesche(speicher);
-        speicher = undefined;
-        lies(false);
-      }, BUENDELN_MS);
+    melde(bereich: Bereich): void {
+      if (offen.has("alles") || offen.has(bereich)) return;
+      const tun = () => {
+        if (bereich === "alles") schliesse();
+        else offen.delete(bereich);
+        lies(bereich);
+      };
+      offen.set(bereich, uhr.setze(tun, bereich === "speicher" ? SPEICHER_BUENDELN_MS : BUENDELN_MS));
     },
-    schliesse(): void {
-      for (const zeitgeber of [alles, speicher]) if (zeitgeber !== undefined) uhr.loesche(zeitgeber);
-      alles = speicher = undefined;
-    },
+    schliesse,
   };
 }
 
@@ -125,20 +139,21 @@ export const stromMitZugang: typeof fetch = async (ziel, wie) => {
 export function useLiveAktualisierung(an = true): LiveZustand {
   const zwischenspeicher = useQueryClient();
   const [buendel] = useState(() =>
-    buendler((nurSpeicher) => {
+    buendler((bereich) => {
       void zwischenspeicher.invalidateQueries(
-        nurSpeicher ? { predicate: (q) => zeigtSpeicher(q.queryKey[0]) } : undefined,
+        bereich === "alles" ? undefined : { predicate: (q) => ZEIGT[bereich](q.queryKey[0]) },
       );
     }),
   );
 
   const neuLesen = (event: StreamEvent) => {
-    buendel.melde(event.event === "aenderung" && AUS_DEM_SPEICHER.has(tabelle(event.data) ?? ""));
+    buendel.melde(bereichVon(event));
   };
 
   // «bereit» kommt nach jedem Verbinden: Was davor geschah, hat die Oberfläche nicht gehört.
   // «aenderung» kommt je geänderte Tabelle. Beides heisst: neu lesen. Ein Lebenszeichen oder
-  // eine liegen gebliebene Messung betrifft nur, was den Stand der Messrechner zeigt.
+  // eine liegen gebliebene Messung betrifft nur, was den Stand der Messrechner zeigt, eine
+  // Iteration nur die FE-Rechnungen.
   const stand = useEventStream(an ? "/api/aenderungen" : null, {
     // Hängt den Zugang an und erneuert ihn. Der Strom endet mit ihm und verbindet dann neu
     fetch: stromMitZugang,

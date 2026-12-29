@@ -1043,6 +1043,572 @@
     "title": "Fassungsangaben",
     "type": "object"
    },
+   "FeEin": {
+    "properties": {
+     "kleinste_weite": {
+      "default": 1e-05,
+      "maximum": 0.5,
+      "minimum": 1e-06,
+      "title": "Kleinste Weite",
+      "type": "number"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "netz": {
+      "$ref": "#/components/schemas/FeNetz",
+      "default": "mittel"
+     },
+     "rueckweg_mm": {
+      "anyOf": [
+       {
+        "maximum": 20.0,
+        "minimum": -40.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rueckweg Mm"
+     },
+     "weg_mm": {
+      "maximum": 20.0,
+      "minimum": -40.0,
+      "title": "Weg Mm",
+      "type": "number"
+     }
+    },
+    "required": [
+     "name",
+     "weg_mm"
+    ],
+    "title": "FeEin",
+    "type": "object"
+   },
+   "FeFeldAus": {
+    "description": "Die Vorderseite, Reihe um Reihe von unten nach oben.",
+    "properties": {
+     "je_reihe": {
+      "title": "Je Reihe",
+      "type": "integer"
+     },
+     "modellzeit": {
+      "title": "Modellzeit",
+      "type": "number"
+     },
+     "punkte": {
+      "items": {
+       "$ref": "#/components/schemas/FePunkt"
+      },
+      "title": "Punkte",
+      "type": "array"
+     },
+     "schritt": {
+      "title": "Schritt",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "schritt",
+     "modellzeit",
+     "je_reihe",
+     "punkte"
+    ],
+    "title": "FeFeldAus",
+    "type": "object"
+   },
+   "FeInkrementAus": {
+    "properties": {
+     "inkrement": {
+      "title": "Inkrement",
+      "type": "integer"
+     },
+     "iterationen": {
+      "title": "Iterationen",
+      "type": "integer"
+     },
+     "konvergiert": {
+      "title": "Konvergiert",
+      "type": "boolean"
+     },
+     "modellzeit": {
+      "title": "Modellzeit",
+      "type": "number"
+     },
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "schritt": {
+      "title": "Schritt",
+      "type": "integer"
+     },
+     "schrittzeit": {
+      "title": "Schrittzeit",
+      "type": "number"
+     },
+     "versuch": {
+      "title": "Versuch",
+      "type": "integer"
+     },
+     "weite": {
+      "title": "Weite",
+      "type": "number"
+     },
+     "zeit": {
+      "format": "date-time",
+      "title": "Zeit",
+      "type": "string"
+     },
+     "zustand": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FeZustandAus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "nummer",
+     "schritt",
+     "inkrement",
+     "versuch",
+     "konvergiert",
+     "iterationen",
+     "modellzeit",
+     "schrittzeit",
+     "weite",
+     "zeit",
+     "zustand"
+    ],
+    "title": "FeInkrementAus",
+    "type": "object"
+   },
+   "FeIterationAus": {
+    "properties": {
+     "inkrement": {
+      "title": "Inkrement",
+      "type": "integer"
+     },
+     "iteration": {
+      "title": "Iteration",
+      "type": "integer"
+     },
+     "kontaktelemente": {
+      "title": "Kontaktelemente",
+      "type": "integer"
+     },
+     "korrektur_prozent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Korrektur Prozent"
+     },
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "restkraft_knoten": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restkraft Knoten"
+     },
+     "restkraft_prozent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restkraft Prozent"
+     },
+     "restkraft_richtung": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restkraft Richtung"
+     },
+     "schritt": {
+      "title": "Schritt",
+      "type": "integer"
+     },
+     "versuch": {
+      "title": "Versuch",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "nummer",
+     "schritt",
+     "inkrement",
+     "versuch",
+     "iteration",
+     "kontaktelemente",
+     "restkraft_prozent",
+     "korrektur_prozent",
+     "restkraft_knoten",
+     "restkraft_richtung"
+    ],
+    "title": "FeIterationAus",
+    "type": "object"
+   },
+   "FeKnoten": {
+    "description": "Ein Knoten und wo er vor der Verformung liegt. z läuft entlang des Stabs.",
+    "properties": {
+     "nummer": {
+      "title": "Nummer",
+      "type": "integer"
+     },
+     "x": {
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "title": "Y",
+      "type": "number"
+     },
+     "z": {
+      "title": "Z",
+      "type": "number"
+     }
+    },
+    "required": [
+     "nummer",
+     "x",
+     "y",
+     "z"
+    ],
+    "title": "FeKnoten",
+    "type": "object"
+   },
+   "FeNetz": {
+    "enum": [
+     "grob",
+     "mittel",
+     "fein"
+    ],
+    "type": "string"
+   },
+   "FePunkt": {
+    "properties": {
+     "spannung_mpa": {
+      "title": "Spannung Mpa",
+      "type": "number"
+     },
+     "ux": {
+      "title": "Ux",
+      "type": "number"
+     },
+     "uz": {
+      "title": "Uz",
+      "type": "number"
+     },
+     "x": {
+      "title": "X",
+      "type": "number"
+     },
+     "z": {
+      "title": "Z",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "z",
+     "ux",
+     "uz",
+     "spannung_mpa"
+    ],
+    "title": "FePunkt",
+    "type": "object"
+   },
+   "FeRechnungAus": {
+    "properties": {
+     "abbruch_von": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Abbruch Von"
+     },
+     "angelegt_am": {
+      "format": "date-time",
+      "title": "Angelegt Am",
+      "type": "string"
+     },
+     "angelegt_von": {
+      "title": "Angelegt Von",
+      "type": "string"
+     },
+     "beendet_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Beendet Am"
+     },
+     "begonnen_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Begonnen Am"
+     },
+     "fehler": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fehler"
+     },
+     "gemeldet_am": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gemeldet Am"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "iterationen": {
+      "title": "Iterationen",
+      "type": "integer"
+     },
+     "kleinste_weite": {
+      "title": "Kleinste Weite",
+      "type": "number"
+     },
+     "modellzeit": {
+      "title": "Modellzeit",
+      "type": "number"
+     },
+     "modellzeit_gesamt": {
+      "title": "Modellzeit Gesamt",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "netz": {
+      "$ref": "#/components/schemas/FeNetz"
+     },
+     "rechnet_auf": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rechnet Auf"
+     },
+     "rueckweg_mm": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rueckweg Mm"
+     },
+     "schritte": {
+      "title": "Schritte",
+      "type": "integer"
+     },
+     "solver": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Solver"
+     },
+     "status": {
+      "$ref": "#/components/schemas/FeStatus"
+     },
+     "weg_mm": {
+      "title": "Weg Mm",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "weg_mm",
+     "rueckweg_mm",
+     "netz",
+     "kleinste_weite",
+     "status",
+     "solver",
+     "rechnet_auf",
+     "fehler",
+     "angelegt_am",
+     "angelegt_von",
+     "begonnen_am",
+     "gemeldet_am",
+     "beendet_am",
+     "abbruch_von",
+     "schritte",
+     "modellzeit",
+     "modellzeit_gesamt",
+     "iterationen"
+    ],
+    "title": "FeRechnungAus",
+    "type": "object"
+   },
+   "FeStatus": {
+    "enum": [
+     "wartet",
+     "rechnet",
+     "fertig",
+     "gescheitert",
+     "abgebrochen"
+    ],
+    "type": "string"
+   },
+   "FeVerlauf": {
+    "description": "Eine Rechnung mit allem, was der Solver bisher gemeldet hat.",
+    "properties": {
+     "felder": {
+      "items": {
+       "$ref": "#/components/schemas/FeFeldAus"
+      },
+      "title": "Felder",
+      "type": "array"
+     },
+     "grenze_korrektur_prozent": {
+      "title": "Grenze Korrektur Prozent",
+      "type": "number"
+     },
+     "grenze_restkraft_prozent": {
+      "title": "Grenze Restkraft Prozent",
+      "type": "number"
+     },
+     "groesste_restkraft": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FeKnoten"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "inkremente": {
+      "items": {
+       "$ref": "#/components/schemas/FeInkrementAus"
+      },
+      "title": "Inkremente",
+      "type": "array"
+     },
+     "iterationen": {
+      "items": {
+       "$ref": "#/components/schemas/FeIterationAus"
+      },
+      "title": "Iterationen",
+      "type": "array"
+     },
+     "rechnung": {
+      "$ref": "#/components/schemas/FeRechnungAus"
+     }
+    },
+    "required": [
+     "rechnung",
+     "iterationen",
+     "inkremente",
+     "felder",
+     "groesste_restkraft",
+     "grenze_restkraft_prozent",
+     "grenze_korrektur_prozent"
+    ],
+    "title": "FeVerlauf",
+    "type": "object"
+   },
+   "FeZustandAus": {
+    "properties": {
+     "dehnung_prozent": {
+      "title": "Dehnung Prozent",
+      "type": "number"
+     },
+     "kraft_n": {
+      "title": "Kraft N",
+      "type": "number"
+     },
+     "spannung_mpa": {
+      "title": "Spannung Mpa",
+      "type": "number"
+     },
+     "weg_mm": {
+      "title": "Weg Mm",
+      "type": "number"
+     }
+    },
+    "required": [
+     "kraft_n",
+     "weg_mm",
+     "spannung_mpa",
+     "dehnung_prozent"
+    ],
+    "title": "FeZustandAus",
+    "type": "object"
+   },
    "Fehlgeschlagen": {
     "properties": {
      "datei_id": {
@@ -5602,6 +6168,177 @@
     "summary": "Zurueckholen",
     "tags": [
      "Dateien"
+    ]
+   }
+  },
+  "/api/fe-rechnungen": {
+   "get": {
+    "operationId": "fe_rechnungen_api_fe_rechnungen_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/FeRechnungAus"
+         },
+         "title": "Response Fe Rechnungen Api Fe Rechnungen Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Fe Rechnungen",
+    "tags": [
+     "FE-Rechnungen"
+    ]
+   },
+   "post": {
+    "description": "Stellt eine Rechnung in die Reihe. Rolle: pruefen.",
+    "operationId": "fe_rechnung_starten_api_fe_rechnungen_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FeEin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeVerlauf"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Fe Rechnung Starten",
+    "tags": [
+     "FE-Rechnungen"
+    ]
+   }
+  },
+  "/api/fe-rechnungen/{rechnung_id}": {
+   "get": {
+    "description": "Die Rechnung mit jeder Iteration und jedem Inkrement, das der Solver schon gemeldet hat.\n\nJede neue meldet /aenderungen, dann liest die Oberfläche hier neu.",
+    "operationId": "fe_rechnung_api_fe_rechnungen__rechnung_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "rechnung_id",
+      "required": true,
+      "schema": {
+       "title": "Rechnung Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeVerlauf"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Fe Rechnung",
+    "tags": [
+     "FE-Rechnungen"
+    ]
+   }
+  },
+  "/api/fe-rechnungen/{rechnung_id}/abbruch": {
+   "post": {
+    "description": "Bricht die Rechnung ab. Rolle: pruefen.",
+    "operationId": "fe_rechnung_abbrechen_api_fe_rechnungen__rechnung_id__abbruch_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "rechnung_id",
+      "required": true,
+      "schema": {
+       "title": "Rechnung Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeVerlauf"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Fe Rechnung Abbrechen",
+    "tags": [
+     "FE-Rechnungen"
     ]
    }
   },

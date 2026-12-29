@@ -4,10 +4,12 @@ import { fehlantwort, schnittstelle } from "../test/hilfen";
 import { merkeZugang, setzeErneuern } from "./client";
 import {
   abstandMs,
+  bereichVon,
   buendler,
   NETZ_SEKUNDEN,
   SPEICHER_BUENDELN_MS,
   stromMitZugang,
+  zeigtFe,
   zeigtSpeicher,
 } from "./live";
 
@@ -26,20 +28,41 @@ it("ein Lebenszeichen betrifft nur, was den Stand der Messrechner zeigt", () => 
 it("liest bei Lebenszeichen höchstens alle fünf Sekunden neu, bei der Buchführung sofort", () => {
   vi.useFakeTimers();
   const gelesen: string[] = [];
-  const b = buendler((nurSpeicher) => gelesen.push(nurSpeicher ? "speicher" : "alles"));
+  const b = buendler((bereich) => gelesen.push(bereich));
 
   for (let i = 0; i < 10; i++) {
-    b.melde(true); // zehn Lebenszeichen in vier Sekunden
+    b.melde("speicher"); // zehn Lebenszeichen in vier Sekunden
     vi.advanceTimersByTime(400);
   }
   expect(gelesen).toEqual([]);
   vi.advanceTimersByTime(SPEICHER_BUENDELN_MS);
   expect(gelesen).toEqual(["speicher"]);
 
-  b.melde(true);
-  b.melde(false); // eine Änderung der Buchführung nimmt das ausstehende Lebenszeichen mit
+  b.melde("speicher");
+  b.melde("alles"); // eine Änderung der Buchführung nimmt das ausstehende Lebenszeichen mit
   vi.advanceTimersByTime(SPEICHER_BUENDELN_MS);
   expect(gelesen).toEqual(["speicher", "alles"]);
+  vi.useRealTimers();
+});
+
+it("eine Iteration liest nur die FE-Rechnungen neu, und das gleich", () => {
+  vi.useFakeTimers();
+  const gelesen: string[] = [];
+  const b = buendler((bereich) => gelesen.push(bereich));
+  const meldung = (tabelle: string) => ({ event: "aenderung", data: JSON.stringify({ tabelle }) });
+
+  expect(bereichVon(meldung("datei"))).toBe("alles");
+  expect(bereichVon({ event: "bereit", data: "{}" })).toBe("alles");
+  b.melde(bereichVon(meldung("lebenszeichen")));
+  b.melde(bereichVon(meldung("fe_iteration")));
+  b.melde(bereichVon(meldung("fe_inkrement")));
+  vi.advanceTimersByTime(1000);
+  // Ein wartendes Lebenszeichen hält sie nicht auf, und beide Meldungen geben ein Neulesen
+  expect(gelesen).toEqual(["fe"]);
+
+  expect(["/api/fe-rechnungen", "/api/fe-rechnungen/7"].every(zeigtFe)).toBe(true);
+  expect(["/api/stand", "/api/dateien"].some(zeigtFe)).toBe(false);
+  b.schliesse();
   vi.useRealTimers();
 });
 

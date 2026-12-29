@@ -94,6 +94,12 @@ heutigen Stand ab, ist der Bericht überholt.
 - **Auftrag, Projekt, Prüfling** stehen am Versuch und lassen sich dort korrigieren, ohne
   eine Datei anzufassen. Im Schlüssel des Speichers stehen nur Prüfstand und Datum.
 
+**FE-Rechnungen** stehen für sich, ohne Bezug zu einer Messdatei. `buch.fe_rechnung`: was gerechnet
+wird, wer es wollte und wie es steht. `buch.fe_iteration` und `buch.fe_inkrement`: der Verlauf, wie
+ihn der Solver während der Rechnung meldet, je Rechnung fortlaufend nummeriert. `buch.fe_zustand`:
+zu jedem konvergierten Inkrement Kraft, Weg und Höchstwerte. `buch.fe_feld`: je Schritt Verformung
+und Spannung auf einer Seitenfläche, nur der jüngste Stand.
+
 ## `kennwerte`: Sternschema
 
 Hier wird ausgewertet. Die Fakten zeigen direkt auf flache Dimensionen, eine Abfrage

@@ -21,6 +21,7 @@ from pruefdaten_schnittstelle.live import Quelle, Verteiler
 from pruefdaten_schnittstelle.wege import (
     anmeldung,
     dateien,
+    fe,
     pruefberichte,
     rechenvorschriften,
     regeln,
@@ -32,7 +33,7 @@ from pruefdaten_schnittstelle.zugang import LESEN, Verfahren
 # Nur für Wege, die weder Buchführung noch Speicher brauchen: Beschreibung und Anmeldung
 OHNE_ZUGRIFF = Zugriff(None, None)  # type: ignore[arg-type]
 
-THEMEN = (stand, dateien, versuche, pruefberichte, rechenvorschriften, regeln)
+THEMEN = (stand, dateien, versuche, pruefberichte, rechenvorschriften, regeln, fe)
 
 
 def anwendung(

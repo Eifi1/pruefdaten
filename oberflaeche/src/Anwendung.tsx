@@ -9,7 +9,7 @@ import {
   type AppShellNavItem,
 } from "@eifi1/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Calculator, Files, Gauge, GitCompareArrows, LineChart, ListTree, LogOut, Presentation, ShieldAlert, UserRound } from "lucide-react";
+import { Activity, Box, Calculator, Files, Gauge, GitCompareArrows, LineChart, ListTree, LogOut, Presentation, ShieldAlert, UserRound } from "lucide-react";
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate } from "react-router";
 
@@ -27,6 +27,8 @@ import { Stand } from "./seiten/Stand";
 // der erste Abruf klein, und die Diagramme kommen nur mit den Seiten, die sie zeigen.
 const Datei = lazy(() => import("./seiten/Datei").then((m) => ({ default: m.Datei })));
 const Dateien = lazy(() => import("./seiten/Dateien").then((m) => ({ default: m.Dateien })));
+const FeRechnung = lazy(() => import("./seiten/FeRechnung").then((m) => ({ default: m.FeRechnung })));
+const FeRechnungen = lazy(() => import("./seiten/FeRechnungen").then((m) => ({ default: m.FeRechnungen })));
 const Praesentation = lazy(() => import("./praesentation/Praesentation").then((m) => ({ default: m.Praesentation })));
 const Quarantaene = lazy(() => import("./seiten/Quarantaene").then((m) => ({ default: m.Quarantaene })));
 const Rechenvorschriften = lazy(() =>
@@ -81,6 +83,7 @@ function Rahmen({ wie }: { wie: Wie }) {
     { to: "/quarantaene", label: "Quarantäne", icon: ShieldAlert, count: offen.data ? offen.data.quarantaene + offen.data.fehlgeschlagen || null : null },
     { to: "/versuche", label: "Versuche", icon: LineChart },
     { to: "/vergleiche", label: "Vergleiche", icon: GitCompareArrows },
+    { to: "/fe-rechnungen", label: "FE-Rechnungen", icon: Box },
     { to: "/rechenvorschriften", label: "Rechenvorschriften", icon: Calculator },
     { to: "/regeln", label: "Regeln", icon: ListTree },
     // Nur in der Entwicklung gibt es simulierte Prüfstände
@@ -141,6 +144,8 @@ function Rahmen({ wie }: { wie: Wie }) {
           <Route path="versuche/:versuchId" element={<Versuch />} />
           <Route path="vergleiche" element={<Vergleiche />} />
           <Route path="vergleiche/:vergleichId" element={<Vergleich />} />
+          <Route path="fe-rechnungen" element={<FeRechnungen />} />
+          <Route path="fe-rechnungen/:rechnungId" element={<FeRechnung />} />
           <Route path="rechenvorschriften" element={<Rechenvorschriften />} />
           <Route path="rechenvorschriften/:version" element={<Quelltext />} />
           <Route path="regeln" element={<Regeln />} />

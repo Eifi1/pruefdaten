@@ -194,6 +194,46 @@ sie steht.
 Nicht enthalten: Zeitangaben ohne Zeitzone gelten als UTC, und der Tag einer Messung ist
 der Tag in UTC. In einem Labor wäre die Zeitzone eine Einstellung.
 
+### FE-Rechnungen
+
+`plattform/…/fe/` rechnet einen erfundenen Zugstab mit CalculiX, nichtlinear, in einem oder zwei
+Schritten. Wer eine Rechnung startet, stellt sie in die Reihe (`buch.fe_rechnung`). Die Steuerung
+holt sie dort ab und startet den Solver als eigenen Prozess.
+
+**Wo gerechnet wird.** Ohne weitere Angaben auf dem Rechner der Steuerung. Mit `FE_SLURM_ORDNER`
+geht jede Rechnung als Auftrag an einen Cluster mit Slurm, und die Seite zeigt Auftrag, Knoten
+oder den Grund, warum er noch wartet. Der Fortschritt kommt auf beiden Wegen gleich, weil die
+Plattform dieselben Dateien im gemeinsamen Ordner liest. Einrichten: Betriebshandbuch,
+Abschnitt 13.
+
+**Fortschritt.** Solange der Solver rechnet, liest die Plattform viermal je Sekunde mit:
+
+| Datei | Neue Zeile | Kommt nach |
+|-------|------------|------------|
+| `.cvg` | je Iteration: grösste Restkraft und grösste Korrektur, in Prozent | `buch.fe_iteration` |
+| `.sta` | je Inkrement: erreichte Modellzeit, oder «U» für einen verworfenen Versuch | `buch.fe_inkrement` |
+| `.frd` | je konvergiertem Inkrement: Verschiebung, Kraft, Spannung und plastische Dehnung jedes Knotens | `buch.fe_zustand`, `buch.fe_feld` |
+| Ausgabe des Solvers | je Iteration: der Knoten mit der grössten Restkraft | `buch.fe_iteration` |
+
+Die Datenbank meldet jede neue Zeile, die Schnittstelle reicht die Meldung als Server-Sent Event
+weiter, und die Seite liest den Verlauf neu. Der Balken zeigt die Modellzeit, nicht die restliche
+Rechenzeit. Eine Rechnung mit einem einzigen Inkrement springt darum von 0 auf 100 %.
+
+**Konvergenz.** CalculiX vergleicht den schlechtesten Knoten mit der Grenze, üblicherweise 0,5 %
+für die Kraft und 1 % für die Verschiebung. Programme, die eine Norm über alle Knoten bilden,
+geben andere Zahlen. Der Solver lockert seine Grenzen manchmal: Ob ein Inkrement konvergiert ist,
+sagt nur er.
+
+**Ende.** Nicht zu konvergieren ist ein Ergebnis, kein technischer Fehler, der Grund steht an der
+Rechnung. Meldet sich ein Lauf zwei Minuten lang nicht, etwa nach einem Absturz des Rechners, gilt
+sie als gescheitert.
+
+**Ergebnisse.** Je Inkrement Kraft und Weg am oberen Ende, die grösste Vergleichsspannung nach
+von Mises und die grösste plastische Dehnung. Je Schritt die Vorderseite des Stabs, verformt und
+nach Spannung gefärbt, jeweils der jüngste Stand. Die Spannungen hat der Solver auf die Knoten
+umgerechnet und dort gemittelt. Nicht enthalten: das Innere des Stabs als Bild. Die Dateien des
+Solvers werden nach der Rechnung gelöscht.
+
 ### Den Weg von Hand nachvollziehen
 
 ```bash
@@ -247,6 +287,7 @@ warten als «eingegangen».
 - **Technische Fehler werden wiederholt,** dreimal nach 30, 60 und 120 Sekunden. Bleibt es
   beim Fehler, steht er mit Zeit und Zahl der Versuche an der Datei (`buch.datei.fehler`).
   Der Sensor versucht es dann nicht endlos weiter, sondern wartet auf einen neuen Anstoss.
+- **FE-Rechnungen laufen einzeln.** Höchstens eine belegt einen der vier Plätze.
 - **Quarantäne ist ein Ergebnis, kein Fehler.** Sie wird nicht wiederholt.
 - **Höchstens vier Läufe gleichzeitig,** der Rest wartet in der Reihe.
 
@@ -263,7 +304,7 @@ Beschreibung steht unter http://localhost:9020/docs.
 | Rolle | Darf |
 |-------|------|
 | lesen | alles ansehen, Originaldateien herunterladen. Braucht jede Person, auch zu einer anderen Rolle dazu |
-| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen, Vergleiche als Bericht ablegen, Weitergaben eintragen |
+| pruefen | Dateien in der Quarantäne oder mit Fehler neu anstossen, über abgebrochene Läufe entscheiden, Prüfberichte erstellen, Vergleiche als Bericht ablegen, Weitergaben eintragen, FE-Rechnungen starten und abbrechen |
 | fachverantwortung | Rechenvorschriften, Prüfberichte und Vergleichsberichte freigeben, Weitergaben eintragen |
 | verwaltung | den Abgleich sofort auslösen |
 
@@ -285,6 +326,7 @@ Beschreibung steht unter http://localhost:9020/docs.
 | `GET /api/pruefberichte/{id}/pdf`, `POST …/freigabe` | PDF herunterladen, freigeben |
 | `GET /api/vergleich/pdf?versuch_id=1&versuch_id=2` | zwei bis sechs Läufe im Vergleich als PDF, der erste ist der Bezug |
 | `GET /api/vergleiche`, `POST` ebenda | abgelegte Vergleiche, einen neuen ablegen |
+| `GET /api/fe-rechnungen`, `POST` ebenda, `GET …/{id}`, `POST …/{id}/abbruch` | FE-Rechnungen mit ihrem Fortschritt, eine starten (Rolle pruefen), eine abbrechen (Rolle pruefen) |
 | `GET /api/vergleiche/{id}/pruefberichte`, `POST` ebenda | Fassungen des Vergleichsberichts, neue Fassung erstellen. PDF und Freigabe wie beim Prüfbericht |
 | `POST /api/pruefberichte/{id}/weitergaben`, `GET /api/kunden` | eintragen, wer eine Fassung bekommen hat, bisherige Kunden |
 | `GET /api/rechenvorschriften`, `POST …/freigabe` | Versionen, Freigabe |
@@ -339,6 +381,7 @@ Jede Funktion der Plattform lässt sich hier ansehen und nachprüfen:
 | Versuche | Verlauf jedes Kennwerts über die Lastzyklen, Kollektiv des Dauerlaufs. Ein Punkt führt zur Messdatei | Vergleichbarkeit über den Dauerlauf |
 | Versuche, Läufe ankreuzen | Vergleich als PDF: Kopfdaten, Kennwerte mit Abweichung vom Bezug, alle Läufe je Diagramm. Oder «Als Bericht ablegen» | Vergleichbarkeit zwischen Dauerläufen |
 | Vergleiche | abgelegte Vergleiche mit Fassungen, Freigabe, und ob jeder Lauf einen freigegebenen Prüfbericht hat | Vergleichsbericht |
+| FE-Rechnungen | eine Rechnung starten und abbrechen, je Rechnung Fortschritt, Restkraft und Korrektur je Iteration, fertige Inkremente und Schritte, Kraft über Weg, Verformung und Spannung, live | FE-Rechnungen |
 | Versuch und Vergleich, Weitergabe an Kunden | wer welche Fassung bekommen hat und wem die neue fehlt | Weitergabe |
 | Mein Zugang (oben auf den Namen) | Kennung, Gruppen mit ihrer Rolle, eigene Handlungen mit Name und Rolle von damals | Anmeldung, Zuordnung der Rollen, Kennung neben jedem Namen |
 | Rechenvorschriften | Versionen, Freigabe, betroffene Dateien, was sich je Version geändert hat. «Eine Änderung durchspielen» zeigt am Bestand, was nachzurechnen wäre, ohne etwas zu ändern | Freigabe, Neuberechnung |
