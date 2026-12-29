@@ -276,7 +276,8 @@ Zeitgrenze. Er heisst `pruefdaten-fe-<Nummer>` und lässt sich mit `scancel` bee
 
 Erprobt ist das mit Slurm 21.08 auf einem einzigen Rechner, nicht auf einem Cluster mit mehreren
 Knoten und Netzlaufwerk. Das Abbild in `infra/dienste.Dockerfile` enthält die Befehle von Slurm
-nicht. Die Tests dazu laufen nur, wenn `FE_TEST_SLURM_ORDNER` einen Ordner des Clusters nennt.
+nicht. Die Tests dazu laufen nur, wenn `FE_TEST_SLURM_ORDNER` einen Ordner des Clusters nennt. In
+der Pipeline richtet `infra/slurm-pipeline.sh` dafür einen Cluster aus einem Knoten ein.
 
 ## Anmeldung
 
