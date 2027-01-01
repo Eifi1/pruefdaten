@@ -31,7 +31,7 @@ services:
 
   # Objektspeicher mit S3-Schnittstelle. Was er können muss, prüft infra/speicherpruefung.
   speicher:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     command: ["/data"]
     environment:
       RUSTFS_ACCESS_KEY: pruefdaten
@@ -170,7 +170,7 @@ services:
 
   # Empfänger der Tests: merkt sich die Meldungen des Speichers und gibt sie wieder heraus.
   ereignisse:
-    image: python:3.14-slim
+    image: python:3.15-slim
     command: ["python", "/app/empfaenger.py"]
     volumes:
       - ./speicherpruefung/empfaenger.py:/app/empfaenger.py:ro
